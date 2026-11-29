@@ -24,9 +24,11 @@ banned:
 
 # Risk bands are undecided (PRODUCT.md): until `bands` below is switched on, risk is described only by decile and
 # percentile, and any band word fails ("moderate risk", "high-risk", "a moderate level of risk", "risk is high").
+# A band word that describes people, not the facility, is CMS's own wording and passes: the quality measure
+# "Percentage of high-risk long-stay residents with pressure ulcers" (high-risk residents, patients, population).
 band_words:
   pattern: >-
-    (?:very\s+)?(?:low|moderate|medium|high|elevated|severe|minimal|average|typical)(?:\s+|-)(?:level\s+of\s+)?risk|risk\s+(?:is|level\s+is|level:)\s+(?:low|moderate|medium|high|elevated)
+    (?:very\s+)?(?:low|moderate|medium|high|elevated|severe|minimal|average|typical)(?:\s+|-)(?:level\s+of\s+)?risk(?!\s+(?:(?:long|short)-stay\s+)?(?:residents?|patients?|populations?)\b)|risk\s+(?:is|level\s+is|level:)\s+(?:low|moderate|medium|high|elevated)
   why: >-
     Describe risk only by decile and percentile, e.g. "in the riskiest tenth of facilities this month, at the 96th
     percentile". Risk bands aren't defined yet.

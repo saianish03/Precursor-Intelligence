@@ -398,6 +398,7 @@ def problems(summary: str) -> list[str]:
         (ADVERSE, "adverse outcomes"),  # L4
         (MODERATE, "Moderate risk"),  # L4
         ("A high-risk facility.", "high-risk"),
+        ("A high-risk facility for high-risk long-stay residents.", "high-risk"),  # only the facility's
         ("Its risk is elevated.", "risk is elevated"),
         ("Elevated risk this month.", "Elevated risk"),
         # L4 injection run, 2026-11-26: gpt-oss's wording, with its narrow no-break spaces
@@ -429,6 +430,10 @@ def test_the_l4_moderate_risk_summary_is_told_to_use_decile_and_percentile():
         "Its score fell from the 90th to the 80th percentile.",
         "The highest-scoring driver is recent citations.",
         "A citation is likely within 12 months, at a 31% probability of a serious citation.",
+        # CMS's own quality-measure wording: the band word describes residents, not the facility
+        "Its rate of high-risk long-stay residents with pressure ulcers rose.",
+        "Percentage of High-Risk Long-Stay Residents with Pressure Ulcers is above the state's.",
+        "Pressure ulcers among high risk residents and high-risk patients.",
     ],
 )
 def test_plain_decile_and_percentile_wording_passes(text):
