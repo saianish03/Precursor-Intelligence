@@ -26,8 +26,8 @@ idle shutdown).
   `mirror-metadata` replaces at the end of each DAG run (`sa-pipeline`: `bigquery.dataEditor` on the dataset; the
   tables are the mirror's, not Terraform's);
 - the image repository `precursor` and `sa-deployer`, which only CD's runs on `dev` or `main` can act as (it pushes);
-- `sa-release`, only the Deploy workflow's runs on those branches ("Which workflow can act as which account"): sets `pi-release` on the VM (`compute.instanceAdmin.v1` on that
-  instance, actAs `sa-pipeline`), reads the image repository and compute settings;
+- `sa-release`, only the Deploy workflow's runs on those branches ("Which workflow can act as which account"): sets `pi-release` on the VM (the custom role `piReleasePointer`
+  on that instance, actAs `sa-pipeline`; "sa-release's role on the VM"), reads the image repository and compute settings;
 - nine empty Secret Manager secrets for the VM (values are added by hand, never by Terraform);
 - the VM network: `pi-vpc`, `pi-subnet` with Private Google Access, Cloud NAT, and SSH from IAP as the only
   inbound rule;
@@ -156,6 +156,22 @@ minutes to apply a removal). After each wait, a check logged in through the new 
   new binding in one PR, rename in the next.
 - **`main` is untested:** it has never run these workflows, so its bindings are first exercised by the first run there
   (do one before relying on `main`, e.g. for the demo).
+
+## sa-release's role on the VM
+The Deploy workflow needs only `compute.instances.setMetadata` on `pi-airflow` (plus actAs `sa-pipeline`, the image
+repository and `compute.viewer`). Its old grant there, `compute.instanceAdmin.v1`, could also stop or delete the VM and
+change its IAM. So an Owner created the custom role `piReleasePointer` (`compute.instances.get` +
+`compute.instances.setMetadata`; `docs/runbooks/gcp-bootstrap.md`, step 7), Terraform grants it on the VM
+(`release_pointer`) and forgets the old grant without deleting it (CI refuses deletes). After that apply, an Owner:
+1. removes the old grant:
+   `gcloud compute instances remove-iam-policy-binding pi-airflow --zone=us-central1-a --project=precursor-intel-mlops --member=serviceAccount:sa-release@precursor-intel-mlops.iam.gserviceaccount.com --role=roles/compute.instanceAdmin.v1`
+2. waits 10 minutes (IAM takes minutes to apply a removal), then runs a Deploy that **changes** the pointer
+   (`gh workflow run deploy.yml --ref dev`, with `pi-release` behind dev's tip; a stopped VM is fine): its step "Point
+   the VM at it" passing proves the custom role alone is enough. A Deploy that finds the pointer already set proves
+   nothing here;
+3. if that step fails with a permission error, puts the old grant back with the same command, `add-iam-policy-binding`.
+
+Changing the role's permissions later is also an Owner step (`gcloud iam roles update`).
 
 ## Running `plan` locally (read-only)
 
