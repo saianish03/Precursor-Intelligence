@@ -88,7 +88,7 @@ gold/facility_month_dataset/t=YYYY-MM/part-0.parquet     # spine + features + la
 gold/facility_month_dataset.parquet        # the same rows, columns and dtypes in one file, sorted by t, ccn
 gold/dataset_manifest.json                 # sources, flags, config hashes (labels, splits: the settings used; the rest: the files), git commit and dirty flag, rows per label status, verified
 gold/_current.json                         # which run gold/ holds: state, run id, V, verified, sha256 of each file
-gold/_staging/run=<run_id>/...            # what each run built and checked, same layout (kept)
+gold/_staging/run=<run_id>/...            # what each run built and checked, same layout (kept; 30 days on the GCS bucket)
 metadata/gold/run_date=<YYYY-MM-DD>/gold_run_<run_id>_<timestamp>.json   # one per run, never overwritten
 reports/gold/run=<run_id>/logs/<file>.json # the process log of each run
 ```
@@ -356,7 +356,7 @@ raises=ModuleNotFoundError)`, so they turn into real tests as soon as the module
 | 6 | Star ratings: **settled by following the column contract** (see the features note in §2) | Partner | Review follow-up 2 |
 | 7 | Silver edge cases: a provider partition without `ownership_type` exits 1 (retried) instead of 2; `citation_lookup` has no Processing Date, so its vintage comes from the inventory only | Silver owner | Review follow-up 5, not urgent |
 | 8 | Rebuild the real silver from today's `dev` (after #11 too, for 2026-09), and share it with its `metadata.db` | Silver owner | Needed before gold runs on real data again (section 5) |
-| 9 | Clean-up of `gold/_staging/run=<id>/` | Sai | Kept, because the object store only deletes under `quarantine/` and `tmp/` |
+| 9 | Clean-up of `gold/_staging/run=<id>/` | Sai | Kept, because the object store only deletes under `quarantine/` and `tmp/`; on the GCS data bucket a lifecycle rule deletes them after 30 days (2026-11-29) |
 | 10 | `--v` backtests | Sai | Final severity and `removed_by_cms` still come from the latest silver |
 | 11 | Is `y_pen12` a model or only a comparison? | Team | Spec §14 |
 | 12 | `high_performing_icon` is never a feature (it is not in the column contract, so not built); footnote code 29 maps to `not_yet_confirmed` in `configs/features.yaml` | Partner | **Done.** `tests/leakage/test_gold_inputs.py` keeps the badge out of all gold code, features included |
