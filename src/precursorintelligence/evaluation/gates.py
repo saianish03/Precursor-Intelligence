@@ -5,7 +5,8 @@ Every gate returns ``pass``, ``fail`` or ``skip`` (it has nothing to judge, e.g.
 and the values it used. A version is promoted only if no gate fails; any failure is a hold (§9.1).
 
 "Worse" than the champion means beyond the tolerance **and** the paired 95 % interval of the difference
-excludes zero, so a retrain is never held on noise (ML-27). Differences are always new minus reference.
+excludes zero, so a retrain is never held on noise (ML-27). G7(a), with many slice values, replaces the interval
+with Benjamini-Hochberg across its tests. Differences are always new minus reference.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, field_validator
 
+from ..bias.slicefinder import bh_adjust
 from ..common.config import MlConfig
 
 Status = Literal["pass", "fail", "skip"]
@@ -210,12 +212,23 @@ def g6_refit(
 
 
 class SliceComparison(_Model):
-    """One gated slice value, new model minus the champion's eval fit on the same test rows."""
+    """One gated slice value, new model minus the champion's eval fit on the same test rows, with the one-sided
+    p-values of "worse" (``bootstrap.p_worse``): the normal approximation G7(a) judges, and the share of draws
+    beside it for reference. None (an older report, or undefined) fails G7(a)."""
 
     slice: str
     value: str
     abs_oe_diff: Interval  # |O-E| new - |O-E| champion: positive = calibration got worse
     pr_auc_diff: Interval  # PR-AUC new - champion: negative = ranking got worse
+    p_abs_oe: float | None = None
+    p_pr_auc: float | None = None
+    p_abs_oe_share: float | None = None
+    p_pr_auc_share: float | None = None
+
+    @field_validator("p_abs_oe", "p_pr_auc", "p_abs_oe_share", "p_pr_auc_share", mode="before")
+    @classmethod
+    def _nan_is_none(cls, v: object) -> object:
+        return None if isinstance(v, float) and not math.isfinite(v) else v
 
 
 def g7_bias(
@@ -227,40 +240,50 @@ def g7_bias(
 ) -> GateResult:
     """(b) no gated slice value is clearly miscalibrated (``evaluation.slices.calibration_failures`` on the
     test frame), and the selected candidate passed the same check on its OOF predictions at selection; (a) against
-    the champion, no gated slice value's |O-E| grows by more than ``oe_worse_max`` nor its PR-AUC drops by more
-    than ``pr_auc_worse_max``, each significant. (a) is skipped with no champion.
-
-    Phase 1 deviation (§9.1, the Benjamini-Hochberg cut-line item): (a) compares the non-geographic gated slices
-    only. ``state`` joins (a) together with BH at ``bias.fdr_alpha``; ~50 state values without BH would hold
-    models on noise (ML-27). Per-state O-E is reported in the model card meanwhile."""
+    the champion, no compared slice value (``state`` included) has its |O-E| up by more than ``oe_worse_max`` or
+    its PR-AUC down by more than ``pr_auc_worse_max`` with that test rejected by Benjamini-Hochberg at
+    ``bias.fdr_alpha`` across every (value, metric) test of the run (§9.1, ML-27). (a) is skipped with no
+    champion."""
     b = cfg.bias
     fails = [f"miscalibrated: {f}" for f in calibration_failures]
     if not oof_bias_check_passed:  # W1 kept it only "so that gate G7 holds it" (training/select.py)
         fails.append("the selected candidate failed the OOF bias check at selection")
+    tests: list[tuple[str, str, float, float]] = []  # value, metric, estimate, p
     for s in vs_champion or []:
         name = f"{s.slice}={s.value}"
-        if not (s.abs_oe_diff.defined and s.pr_auc_diff.defined):
+        oe, pr = s.abs_oe_diff.estimate, s.pr_auc_diff.estimate
+        if oe is None or pr is None or s.p_abs_oe is None or s.p_pr_auc is None:
             fails.append(f"{name}: the comparison with the champion is undefined")
             continue
-        assert s.abs_oe_diff.estimate is not None and s.abs_oe_diff.ci_low is not None
-        assert s.pr_auc_diff.estimate is not None and s.pr_auc_diff.ci_high is not None
-        if s.abs_oe_diff.estimate > b.oe_worse_max and s.abs_oe_diff.ci_low > 0:
-            fails.append(f"{name}: |O-E| up {s.abs_oe_diff.estimate:+.3f} vs the champion")
-        if s.pr_auc_diff.estimate < -b.pr_auc_worse_max and s.pr_auc_diff.ci_high < 0:
-            fails.append(f"{name}: PR-AUC {s.pr_auc_diff.estimate:+.3f} vs the champion")
+        tests += [(name, "abs_oe", oe, s.p_abs_oe), (name, "pr_auc", pr, s.p_pr_auc)]
+    rejected = [adj <= b.fdr_alpha for adj in bh_adjust([t[3] for t in tests])]
+    regressions = []
+    for (name, metric, est, _), rej in zip(tests, rejected, strict=True):
+        if rej and metric == "abs_oe" and est > b.oe_worse_max:
+            regressions.append(f"{name}: |O-E| up {est:+.3f} vs the champion")
+        if rej and metric == "pr_auc" and est < -b.pr_auc_worse_max:
+            regressions.append(f"{name}: PR-AUC {est:+.3f} vs the champion")
+    k = sum(rejected)
+    # BH's cut-off: a p-value at or below it is rejected (step-up, so exactly the k smallest)
+    threshold = b.fdr_alpha * max(k, 1) / len(tests) if tests else None
     part_a = (
         "skipped (no champion)"
         if vs_champion is None
-        else f"{len(vs_champion)} slice values compared"
+        else f"{len(vs_champion)} slice values compared, {len(tests)} tests, {k} rejected by BH "
+        f"at {b.fdr_alpha:.0%}"
     )
     return _result(
         "G7",
-        fails,
+        fails + regressions,
         f"no slice clearly miscalibrated; vs champion: {part_a}",
         {
             "calibration_failures": len(calibration_failures),
             "oof_bias_check_passed": oof_bias_check_passed,
             "vs_champion": part_a,
+            "compared": len(tests),
+            "bh_rejected": k,
+            "bh_threshold": threshold,
+            "failed": len(regressions),
         },
     )
 

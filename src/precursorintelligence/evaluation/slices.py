@@ -41,7 +41,7 @@ from .gates import Interval, SliceComparison
 GEOGRAPHIC = (
     "state",
     "cms_region",
-)  # G7(b) skips them: state inspection practice, reported per state
+)  # G7(b) skips them: state inspection practice, reported per state (shrunk) and compared in G7(a)
 
 
 def slice_config(cfg: MlConfig) -> BiasConfig:
@@ -213,11 +213,21 @@ def gated_slices(cfg: MlConfig) -> list[str]:
 
 
 def gated(table: pl.DataFrame, cfg: MlConfig) -> pl.DataFrame:
-    """The slice values G7 judges: a slice of ``gated_slices`` with at least ``gate_min_facilities`` facilities
+    """The slice values G7(b) judges: a slice of ``gated_slices`` with at least ``gate_min_facilities`` facilities
     and ``gate_min_positives`` positives. The ``missing`` value is not a group and is never gated."""
+    return _eligible(table, cfg, gated_slices(cfg))
+
+
+def compared(table: pl.DataFrame, cfg: MlConfig) -> pl.DataFrame:
+    """The slice values G7(a) compares with the champion: as ``gated``, over every ``bias.gate_slices`` slice,
+    ``state`` included (Benjamini-Hochberg keeps its many values from holding a model on noise, #123)."""
+    return _eligible(table, cfg, cfg.bias.gate_slices)
+
+
+def _eligible(table: pl.DataFrame, cfg: MlConfig, names: Sequence[str]) -> pl.DataFrame:
     b = cfg.bias
     return table.filter(
-        pl.col("slice").is_in(gated_slices(cfg))
+        pl.col("slice").is_in(list(names))
         & (pl.col("value") != MISSING)
         & (pl.col("facilities") >= b.gate_min_facilities)
         & (pl.col("positives") >= b.gate_min_positives)
@@ -284,7 +294,8 @@ def slice_comparisons(
     seed: int,
 ) -> list[SliceComparison]:
     """G7(a): for each (``slice``, ``value``) row of ``values``, |O-E| and PR-AUC of ``p_new`` minus ``p_ref`` on
-    the same rows, with paired facility-bootstrap intervals. ``rows`` are the scored rows in the order of ``y``."""
+    the same rows, with paired facility-bootstrap intervals and p-values of "worse". ``rows`` are the scored rows
+    in the order of ``y``."""
     ya = np.asarray(y, dtype=np.float64)
     new, ref = np.asarray(p_new, dtype=np.float64), np.asarray(p_ref, dtype=np.float64)
     names = sorted(set(values["slice"].to_list()))
@@ -304,12 +315,59 @@ def slice_comparisons(
             replicates=replicates,
             seed=seed,
         )
+        p_oe, p_oe_share = boot.p_worse("new", "ref", "abs_oe", higher_is_worse=True)
+        p_pr, p_pr_share = boot.p_worse("new", "ref", "pr_auc", higher_is_worse=False)
         out.append(
             SliceComparison(
                 slice=r["slice"],
                 value=r["value"],
                 abs_oe_diff=Interval(**boot.difference("new", "ref", "abs_oe")),
                 pr_auc_diff=Interval(**boot.difference("new", "ref", "pr_auc")),
+                p_abs_oe=p_oe,
+                p_pr_auc=p_pr,
+                p_abs_oe_share=p_oe_share,
+                p_pr_auc_share=p_pr_share,
             )
         )
     return out
+
+
+def dersimonian_laird(
+    est: npt.ArrayLike, se: npt.ArrayLike
+) -> tuple[dict[str, float], npt.NDArray[np.float64]]:
+    """Random-effects pooling of ``est`` with standard errors ``se`` (all > 0), and each estimate shrunk toward
+    the pooled mean: mu + tau^2 / (tau^2 + se^2) * (est - mu). A small, noisy group moves toward mu; a large one
+    keeps most of its own value. Ported from PR #49 (``state_bias_audit.py``, commit 4a0b7e0)."""
+    e, v = np.asarray(est, dtype=np.float64), np.asarray(se, dtype=np.float64) ** 2
+    k = len(e)
+    w = 1 / v
+    q = float((w * (e - (w * e).sum() / w.sum()) ** 2).sum())
+    c = w.sum() - (w**2).sum() / w.sum()
+    tau2 = max(0.0, (q - (k - 1)) / c) if k > 1 else 0.0
+    wr = 1 / (v + tau2)
+    mu = float((wr * e).sum() / wr.sum())
+    i2 = max(0.0, (q - (k - 1)) / q) if q > 0 else 0.0
+    shrunk = e if k == 1 else mu + tau2 / (tau2 + v) * (e - mu)
+    return {"k": k, "q": q, "tau2": tau2, "mu": mu, "i2": i2}, shrunk
+
+
+def state_shrinkage(table: pl.DataFrame) -> tuple[dict[str, float], pl.DataFrame] | None:
+    """Per-state O-E of ``slice_table`` shrunk by ``dersimonian_laird``: the reliable states with a standard
+    error (at least two homes). Reported, not gated: a state's O-E is mostly its inspection practice (§7).
+    None without such a state."""
+    states = table.filter(
+        (pl.col("slice") == "state")
+        & (pl.col("value") != MISSING)
+        & pl.col("reliable")
+        & (pl.col("oe_se") > 0)
+    ).sort("value")
+    if states.is_empty():
+        return None
+    summary, shrunk = dersimonian_laird(states["oe"].to_numpy(), states["oe_se"].to_numpy())
+    return summary, states.select(
+        pl.col("value").alias("state"),
+        pl.col("facilities").cast(pl.Int64).alias("homes"),
+        "oe",
+        "oe_se",
+        pl.Series("oe_shrunk", shrunk),
+    )

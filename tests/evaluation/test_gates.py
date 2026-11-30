@@ -182,10 +182,20 @@ def test_g6_refit_sanity(kw, status):
     assert g6(**kw).status == status
 
 
-def comparison(oe: Interval, pr: Interval) -> SliceComparison:
+def comparison(
+    oe: Interval,
+    pr: Interval,
+    p_oe: float | None = 1.0,
+    p_pr: float | None = 1.0,
+    slice_: str = "ownership_group",
+    value: str = "for_profit",
+) -> SliceComparison:
     return SliceComparison(
-        slice="ownership_group", value="for_profit", abs_oe_diff=oe, pr_auc_diff=pr
+        slice=slice_, value=value, abs_oe_diff=oe, pr_auc_diff=pr, p_abs_oe=p_oe, p_pr_auc=p_pr
     )
+
+
+SAME = iv(0.0, 0.0, 0.0)
 
 
 @pytest.mark.parametrize(
@@ -194,14 +204,59 @@ def comparison(oe: Interval, pr: Interval) -> SliceComparison:
         ([], None, "pass"),
         (["bed_band=200+: O-E +0.080 [+0.060, +0.100]"], None, "fail"),
         ([], [comparison(iv(0.01, -0.01, 0.03), iv(-0.01, -0.03, 0.01))], "pass"),
-        ([], [comparison(iv(0.04, 0.01, 0.07), iv(0.0, -0.02, 0.02))], "fail"),
-        ([], [comparison(iv(0.04, -0.01, 0.09), iv(0.0, -0.02, 0.02))], "pass"),  # not significant
-        ([], [comparison(iv(0.0, -0.01, 0.01), iv(-0.06, -0.09, -0.03))], "fail"),
-        ([], [comparison(iv(0.0, -0.01, 0.01), iv(-0.06, -0.09, 0.001))], "pass"),
+        # beyond the tolerance and BH-rejected: fails
+        ([], [comparison(iv(0.04, 0.01, 0.07), SAME, p_oe=0.001)], "fail"),
+        ([], [comparison(SAME, iv(-0.06, -0.09, -0.03), p_pr=0.001)], "fail"),
+        # beyond the tolerance, not rejected: passes (even with a CI above 0, which used to fail)
+        ([], [comparison(iv(0.04, 0.01, 0.07), SAME, p_oe=0.2)], "pass"),
+        ([], [comparison(SAME, iv(-0.06, -0.09, -0.03), p_pr=0.2)], "pass"),
+        # rejected, within the tolerance: passes
+        ([], [comparison(iv(0.02, 0.01, 0.03), SAME, p_oe=1e-6)], "pass"),
+        ([], [comparison(SAME, iv(-0.04, -0.05, -0.03), p_pr=1e-6)], "pass"),
     ],
 )
 def test_g7_bias(failures, vs, status):
     assert g7_bias(calibration_failures=failures, vs_champion=vs, cfg=CFG).status == status
+
+
+def test_a_state_is_compared_and_can_fail():
+    worse = comparison(iv(0.05, 0.02, 0.08), SAME, p_oe=1e-4, slice_="state", value="OR")
+    r = g7_bias(calibration_failures=[], vs_champion=[worse], cfg=CFG)
+    assert r.status == "fail" and "state=OR: |O-E| up +0.050" in r.reason
+
+
+def test_identical_models_pass():
+    # a retrain identical to its champion (the demo path): every difference 0, every p 1 (#123)
+    vs = [comparison(SAME, SAME, value=v) for v in ("for_profit", "non_profit", "government")]
+    assert g7_bias(calibration_failures=[], vs_champion=vs, cfg=CFG).status == "pass"
+
+
+def background(n: int) -> list[SliceComparison]:
+    return [comparison(SAME, SAME, 0.5, 0.5, slice_="state", value=f"S{i:02d}") for i in range(n)]
+
+
+def test_one_real_regression_among_a_hundred_values_fails():
+    # 101 values, m = 202: BH's first cut-off is 0.05 / 202 = 0.00025, under the 1,000-draw floor of 1/1001
+    floor = comparison(iv(0.05, 0.02, 0.08), SAME, p_oe=1 / 1001)
+    assert (
+        g7_bias(calibration_failures=[], vs_champion=[*background(100), floor], cfg=CFG).status
+        == "pass"
+    )
+    real = comparison(iv(0.05, 0.02, 0.08), SAME, p_oe=1e-6)  # the normal approximation reaches it
+    r = g7_bias(calibration_failures=[], vs_champion=[*background(100), real], cfg=CFG)
+    assert r.status == "fail" and r.reason.count("|O-E| up") == 1
+
+
+def test_g7_records_what_bh_compared_and_rejected():
+    real = comparison(iv(0.05, 0.02, 0.08), SAME, p_oe=1e-6)
+    r = g7_bias(calibration_failures=[], vs_champion=[*background(9), real], cfg=CFG)
+    assert r.values["compared"] == 20 and r.values["bh_rejected"] == 1 and r.values["failed"] == 1
+    assert r.values["bh_threshold"] == pytest.approx(0.05 / 20)
+
+
+def test_an_undefined_p_value_fails():
+    r = g7_bias(calibration_failures=[], vs_champion=[comparison(SAME, SAME, p_oe=None)], cfg=CFG)
+    assert r.status == "fail" and "undefined" in r.reason
 
 
 def test_g7_says_when_the_champion_comparison_is_skipped():

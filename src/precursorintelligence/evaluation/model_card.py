@@ -222,14 +222,16 @@ def render_model_card(
             for x in worst
         ],
     )
-    states = sorted(
-        (x for x in r.slices if x["slice"] == "state" and x.get("reliable")),
-        key=lambda x: -abs(x.get("oe") or 0),
-    )[:5]
-    if states:
+    if sh := r.state_shrinkage:
+        states = sorted(sh.states, key=lambda x: -abs(x["oe_shrunk"]))
+        beyond = [x["state"] for x in states if abs(x["oe_shrunk"]) > 0.05]
         lines.append(
-            "- States with the largest |O−E| (reported, not gated; empirical-Bayes shrinkage is Phase 2): "
-            + ", ".join(f"{x['value']} {x['oe']:+.3f}" for x in states)
+            f"- States, O−E shrunk by empirical Bayes ({sh.k} states, pooled {sh.mu:+.3f}, between-state SD "
+            f"{sh.tau2**0.5:.3f}; compared with the champion in G7, not gated in absolute terms): largest "
+            + ", ".join(
+                f"{x['state']} {x['oe_shrunk']:+.3f} (raw {x['oe']:+.3f})" for x in states[:5]
+            )
+            + f"; beyond ±0.05 after shrinkage: {', '.join(beyond) or 'none'}"
         )
     lines += _mitigation(r)
     lines += [
