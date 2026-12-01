@@ -9,16 +9,17 @@ resource "google_storage_bucket" "this" {
     enabled = var.versioning
   }
 
-  # Only the data bucket sets this: scratch objects under quarantine/ are deleted after N days.
+  # Only the data bucket sets this: objects under these prefixes are deleted N days after they were written. No
+  # live/noncurrent condition, so the version a delete leaves behind goes too (its age also counts from the write).
   dynamic "lifecycle_rule" {
-    for_each = var.quarantine_ttl_days == null ? [] : [var.quarantine_ttl_days]
+    for_each = length(var.expire_prefixes) == 0 ? [] : [var.expire_prefixes]
     content {
       action {
         type = "Delete"
       }
       condition {
-        age            = lifecycle_rule.value
-        matches_prefix = ["quarantine/"]
+        age            = var.expire_after_days
+        matches_prefix = lifecycle_rule.value
       }
     }
   }

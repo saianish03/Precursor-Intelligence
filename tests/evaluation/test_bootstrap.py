@@ -6,7 +6,11 @@ import numpy as np
 import pytest
 from sklearn.metrics import average_precision_score
 
-from precursorintelligence.evaluation.bootstrap import facility_bootstrap, facility_resamples
+from precursorintelligence.evaluation.bootstrap import (
+    facility_bootstrap,
+    facility_resamples,
+    p_worse,
+)
 
 
 def test_every_replicate_keeps_whole_facilities():
@@ -115,3 +119,50 @@ def test_the_same_seed_gives_the_same_intervals():
 def test_mismatched_inputs_are_refused(scores, groups):
     with pytest.raises(ValueError):
         facility_bootstrap([0, 1, 0], scores, groups, pr_auc, replicates=5, seed=0)
+
+
+# ---- the one-sided "worse than the reference" p-value (G7(a) with BH, #123)
+DIFFS = np.random.default_rng(0).normal(0, 0.01, 1000)
+SD = float(DIFFS.std(ddof=1))
+
+
+def test_an_estimate_of_zero_gives_one_half():
+    assert p_worse(0.0, DIFFS, higher_is_worse=True)[0] == pytest.approx(0.5)
+
+
+@pytest.mark.parametrize("higher_is_worse, estimate", [(True, 3 * SD), (False, -3 * SD)])
+def test_a_clearly_worse_estimate_gives_a_small_p_in_either_direction(higher_is_worse, estimate):
+    p, _ = p_worse(estimate, DIFFS, higher_is_worse=higher_is_worse)
+    assert p == pytest.approx(0.00135, abs=1e-5)  # 1 - Phi(3)
+    assert p_worse(-estimate, DIFFS, higher_is_worse=higher_is_worse)[0] > 0.99  # better, not worse
+
+
+def test_the_normal_p_has_no_floor_but_the_share_has():
+    p, share = p_worse(10 * SD, DIFFS + 10 * SD, higher_is_worse=True)
+    assert p < 1e-20
+    assert share == pytest.approx(1 / 1001)  # every draw worse: (0 + 1) / (1000 + 1)
+
+
+def test_identical_models_give_p_one_not_undefined():
+    # the lead's zero-variance rule (#123): every paired difference is 0, so z would be 0/0
+    assert p_worse(0.0, np.zeros(1000), higher_is_worse=True) == (1.0, 1.0)
+    assert p_worse(0.0, np.zeros(1000), higher_is_worse=False) == (1.0, 1.0)
+
+
+def test_no_spread_but_a_worse_estimate_gives_p_zero():
+    assert p_worse(0.02, np.full(100, 0.02), higher_is_worse=True)[0] == 0.0
+
+
+def test_an_undefined_estimate_or_no_draws_gives_nan():
+    assert np.isnan(p_worse(float("nan"), DIFFS, higher_is_worse=True)).all()
+    assert np.isnan(p_worse(0.1, np.array([np.nan]), higher_is_worse=True)).all()
+
+
+def test_the_result_gives_the_paired_p_values():
+    y, good, noisy = scored(2000, seed=5)
+    res = facility_bootstrap(
+        y, {"good": good, "noisy": noisy}, np.arange(2000), pr_auc, replicates=200, seed=0
+    )
+    p, _ = res.p_worse("noisy", "good", "pr_auc", higher_is_worse=False)
+    assert p < 0.001  # the noisy score's PR-AUC is clearly lower
+    assert res.p_worse("good", "good", "pr_auc", higher_is_worse=False) == (1.0, 1.0)

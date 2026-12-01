@@ -285,6 +285,7 @@ def run_gate(
         manifest,
         version=version.version if version else None,
         action=action,
+        oe_abs_max=cfg.bias.oe_abs_max,
     )
     store.put_bytes(f"{report_prefix(paths)}model_card.md", card.encode("utf-8"), overwrite=True)
     store.put_bytes(

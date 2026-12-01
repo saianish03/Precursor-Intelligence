@@ -4,12 +4,20 @@ provider "google" {
 }
 
 # The one object-store root (spec 0.6): landing, bronze, silver, gold, reports and run manifests.
-# No retention policy: bronze reloads and gold promotion rewrite objects. Versioning is the protection.
+# No retention policy: bronze reloads and gold promotion rewrite objects. Versioning is the protection: outside the
+# prefixes below, old versions never expire (an overwrite or delete stays recoverable). Under quarantine/ and tmp/ (the
+# only prefixes the code deletes under) and gold's staged runs, every version, old ones included, is deleted 30 days
+# after it was written (then 7 days of soft delete): a promoted run's staged files are what gold/ holds, a failed run's
+# are for debugging. The same under ml-dev/, the laptop stack's prefix. An ML run's copy of the gold it trained on is
+# under ml/runs/<id>/input/, which no rule touches.
 module "data_bucket" {
-  source              = "../../modules/gcs"
-  name                = "${var.project_id}-data"
-  location            = var.region
-  quarantine_ttl_days = 30
+  source   = "../../modules/gcs"
+  name     = "${var.project_id}-data"
+  location = var.region
+  expire_prefixes = [
+    "quarantine/", "tmp/", "gold/_staging/",
+    "ml-dev/quarantine/", "ml-dev/tmp/", "ml-dev/gold/_staging/",
+  ]
 }
 
 # DVC's remote (README, "Data versioning with DVC"): the toy pipeline's data versions. A bucket of its own, so
@@ -144,11 +152,13 @@ resource "google_bigquery_dataset_iam_member" "pipeline_scores" {
 
 # The read-only copy of the VM's metadata store (precursor_meta; data spec §0.6): `mirror-metadata` replaces every
 # table at the end of each DAG run, creating it if missing, so the tables and their schemas are the mirror's, not
-# Terraform's. A copy that the next run rebuilds, so no prevent_destroy. Load jobs only (jobUser above).
+# Terraform's. A copy that the next run rebuilds, so no prevent_destroy, and a deliberate destroy takes its tables with
+# it. Load jobs only (jobUser above).
 resource "google_bigquery_dataset" "meta" {
-  dataset_id  = "precursorintelligence_meta"
-  location    = var.region
-  description = "Read-only copy of the precursor_meta database, replaced at the end of each DAG run (docs/DATA_PIPELINE_SPEC.md §0.6)"
+  dataset_id                 = "precursorintelligence_meta"
+  location                   = var.region
+  description                = "Read-only copy of the precursor_meta database, replaced at the end of each DAG run (docs/DATA_PIPELINE_SPEC.md §0.6)"
+  delete_contents_on_destroy = true
 }
 
 resource "google_bigquery_dataset_iam_member" "pipeline_meta" {
@@ -230,13 +240,13 @@ resource "google_service_account_iam_member" "release_from_workflow" {
 }
 
 # Setting this VM's metadata is root on it (the startup script runs from metadata), so the role is granted on the one
-# instance. instanceAdmin.v1 can do more than setMetadata (stop, delete, change its IAM): once only deploy.yml can act as
-# this account, that is more than its job needs. A custom role (instances.get + setMetadata) needs iam.roles.create,
-# which no CI account has: an Owner would create it, then Terraform grants it instead (not done yet).
-resource "google_compute_instance_iam_member" "release_sets_pointer" {
+# instance. The custom role piReleasePointer holds only what deploy.yml needs there: compute.instances.get and
+# compute.instances.setMetadata (describe and get-guest-attributes also work through compute.viewer below). Creating a
+# role needs iam.roles.create, which no CI account has, so an Owner created it (docs/runbooks/gcp-bootstrap.md, step 7).
+resource "google_compute_instance_iam_member" "release_pointer" {
   zone          = var.zone
   instance_name = google_compute_instance.airflow.name
-  role          = "roles/compute.instanceAdmin.v1"
+  role          = "projects/${var.project_id}/roles/piReleasePointer"
   member        = "serviceAccount:${google_service_account.release.email}"
 }
 

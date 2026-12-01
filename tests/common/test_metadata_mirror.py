@@ -2,6 +2,7 @@
 client that records each load job."""
 
 import json
+from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
@@ -120,6 +121,27 @@ def test_other_rows_in_bigquery_are_refused_not_retried(meta):
         mirror_metadata(meta, CFG, FakeBigQuery(held_extra={"run_log": 1}))
     assert exc.value.failures == {"run_log": "BigQuery holds 3 rows, the store 2"}
     assert not exc.value.retryable and "run_log" not in exc.value.loaded
+
+
+@pytest.mark.parametrize(
+    ("value", "error"),
+    [(datetime(2026, 11, 1), "TypeError"), ("\ud800", "UnicodeEncodeError")],  # a lone surrogate
+)
+def test_a_value_json_cannot_encode_fails_its_table_alone_not_retried(
+    meta, monkeypatch, value, error
+):
+    # unreachable with today's column types; if one comes, that table fails and every other one is still mirrored
+    read = meta.read
+    monkeypatch.setattr(
+        meta, "read", lambda name: [{"detail": value}] if name == "run_log" else read(name)
+    )
+    client = FakeBigQuery()
+    with pytest.raises(MirrorError) as exc:
+        mirror_metadata(meta, CFG, client)
+    assert set(exc.value.failures) == {"run_log"}
+    assert exc.value.failures["run_log"].startswith(f"{error}: ")
+    assert list(exc.value.loaded) == [name for name in MIRRORED if name != "run_log"]
+    assert not exc.value.retryable and "proj.meta.run_log" not in [load[0] for load in client.loads]
 
 
 def test_every_column_in_the_store_has_a_bigquery_type():

@@ -4,7 +4,7 @@ One project, `precursor-intel-mlops`, one environment: `envs/prod`. The reusable
 
 | Module | Contents |
 |---|---|
-| `gcs` | A bucket: versioning, uniform access, public access blocked, optional `quarantine/` or whole-bucket expiry, `prevent_destroy` |
+| `gcs` | A bucket: versioning, uniform access, public access blocked, optional expiry under given prefixes or for the whole bucket, `prevent_destroy` |
 | `wif` | The GitHub workload identity pool, and the `sa-tf-plan` / `sa-tf-apply` accounts with their bindings ("Which workflow can act as which account") |
 | `artifact_registry` | The Docker repository: immutable tags, keep the 5 newest versions and every `main-<sha>` version (main's releases, tagged by CD), delete the rest after 7 days (untagged too), `prevent_destroy` |
 
@@ -14,7 +14,9 @@ One project, `precursor-intel-mlops`, one environment: `envs/prod`. The reusable
 idle shutdown).
 
 `envs/prod` creates:
-- the data, DVC, state, backups and MLflow buckets (the last holds the MLflow server's artifacts, no expiry);
+- the data, DVC, state, backups and MLflow buckets (the last holds the MLflow server's artifacts, no expiry). The
+  data bucket deletes every version under `quarantine/`, `tmp/` and `gold/_staging/` (and the same under `ml-dev/`)
+  30 days after it was written; everywhere else old versions are kept, never expired;
 - `sa-pipeline` (the VM's identity) and its access: the data bucket, upload only on the backups bucket (never read, list,
   overwrite or delete), objects in the MLflow bucket, pull from the image repository, read on each VM secret, and writing logs and metrics;
 - the BigQuery dataset `precursorintelligence_scores` with its three monthly-partitioned score tables (schemas in
@@ -24,8 +26,8 @@ idle shutdown).
   `mirror-metadata` replaces at the end of each DAG run (`sa-pipeline`: `bigquery.dataEditor` on the dataset; the
   tables are the mirror's, not Terraform's);
 - the image repository `precursor` and `sa-deployer`, which only CD's runs on `dev` or `main` can act as (it pushes);
-- `sa-release`, only the Deploy workflow's runs on those branches ("Which workflow can act as which account"): sets `pi-release` on the VM (`compute.instanceAdmin.v1` on that
-  instance, actAs `sa-pipeline`), reads the image repository and compute settings;
+- `sa-release`, only the Deploy workflow's runs on those branches ("Which workflow can act as which account"): sets `pi-release` on the VM (the custom role `piReleasePointer`
+  on that instance, actAs `sa-pipeline`; "sa-release's role on the VM"), reads the image repository and compute settings;
 - nine empty Secret Manager secrets for the VM (values are added by hand, never by Terraform);
 - the VM network: `pi-vpc`, `pi-subnet` with Private Google Access, Cloud NAT, and SSH from IAP as the only
   inbound rule;
@@ -154,6 +156,28 @@ minutes to apply a removal). After each wait, a check logged in through the new 
   new binding in one PR, rename in the next.
 - **`main` is untested:** it has never run these workflows, so its bindings are first exercised by the first run there
   (do one before relying on `main`, e.g. for the demo).
+
+## sa-release's role on the VM
+The Deploy workflow needs only `compute.instances.setMetadata` on `pi-airflow` (plus actAs `sa-pipeline`, the image
+repository and `compute.viewer`). Its only grant there is the custom role `piReleasePointer` (`compute.instances.get` +
+`compute.instances.setMetadata`), which Terraform grants on that one instance (`release_pointer`).
+- **An Owner creates the role** (`docs/runbooks/gcp-bootstrap.md`, step 7): no CI account has `iam.roles.create`. On a
+  new project it must exist before the first apply, or the apply fails on `release_pointer`.
+- **Changing its permissions** is also an Owner step (`gcloud iam roles update`); Terraform only grants the role.
+
+**How it got here (#127, 2026-12-01).** Before, `sa-release` had `roles/compute.instanceAdmin.v1` on the VM, which can
+also stop or delete it and change its IAM.
+1. An Owner created `piReleasePointer`.
+2. #127 granted it and made Terraform forget the old grant without deleting it (CI refuses deletes): its apply added
+   the binding (1 added, 0 destroyed).
+3. An Owner removed the old grant by hand:
+   `gcloud compute instances remove-iam-policy-binding pi-airflow --zone=us-central1-a --project=precursor-intel-mlops --member=serviceAccount:sa-release@precursor-intel-mlops.iam.gserviceaccount.com --role=roles/compute.instanceAdmin.v1`
+4. 12 minutes later (IAM takes minutes to apply a removal), a Deploy that moved `pi-release` from `eda8ada` to
+   `5504c6b` passed its step "Point the VM at it". The audit log shows `sa-release`'s `setMetadata` succeeding with only
+   the custom role. (A Deploy that finds the pointer already set wouldn't have proved it.)
+
+Had it failed, the same command with `add-iam-policy-binding` would have put the old grant back. The spent `removed`
+block was dropped afterwards.
 
 ## Running `plan` locally (read-only)
 

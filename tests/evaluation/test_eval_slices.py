@@ -11,9 +11,12 @@ from precursorintelligence.evaluation.slices import (
     MISSING,
     bias_check_oof,
     calibration_failures,
+    compared,
+    dersimonian_laird,
     gated,
     gated_slices,
     slice_table,
+    state_shrinkage,
 )
 from precursorintelligence.training.select import default_bias_check
 
@@ -178,6 +181,7 @@ def test_small_or_missing_values_are_not_gated():
     )
     assert gated(t, cfg)["value"].to_list() == ["for_profit"]
     assert calibration_failures(t, cfg)["value"].to_list() == ["for_profit"]
+    assert compared(t, cfg)["value"].to_list() == ["for_profit", "CA"]  # G7(a) compares states too
 
 
 def test_w1_selection_finds_this_check():
@@ -197,8 +201,10 @@ def test_slice_comparisons_see_a_group_get_worse():
         )
     }
     assert out["for_profit"].abs_oe_diff.ci_low > 0.05  # its calibration got clearly worse
+    assert out["for_profit"].p_abs_oe < 1e-6 and out["for_profit"].p_abs_oe_share == 1 / 101
     same = out["non_profit"]
     assert same.abs_oe_diff.estimate == pytest.approx(0) and same.pr_auc_diff.estimate == 0
+    assert same.p_abs_oe == same.p_pr_auc == 1.0  # scored identically: not worse (#123)
 
 
 def test_no_values_no_comparisons():
@@ -207,3 +213,61 @@ def test_no_values_no_comparisons():
     rows, y, p = homes()
     empty = pl.DataFrame({"slice": [], "value": []}, schema={"slice": pl.Utf8, "value": pl.Utf8})
     assert slice_comparisons(rows, y, p, p, values=empty, bias_cfg=CFG, replicates=5, seed=0) == []
+
+
+# ---- per-state empirical-Bayes shrinkage (#123)
+def test_dersimonian_laird_matches_a_hand_calculation():
+    # by hand with exact fractions: w = 1/se^2, Q around the fixed-effect mean, tau^2 = (Q - 2) / C
+    summary, shrunk = dersimonian_laird([0.10, 0.0, -0.05], [0.02, 0.03, 0.05])
+    assert summary == pytest.approx(
+        {"k": 3, "q": 12.811634349, "tau2": 0.005135526316, "mu": 0.024128858, "i2": 0.843891892}
+    )
+    assert shrunk == pytest.approx([0.094517512, 0.003598025, -0.025728963])
+
+
+def test_states_that_agree_all_shrink_to_the_pooled_mean():
+    summary, shrunk = dersimonian_laird([0.01, 0.02, 0.015], [0.05, 0.05, 0.05])
+    assert summary["tau2"] == 0 and summary["i2"] == 0
+    assert shrunk == pytest.approx([summary["mu"]] * 3) and summary["mu"] == pytest.approx(0.015)
+
+
+def test_a_state_with_a_huge_standard_error_lands_on_the_pooled_mean():
+    summary, shrunk = dersimonian_laird([0.10, 0.0, -0.05, 0.3], [0.02, 0.03, 0.05, 100.0])
+    assert summary["tau2"] > 0 and shrunk[3] == pytest.approx(summary["mu"], abs=1e-6)
+
+
+def test_a_single_state_is_not_shrunk():
+    summary, shrunk = dersimonian_laird([0.07], [0.02])
+    assert summary == {"k": 1, "q": 0.0, "tau2": 0.0, "mu": 0.07, "i2": 0.0}
+    assert shrunk.tolist() == [0.07]
+
+
+def test_only_reliable_states_with_a_standard_error_are_shrunk():
+    t = pl.DataFrame(
+        {
+            "slice": ["state"] * 5 + ["ownership_group"],
+            "value": ["CA", "TX", "VT", "XX", MISSING, "for_profit"],
+            "facilities": [900, 800, 10, 1, 50, 5000],
+            "oe": [0.05, -0.02, 0.3, 0.2, 0.1, 0.2],
+            "oe_se": [0.01, 0.02, 0.1, None, 0.05, 0.01],
+            "reliable": [True, True, False, True, True, True],
+        }
+    )
+    summary, states = state_shrinkage(t)
+    assert summary["k"] == 2 and states["state"].to_list() == ["CA", "TX"]
+    assert states.columns == ["state", "homes", "oe", "oe_se", "oe_shrunk"]
+    assert states["homes"].to_list() == [900, 800]
+
+
+def test_no_state_no_shrinkage():
+    t = pl.DataFrame(
+        {
+            "slice": ["bed_band"],
+            "value": ["0-49"],
+            "facilities": [900],
+            "oe": [0.1],
+            "oe_se": [0.01],
+            "reliable": [True],
+        }
+    )
+    assert state_shrinkage(t) is None

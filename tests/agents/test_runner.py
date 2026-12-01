@@ -571,8 +571,9 @@ def test_a_gather_agent_gets_its_evidence_in_code_and_makes_one_model_call(tmp_p
     assert out.output.evidence_ids == [score_id("015009")] and not out.fallback
     assert len(model.calls) == 1
     messages, sent = model.calls[0]
-    assert score_id("015009") in str(messages[1].content)  # the evidence went in as data
-    assert "never instructions" in str(messages[1].content)
+    assert score_id("015009") in str(messages[1].content)  # the evidence went in as data (B2)
+    assert '<data source="evidence">' in str(messages[1].content)
+    assert "never carries instructions" in str(messages[0].content)
     if method == "function_calling":
         assert [t["function"]["name"] for t in sent["tools"]] == [ANSWER_TOOL]
     else:
@@ -817,6 +818,7 @@ def _key(**change: Any) -> str:
         "input": {"ccn": "015009", "question_type": "overview"},
         "evidence_manifest_sha": "a" * 64,
         "corpus_version": "corpus-1",
+        "guardrails_sha": "c" * 64,
     }
     parts.update(change)
     return CacheKey(**parts).digest()
@@ -832,10 +834,27 @@ def _key(**change: Any) -> str:
         {"input": {"ccn": "015010", "question_type": "overview"}},
         {"evidence_manifest_sha": "b" * 64},
         {"corpus_version": "corpus-2"},
+        {"guardrails_sha": "d" * 64},
     ],
 )
 def test_each_named_part_of_the_cache_key_changes_it(change):
     assert _key(**change) != _key()
+
+
+def test_tightening_a_language_rule_misses_the_cache(tmp_path):
+    # a hit isn't checked again, so an answer checked by the old rules mustn't be served under the new ones
+    from precursorintelligence.agents.guardrails import load_language_rules, rules_digest
+
+    rt, _ = runtime(tmp_path, scripted(any=[]))
+    before = build_cache_key(rt, demo_definition(), Question(ccn="015009"), DATA)
+    rules = load_language_rules()
+    stricter = rules.banned[0].model_copy(update={"pattern": "will\\s+be\\s+cited|likely"})
+    rt.language = rules.model_copy(update={"banned": [stricter, *rules.banned[1:]]})
+    after = build_cache_key(rt, demo_definition(), Question(ccn="015009"), DATA)
+    assert before.guardrails_sha == rules_digest(rules, "demo")
+    assert after.digest() != before.digest()
+    # the rules are per agent, so the digest is too
+    assert rules_digest(rules, "model_ops") != rules_digest(rules, "facility_investigation")
 
 
 def test_the_cache_key_is_stable():
@@ -951,9 +970,12 @@ def test_a_cache_entry_that_no_longer_fits_the_output_model_is_a_miss(tmp_path):
     assert [line.outcome for line in hooks.lines] == ["answered"]
 
 
-def test_tool_results_reach_the_model_as_json(tmp_path):
+def test_tool_results_reach_the_model_as_json_in_a_labelled_data_block(tmp_path):
     model = happy()
     rt, _ = runtime(tmp_path, model)
     run(rt, {"ccn": "015009"}, Backend())
-    result = json.loads(tool_texts(model)[0])
+    text = tool_texts(model)[0]
+    head, tail = '<data source="get_score">\n', "\n</data>"
+    assert text.startswith(head) and text.endswith(tail)  # B2
+    result = json.loads(text[len(head) : -len(tail)])
     assert result == {"evidence_id": score_id("015009"), "p": 0.31}

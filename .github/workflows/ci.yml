@@ -84,7 +84,7 @@ jobs:
 
       - name: Lint (ruff)
         if: steps.scope.outputs.scope != 'none'
-        run: uv run ruff check src tests
+        run: uv run ruff check src tests backend
 
       # One worker per vCPU (4 on GitHub's runner; `auto` would count its 2 physical cores); --dist loadfile keeps each file's module and session
       # fixtures computed once. Locally: `uv run pytest -n auto --dist loadfile`.

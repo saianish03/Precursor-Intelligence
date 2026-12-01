@@ -13,6 +13,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import numpy.typing as npt
+from scipy.stats import norm
 
 Metric = Callable[[npt.NDArray[np.float64], npt.NDArray[np.float64]], Mapping[str, float]]
 
@@ -65,6 +66,36 @@ class BootstrapResult:
         )
         estimate = self.estimates[score][metric] - self.estimates[reference][metric]
         return {"estimate": estimate, "ci_low": low, "ci_high": high}
+
+    def p_worse(
+        self, score: str, reference: str, metric: str, *, higher_is_worse: bool
+    ) -> tuple[float, float]:
+        """``p_worse`` of ``metric(score) - metric(reference)`` on the paired draws."""
+        return p_worse(
+            self.estimates[score][metric] - self.estimates[reference][metric],
+            self.draws[score][metric] - self.draws[reference][metric],
+            higher_is_worse=higher_is_worse,
+        )
+
+
+def p_worse(estimate: float, diffs: npt.ArrayLike, *, higher_is_worse: bool) -> tuple[float, float]:
+    """One-sided p-values of "worse than the reference", from a difference and its paired bootstrap draws.
+
+    The first is the normal approximation, 1 - Phi(estimate / SD of the draws) in the worse direction: unlike the
+    share of draws (the second, (1 + draws not worse) / (1 + draws)), it has no 1 / (replicates + 1) floor, which
+    would sit above Benjamini-Hochberg's first cut-off with ~70 tests (#123). With no spread (the same scores),
+    p is 1 when the estimate is not worse and 0 when it is. NaN when the estimate or every draw is undefined.
+    """
+    d = np.asarray(diffs, dtype=np.float64)
+    d = d[~np.isnan(d)]
+    sign = 1.0 if higher_is_worse else -1.0
+    if np.isnan(estimate) or d.size == 0:
+        return float("nan"), float("nan")
+    share = float((1 + np.sum(sign * d <= 0)) / (1 + d.size))
+    sd = float(d.std(ddof=1)) if d.size > 1 else 0.0
+    if not sd > 0:
+        return (0.0 if sign * estimate > 0 else 1.0), share
+    return float(norm.sf(sign * estimate / sd)), share
 
 
 def _percentiles(values: npt.NDArray[np.float64], level: float) -> tuple[float, float]:
