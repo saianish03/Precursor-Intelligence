@@ -130,6 +130,10 @@ does and count from its first line (never lines written before the metric was cr
 
 The "Agents" dashboard shows calls, failed calls, runs by outcome and cost per day, and the hourly fallback rate.
 
+These count only `precursor-api`'s request runs. L11's pre-build runs on the VM or as a Cloud Run job (decision 7),
+so its cost and fallbacks aren't on the dashboard or in the spend alert, the same way D3 leaves the pre-build out of
+the users' daily cap. "Cost per day" is the API's spend, not the project's total.
+
 | Alert | Fires when | Variables |
 |---|---|---|
 | Fallback rate | over 5% of the last hour's runs that reached the model (answered, fallback or error) fell back, **and** there were at least 20 such runs | `fallback_alert_rate`, `fallback_alert_min_runs` |
@@ -154,7 +158,8 @@ repository), then set the variable's default to its ID, `projects/precursor-inte
 within a few minutes; one $1.60 call opens the spend alert. Both close on their own (after 1 hour and 24 hours).
 
 ```bash
-res=(--monitored-resource-type=cloud_run_revision
+res=(--project=precursor-intel-mlops
+     --monitored-resource-type=cloud_run_revision
      --monitored-resource-labels=project_id=precursor-intel-mlops,location=us-central1,service_name=precursor-api,revision_name=c4-test,configuration_name=precursor-api)
 for outcome in $(printf 'answered %.0s' {1..19}) fallback fallback; do
   gcloud logging write c4-test "{\"event\":\"agent_run\",\"agent\":\"c4-test\",\"outcome\":\"$outcome\"}" \
