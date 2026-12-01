@@ -4,7 +4,7 @@ One project, `precursor-intel-mlops`, one environment: `envs/prod`. The reusable
 
 | Module | Contents |
 |---|---|
-| `gcs` | A bucket: versioning, uniform access, public access blocked, optional `quarantine/` or whole-bucket expiry, `prevent_destroy` |
+| `gcs` | A bucket: versioning, uniform access, public access blocked, optional expiry under given prefixes or for the whole bucket, `prevent_destroy` |
 | `wif` | The GitHub workload identity pool, and the `sa-tf-plan` / `sa-tf-apply` accounts with their bindings ("Which workflow can act as which account") |
 | `artifact_registry` | The Docker repository: immutable tags, keep the 5 newest versions and every `main-<sha>` version (main's releases, tagged by CD), delete the rest after 7 days (untagged too), `prevent_destroy` |
 
@@ -14,7 +14,9 @@ One project, `precursor-intel-mlops`, one environment: `envs/prod`. The reusable
 idle shutdown).
 
 `envs/prod` creates:
-- the data, DVC, state, backups and MLflow buckets (the last holds the MLflow server's artifacts, no expiry);
+- the data, DVC, state, backups and MLflow buckets (the last holds the MLflow server's artifacts, no expiry). The
+  data bucket deletes every version under `quarantine/`, `tmp/` and `gold/_staging/` (and the same under `ml-dev/`)
+  30 days after it was written; everywhere else old versions are kept, never expired;
 - `sa-pipeline` (the VM's identity) and its access: the data bucket, upload only on the backups bucket (never read, list,
   overwrite or delete), objects in the MLflow bucket, pull from the image repository, read on each VM secret, and writing logs and metrics;
 - the BigQuery dataset `precursorintelligence_scores` with its three monthly-partitioned score tables (schemas in
