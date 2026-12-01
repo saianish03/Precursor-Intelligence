@@ -3,6 +3,8 @@ import { useOps, useStatus } from "@/api/queries"
 import { Empty, ErrorPanel, TableSkeleton } from "@/components/states"
 import { Bar, PageTitle, Section, td, th } from "@/components/ui"
 import { Check, Minus, X } from "lucide-react"
+import { useEffect } from "react"
+import { useLocation } from "react-router"
 import { decisionText, fmtInt, fmtMonth, fmtP, fmtPct, fmtSigned, fmtTimestamp, modelName } from "@/lib/format"
 
 // The shuffled-label gate's band (configs/ml.yaml evaluation.shuffled_label.roc_range).
@@ -69,6 +71,11 @@ export function ModelPage() {
 }
 
 function Health({ ops, status }: { ops: Schemas["Ops"]; status: Schemas["Status"] | undefined }) {
+  const { hash } = useLocation()
+  // Links land on a section (#data, #drift: the shell's flags, a facility's flagged driver); it exists from this render.
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView()
+  }, [hash])
   const e = ops.evaluation
   const r = e.ranking
   const iv = e.intervals
@@ -289,11 +296,12 @@ function Reliability({ bins }: { bins: Schemas["Ops"]["evaluation"]["reliability
   const at = (v: number) => (v / max) * size
   return (
     <div className="grid gap-5 sm:grid-cols-[auto_1fr]">
-      <svg viewBox={`-42 -10 ${size + 60} ${size + 40}`} className="w-64" role="img" aria-label="Reliability plot: points near the diagonal mean the probabilities match observed rates">
+      {/* drawn 1:1 (300px wide), so the 12px ticks render at 12px; it shrinks only on screens narrower than that */}
+      <svg viewBox={`-42 -10 ${size + 60} ${size + 40}`} className="w-[300px] max-w-full" role="img" aria-label="Reliability plot: points near the diagonal mean the probabilities match observed rates">
         <rect x={0} y={0} width={size} height={size} fill="var(--color-paper)" stroke="var(--color-rule)" />
         <line x1={0} y1={size} x2={size} y2={0} stroke="var(--color-rule)" strokeDasharray="4 3" />
         {[0, max / 2, max].map((t) => (
-          <g key={t} fontSize="11" fill="var(--color-muted)">
+          <g key={t} fontSize="12" fill="var(--color-muted)">
             <text x={at(t)} y={size + 16} textAnchor="middle">
               {t.toFixed(2)}
             </text>

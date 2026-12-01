@@ -1,0 +1,38 @@
+import p145938 from "../../../fixtures/facility/145938.json"
+import p445331 from "../../../fixtures/facility/445331.json"
+import p555806 from "../../../fixtures/facility/555806.json"
+import type { Schemas } from "@/api/client"
+import { driverRecords } from "./driverRecords"
+
+type Profile = Schemas["FacilityProfile"]
+const reason = (p: Profile, feature: string) => p.reasons.find((r) => r.feature === feature)!
+const records = (p: Profile, feature: string) => driverRecords(reason(p, feature), p)
+
+describe("the records a driver counts", () => {
+  it("cites each survey with a G to L citation, at its worst citation", () => {
+    const p = p445331 as Profile
+    const cited = records(p, "n_gplus_surveys_36m")
+    expect(cited).toHaveLength(Number(reason(p, "n_gplus_surveys_36m").feature_value))
+    for (const r of cited) expect(p.citations.find((c) => c.evidence_id === r.id)!.scope_severity >= "G").toBe(true)
+  })
+
+  it("cites the largest fine of the last 24 months", () => {
+    const p = p145938 as Profile
+    const fine = p.penalties.find((x) => x.fine_amount === 189000)!
+    expect(records(p, "max_fine_24m").map((r) => r.id)).toEqual([fine.evidence_id])
+  })
+
+  it("cites the abuse citations and complaint surveys it counts", () => {
+    const p = p555806 as Profile
+    expect(records(p, "n_cat_abuse_24m")).toHaveLength(1)
+    expect(records(p, "n_complaint_surveys_cited_24m")).toHaveLength(1)
+  })
+
+  it("cites nothing when the page's records don't add up to the driver's value", () => {
+    // 555806's last G to L citation was 1134 days before the cutoff: older than the 36 months on the page.
+    const p = p555806 as Profile
+    expect(records(p, "days_since_last_gplus")).toEqual([])
+    expect(driverRecords({ ...reason(p, "n_cat_abuse_24m"), feature_value: "3" }, p)).toEqual([])
+    expect(records(p, "state")).toEqual([])
+  })
+})

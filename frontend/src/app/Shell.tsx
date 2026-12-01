@@ -1,9 +1,10 @@
 import { Menu, X } from "lucide-react"
-import { useState } from "react"
-import { Link, NavLink, Outlet, useLocation } from "react-router"
+import { useEffect, useState } from "react"
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router"
 import { useStatus } from "@/api/queries"
 import { Skeleton } from "@/components/states"
 import { cn, fmtDate, fmtMonth, modelName } from "@/lib/format"
+import { isShortcut } from "@/lib/keys"
 import { useSession } from "./auth"
 import { Wordmark } from "./Wordmark"
 
@@ -21,6 +22,19 @@ export function Shell() {
     setLastPath(pathname)
     setOpen(false)
   }
+  const navigate = useNavigate()
+  // "/" goes to the facility search from any page, as on most search tools.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "/" || !isShortcut(e)) return
+      e.preventDefault()
+      const box = document.querySelector<HTMLInputElement>("input[name=q]")
+      if (box) box.focus()
+      else navigate("/facilities", { state: { focusSearch: true } })
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [navigate])
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[232px_minmax(0,1fr)]">
       <a href="#main" className="sr-only z-30 bg-paper p-2 focus:not-sr-only focus:fixed focus:top-2 focus:left-2">

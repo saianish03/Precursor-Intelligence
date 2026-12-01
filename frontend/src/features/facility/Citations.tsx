@@ -1,7 +1,7 @@
-import { useState } from "react"
+import { useRef, useState, type KeyboardEvent } from "react"
 import type { Schemas } from "@/api/client"
-import { EvidenceId, useEvidenceMark, useRecord } from "@/components/evidence"
-import { Severity, td, th } from "@/components/ui"
+import { EvidenceChip, shortId, useEvidenceMark, useRecord } from "@/components/evidence"
+import { Severity, severityLevel, td, th } from "@/components/ui"
 import { cn, fmtDate, fmtMoney, isHarm } from "@/lib/format"
 
 type Citation = Schemas["Citation"]
@@ -9,14 +9,18 @@ const MONTHS = 36 // the evidence window (configs/agents.yaml evidence.citation_
 
 const monthIndex = (iso: string) => Number(iso.slice(0, 4)) * 12 + Number(iso.slice(5, 7)) - 1
 
-/** Surveys on one fixed 36-month axis, so two facilities read side by side. One mark per survey date. */
+/**
+ * Surveys on one fixed 36-month axis, so two facilities read side by side. One mark per survey date. The strip is one
+ * tab stop: the arrow keys, Home and End move along it, oldest on the left.
+ */
 export function CitationStrip({ citations, scoreMonth }: { citations: Citation[]; scoreMonth: string }) {
   const { mark } = useEvidenceMark()
+  const marks = useRef<(HTMLButtonElement | null)[]>([])
   const end = monthIndex(scoreMonth) // the cutoff: the first day of the score month
   const start = end - MONTHS
   const byDate = new Map<string, Citation[]>()
   for (const c of citations) byDate.set(c.survey_date, [...(byDate.get(c.survey_date) ?? []), c])
-  const surveys = [...byDate.entries()].map(([date, cs]) => {
+  const surveys = [...byDate.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, cs]) => {
     const worst = cs.map((c) => c.scope_severity).sort().at(-1) ?? "A"
     const dayFrac = (Number(date.slice(8, 10)) - 1) / 31
     return { date, cs, worst, x: ((monthIndex(date) + dayFrac - start) / MONTHS) * 100 }
@@ -24,6 +28,16 @@ export function CitationStrip({ citations, scoreMonth }: { citations: Citation[]
   const years = Array.from({ length: 4 }, (_, i) => Math.floor(start / 12) + i + 1)
     .map((y) => ({ y, x: ((y * 12 - start) / MONTHS) * 100 }))
     .filter((t) => t.x > 0 && t.x < 100)
+  // the tab stop starts on the latest survey
+  const [active, setActive] = useState(surveys.length - 1)
+  const move = (e: KeyboardEvent, i: number) => {
+    const to = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: surveys.length - 1 }[e.key]
+    if (to === undefined) return
+    e.preventDefault()
+    const n = Math.max(0, Math.min(surveys.length - 1, to))
+    setActive(n)
+    marks.current[n]?.focus()
+  }
 
   return (
     <figure className="mb-5">
@@ -31,21 +45,37 @@ export function CitationStrip({ citations, scoreMonth }: { citations: Citation[]
         {years.map((t) => (
           <span key={t.y} aria-hidden className="absolute top-0 bottom-0 border-l border-rule-soft" style={{ left: `${t.x}%` }} />
         ))}
-        {surveys.map((s) => {
+        {surveys.map((s, i) => {
           const harm = isHarm(s.worst)
+          const count = `${s.cs.length} citation${s.cs.length > 1 ? "s" : ""}`
           return (
+            // a 24px target (WCAG 2.5.8) centred on the 12-14px mark
             <button
               key={s.date}
+              ref={(el) => {
+                marks.current[i] = el
+              }}
               type="button"
+              tabIndex={i === active ? 0 : -1}
+              onFocus={() => setActive(i)}
+              onKeyDown={(e) => move(e, i)}
               onClick={() => mark((s.cs.find((c) => c.scope_severity === s.worst) ?? s.cs[0]!).evidence_id)}
-              aria-label={`${fmtDate(s.date)}: ${s.cs.length} citation${s.cs.length > 1 ? "s" : ""}, worst severity ${s.worst}`}
-              title={`${fmtDate(s.date)}: ${s.cs.length} citation${s.cs.length > 1 ? "s" : ""}, worst ${s.worst}`}
+              aria-label={`${fmtDate(s.date)}: ${count}, worst severity ${s.worst}, ${severityLevel(s.worst)}`}
+              title={`${fmtDate(s.date)}: ${count}, worst ${s.worst}`}
               className={cn(
-                "absolute -translate-x-1/2 rounded-full border-2 border-paper hover:scale-125 focus-visible:scale-125",
-                harm ? "bottom-5 size-3.5 bg-risk" : "bottom-1.5 size-3 bg-survey",
+                "group absolute grid size-6 -translate-x-1/2 place-items-center rounded-full",
+                harm ? "bottom-[15px]" : "bottom-0",
               )}
               style={{ left: `${s.x}%` }}
-            />
+            >
+              <span
+                aria-hidden
+                className={cn(
+                  "block rounded-full border-2 border-paper transition-transform group-hover:scale-125 group-focus-visible:scale-125",
+                  harm ? "size-3.5 bg-risk" : "size-3 bg-survey",
+                )}
+              />
+            </button>
           )
         })}
       </div>
@@ -126,9 +156,12 @@ export function CitationTable({ citations }: { citations: Citation[] }) {
   const { marked } = useEvidenceMark()
   const [harmOnly, setHarmOnly] = useState(false)
   const [all, setAll] = useState(false)
-  const rows = citations.filter((c) => !harmOnly || isHarm(c.scope_severity))
-  // A marked citation is always rendered, so marking from the strip never lands on a hidden row.
+  // A marked citation is always rendered, past the first 15 or outside the filter, so a mark never lands on nothing.
+  const rows = citations.filter((c) => !harmOnly || isHarm(c.scope_severity) || c.evidence_id === marked)
+  const markedOutsideFilter = harmOnly && rows.some((c) => c.evidence_id === marked && !isHarm(c.scope_severity))
   const markedAt = rows.findIndex((c) => c.evidence_id === marked)
+  // Once a mark has drawn the older rows they stay drawn, so clearing it doesn't pull away the row being read.
+  if (markedAt >= 15 && !all) setAll(true)
   const shown = all || markedAt >= 15 ? rows : rows.slice(0, 15)
   return (
     <>
@@ -136,6 +169,7 @@ export function CitationTable({ citations }: { citations: Citation[] }) {
         <input type="checkbox" checked={harmOnly} onChange={(e) => setHarmOnly(e.target.checked)} />
         Only G to L citations
       </label>
+      {markedOutsideFilter && <p className="mb-2 text-sm text-muted">The marked citation is shown although it isn't G to L.</p>}
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-sm">
           <caption className="sr-only">Citations in the last 36 months, newest first</caption>
@@ -166,25 +200,43 @@ export function CitationTable({ citations }: { citations: Citation[] }) {
   )
 }
 
+const surveyKind = (c: Citation) =>
+  [c.is_standard && "Standard", c.is_complaint && "Complaint"].filter(Boolean).join(" and ") || "Other"
+const category = (c: Citation) => c.deficiency_category.replace(/ Deficiencies$/, "")
+
+/** One line per record, for a chip's preview: the record in the reader's words. */
+export const citationSummary = (c: Citation) =>
+  `${fmtDate(c.survey_date)}, ${c.ftag} ${category(c)}, severity ${c.scope_severity}, ${surveyKind(c).toLowerCase()} survey`
+
+const penaltyAmount = (p: Schemas["Penalty"]) =>
+  p.fine_amount !== null
+    ? fmtMoney(p.fine_amount)
+    : p.payment_denial_length_days !== null
+      ? `${p.payment_denial_length_days} days from ${fmtDate(p.payment_denial_start_date)}`
+      : "Not reported"
+export const penaltySummary = (p: Schemas["Penalty"]) => `${fmtDate(p.penalty_date)}, ${p.penalty_type.toLowerCase()}: ${penaltyAmount(p)}`
+
 function CitationRow({ c }: { c: Citation }) {
-  const rec = useRecord(c.evidence_id)
+  const rec = useRecord(c.evidence_id, citationSummary(c))
   return (
     <tr {...rec}>
       <td className={`${td} whitespace-nowrap`}>{fmtDate(c.survey_date)}</td>
       <td className={td}>
         <code>{c.ftag}</code>
-        <span className="block font-mono text-[0.75rem] text-muted md:hidden"><EvidenceId id={c.evidence_id} /></span>
+        <span className="block md:hidden">
+          <EvidenceChip id={c.evidence_id} label={shortId(c.evidence_id)} preview={false} />
+        </span>
       </td>
       <td className={`${td} hidden md:table-cell`}>
-        {c.deficiency_category.replace(/ Deficiencies$/, "")}
-        <span className="block font-mono text-[0.75rem] whitespace-nowrap text-muted">{c.evidence_id}</span>
+        {category(c)}
+        <span className="block">
+          <EvidenceChip id={c.evidence_id} preview={false} />
+        </span>
       </td>
       <td className={td}>
         <Severity letter={c.scope_severity} />
       </td>
-      <td className={`${td} hidden lg:table-cell`}>
-        {[c.is_standard && "Standard", c.is_complaint && "Complaint"].filter(Boolean).join(" and ") || "Other"}
-      </td>
+      <td className={`${td} hidden lg:table-cell`}>{surveyKind(c)}</td>
       <td className={`${td} hidden whitespace-nowrap xl:table-cell`}>{fmtDate(c.correction_date)}</td>
     </tr>
   )
@@ -215,19 +267,20 @@ export function PenaltyTable({ penalties }: { penalties: Schemas["Penalty"][] })
 }
 
 function PenaltyRow({ p }: { p: Schemas["Penalty"] }) {
-  const rec = useRecord(p.evidence_id)
-  const days = p.payment_denial_length_days
+  const rec = useRecord(p.evidence_id, penaltySummary(p))
   return (
     <tr {...rec}>
       <td className={`${td} whitespace-nowrap`}>{fmtDate(p.penalty_date)}</td>
       <td className={td}>
         {p.penalty_type}
-        <span className="block font-mono text-[0.75rem] text-muted xl:hidden"><EvidenceId id={p.evidence_id} /></span>
+        <span className="block xl:hidden">
+          <EvidenceChip id={p.evidence_id} label={shortId(p.evidence_id)} preview={false} />
+        </span>
       </td>
-      <td className={`${td} text-right`}>
-        {p.fine_amount !== null ? fmtMoney(p.fine_amount) : days !== null ? `${days} days from ${fmtDate(p.payment_denial_start_date)}` : "Not reported"}
+      <td className={`${td} text-right`}>{penaltyAmount(p)}</td>
+      <td className={`${td} hidden xl:table-cell`}>
+        <EvidenceChip id={p.evidence_id} preview={false} />
       </td>
-      <td className={`${td} hidden font-mono text-[0.75rem] whitespace-nowrap text-muted xl:table-cell`}>{p.evidence_id}</td>
     </tr>
   )
 }
