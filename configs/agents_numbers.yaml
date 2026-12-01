@@ -25,8 +25,10 @@ kinds:
   exact:
     abs: 0                   # counts, deciles, days, beds
 
-# The record fields with a kind other than exact. A string field listed here is read as a number when it holds one
-# (a reason's feature_value "4.1").
+# The record fields with their kind. A string field listed here is read with the same parser as the model's text, so
+# a value stored formatted is compared like with like: "62%" is the share 0.62 (percent_kind, so "62%" and "62.4%"
+# pass and "63%" fails), "$251,640" is dollars (dollar_kind), "-853" and "0.80x" are numbers of the field's kind, and
+# "AL" holds no number.
 fields:
   p: probability
   mean_p: probability
@@ -39,7 +41,13 @@ fields:
   contribution_logodds: decimal
   expected_facilities_with_event: decimal
   feature_value: decimal
-default_kind: exact
+default_kind: exact            # a whole-number field not listed: counts, deciles, days
+default_float_kind: decimal    # a decimal field not listed (Agent 3's PR-AUC 0.47012 as "0.470"); list shares as probability
+percent_kind: probability
+dollar_kind: dollars
+
+# Record bookkeeping no sentence states: never matched, so a changed count of 1 to 5 can't pass on a reason's rank.
+ignored_fields: [evidence_id, v, gold_run_id, rank, model_version]
 
 # Numbers the product itself states, allowed in any answer. Keep this short: every entry is a number no record backs.
 constants:

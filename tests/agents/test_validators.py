@@ -754,9 +754,170 @@ def test_an_invalid_template_is_a_fallback_invalid_error_never_served_nor_retrie
     assert "ERROR" in caplog.text and 'B4: summary says "41%"' in caplog.text
 
 
-def test_a_labels_numbers_count_only_where_the_sentence_names_the_label():
+def test_a_cited_reasons_label_numbers_count_even_paraphrased():
+    # the window is our own wording, in the label: a model may paraphrase it (review 6)
     cites = [r.evidence_id for r in RECORDS]
-    named = Brief(summary="Serious citations, 36 months raise its risk.", evidence_ids=cites)
-    assert b4(named) == []
-    (problem,) = b4(Brief(summary="It looks back 36 months.", evidence_ids=cites))
+    assert (
+        b4(Brief(summary="Serious citations in the last 36 months raise it.", evidence_ids=cites))
+        == []
+    )
+    # but only when a record holding that label is cited
+    (problem,) = b4(Brief(summary="It looks back 36 months.", evidence_ids=[SCORE.evidence_id]))
     assert '"36"' in problem
+
+
+# ----------------------------------------------------------------------------- B4 on production's formats (review 1-5)
+
+
+def real_reason(
+    direction: str, rank: int, feature: str, label: str, value: str | None, contribution: float
+) -> Reason:
+    return Reason(
+        evidence_id=f"reason:015009:{V}:{direction}:{rank}",
+        v=V,
+        gold_run_id=GOLD,
+        ccn="015009",
+        direction=direction,  # type: ignore[arg-type]
+        rank=rank,
+        feature=feature,
+        label=label,
+        feature_value=value,
+        contribution_logodds=contribution,
+    )
+
+
+# one reason of each feature_value format in the 2026-10 build (117,488 reasons), with their real labels' shape
+OCCUPANCY = real_reason(
+    "raises", 1, "occupancy", "occupancy (residents per certified bed)", "62%", 0.312
+)
+OVERDUE = real_reason(
+    "raises",
+    2,
+    "days_to_std_due",
+    "days until the next standard survey is due (negative: overdue)",
+    "-853",
+    0.204,
+)
+MAX_FINE = real_reason(
+    "raises", 3, "max_fine_24m", "largest single fine in the last 24 months ($)", "$251,640", 0.15
+)
+HOURS = real_reason(
+    "raises",
+    4,
+    "rel_hprd_total",
+    "total nurse hours relative to the state median",
+    "0.80\u00d7",
+    0.11,
+)
+HARM = real_reason(
+    "raises",
+    5,
+    "n_gplus_surveys_36m",
+    "surveys with harm-level (G\u2013L) citations in the last 36 months",
+    "2",
+    0.09,
+)
+STATE = real_reason("lowers", 1, "state", "state", "AL", -0.810)
+BEDS = real_reason("lowers", 2, "certified_beds", "certified beds", "57", -0.182)
+REAL = [SCORE, OCCUPANCY, OVERDUE, MAX_FINE, HOURS, HARM, STATE, BEDS]
+REAL_IDS = [r.evidence_id for r in REAL]
+
+
+def real(summary: str) -> list[str]:
+    return number_problems(Brief(summary=summary, evidence_ids=REAL_IDS), ledger(*REAL), NUMBERS)
+
+
+@pytest.mark.parametrize(
+    "summary",
+    [
+        "Its occupancy is 62%.",  # a percent string, as stored
+        "Its occupancy is 62.4%, near its record.",  # within the 0.5-point rounding
+        "Its next standard survey is -853 days from due.",  # a negative number
+        "Its next standard survey is \u2212853 days from due.",  # the minus sign U+2212
+        "Its largest fine was $251,640, or $251.6k.",  # a dollar string
+        "Its nurse hours are 0.80\u00d7 the state median, 0.80 times.",  # a ratio string
+        "It had 2 surveys with harm-level citations in the last 36 months.",  # a count, a paraphrased label's window
+        "Its state lowers its risk, a contribution of -0.810 log-odds (or \u22120.81).",  # a negative contribution
+        "Its contribution is +0.312.",
+    ],
+)
+def test_a_value_copied_as_its_record_gives_it_passes(summary):
+    assert real(summary) == []
+
+
+@pytest.mark.parametrize(
+    ("summary", "found"),
+    [
+        ("Its occupancy is 63%.", "63%"),
+        ("Its next standard survey is 853 days from due.", "853"),  # the sign dropped
+        ("Its next standard survey is -835 days from due.", "-835"),
+        ("Its largest fine was $215,640.", "$215,640"),
+        ("Its nurse hours are 0.90\u00d7 the state median.", "0.90"),
+        (
+            "A contribution of 0.810 log-odds.",
+            "0.810",
+        ),  # a lowering driver's contribution written without its sign
+        ("It had 3 surveys with harm-level citations.", "3"),  # 3 is a rank, never a value
+        ("It had 5 surveys with harm-level citations.", "5"),
+    ],
+)
+def test_a_changed_value_or_a_lost_sign_fails(summary, found):
+    problems = real(summary)
+    assert problems and problems[0].startswith(f'summary says "{found}"'), problems
+
+
+@pytest.mark.parametrize(
+    ("text", "values"),
+    [
+        ("from 3-5 citations", [3.0, 5.0]),  # a range: no sign
+        ("harm-level (G\u2013L) citations", []),
+        ("\u22120.019 and -853 and +0.70", [-0.019, -853.0, 0.70]),
+        ("The survey on January 29 found 3 citations.", [3.0]),  # a date without a year
+        (
+            "It has 2041 days since its survey, cited in 2024.",
+            [2041.0],
+        ),  # days aren't a year; 2024 is
+    ],
+)
+def test_signs_ranges_and_dates_are_read_right(text, values):
+    assert [n.value for n in written_numbers(text)] == values
+
+
+def test_a_decimal_field_not_listed_gets_decimal_rounding_and_a_whole_one_stays_exact():
+    from precursorintelligence.agents.tools.evidence import Record
+
+    class Ops(Record):
+        pr_auc: float
+        n_runs: int
+
+    ops = Ops(evidence_id=f"ops:gates:{V}", v=V, gold_run_id=GOLD, pr_auc=0.47012, n_runs=12)
+    out = Brief(summary="A PR-AUC of 0.470 over 12 runs.", evidence_ids=[ops.evidence_id])
+    assert number_problems(out, ledger(ops), NUMBERS) == []
+    out = Brief(summary="A PR-AUC of 0.480 over 13 runs.", evidence_ids=[ops.evidence_id])
+    assert [p.split('"')[1] for p in number_problems(out, ledger(ops), NUMBERS)] == ["0.480", "13"]
+
+
+class RealTools:
+    async def get_facility_score(self, ccn: str) -> FacilityScore:
+        return SCORE
+
+    async def get_reasons(self, ccn: str) -> list[Reason]:
+        return REAL[1:]
+
+    async def get_citations(self, ccn: str) -> list[Any]:
+        return CITATIONS_TOOL
+
+
+def test_the_template_passes_every_check_on_a_production_shaped_profile(tmp_path):
+    # the review ran the templates over all 14,686 facilities: this profile has one reason of each real format
+    assert templates.drivers_sentence(REAL[1:]).startswith(
+        "Raises the risk: occupancy (residents per certified bed) (62%), days until the next standard survey is due "
+        "(negative: overdue) (-853), largest single fine in the last 24 months ($) ($251,640)"
+    )
+    rt = runtime(tmp_path, ScriptedChatModel(steps={"*": []}))
+    out = asyncio.run(
+        check_fallback(
+            rt, definition(fallback=plain_template), {"ccn": "015009"}, data=DATA, tools=RealTools()
+        )
+    )
+    assert out.fallback is True and len(out.drivers) == 7

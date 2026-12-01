@@ -693,18 +693,37 @@ class NumberRules(_Strict):
     version: Literal[1]
     kinds: dict[str, NumberKind] = Field(min_length=1)
     fields: dict[str, str]  # a record field's name -> its kind
-    default_kind: str  # a numeric field not listed
+    default_kind: str  # a whole-number field not listed
+    default_float_kind: (
+        str  # a decimal field not listed: a new float field can't silently be exact-only
+    )
+    percent_kind: str  # a value stored as text with a percent sign ("62%"), compared as that share
+    dollar_kind: str  # a value stored as text with a dollar sign ("$251,640")
+    ignored_fields: list[
+        str
+    ]  # record bookkeeping no sentence states (a reason's rank): never matched
     constants: list[NumberConstant]  # numbers the product itself states, with why
 
     @model_validator(mode="after")
     def _kinds_exist(self) -> NumberRules:
-        unknown = sorted({*self.fields.values(), self.default_kind} - set(self.kinds))
+        named = {
+            *self.fields.values(),
+            self.default_kind,
+            self.default_float_kind,
+            self.percent_kind,
+            self.dollar_kind,
+        }
+        unknown = sorted(named - set(self.kinds))
         if unknown:
             raise ValueError(f"fields name kinds that aren't defined: {unknown}")
         return self
 
-    def kind(self, field_name: str) -> NumberKind:
-        return self.kinds[self.fields.get(field_name, self.default_kind)]
+    def kind(self, field_name: str, value: float | None = None) -> NumberKind:
+        if field_name in self.fields:
+            return self.kinds[self.fields[field_name]]
+        if isinstance(value, float):
+            return self.kinds[self.default_float_kind]
+        return self.kinds[self.default_kind]
 
 
 def load_number_rules(path: str | Path | None = None) -> NumberRules:
@@ -722,19 +741,24 @@ NOT_NUMBERS = (
     re.compile(
         rf"\b(?:{_MONTHS})\.?\s+(?:\d{{1,2}}(?:st|nd|rd|th)?,?\s+)?\d{{4}}\b", re.IGNORECASE
     ),  # March 4, 2025
+    re.compile(
+        rf"\b(?:{_MONTHS})\.?\s+\d{{1,2}}(?:st|nd|rd|th)?\b", re.IGNORECASE
+    ),  # January 29, no year
     re.compile(rf"\b\d{{1,2}}\s+(?:{_MONTHS})\.?,?\s+\d{{4}}\b", re.IGNORECASE),  # 4 March 2025
     re.compile(r"\b[FK]\d{3,4}\b"),  # a deficiency tag: F689, F0689, K0012
     re.compile(r"(?<!\$)\b(?=[0-9A-Z]*\d)[0-9A-Z]{6}\b"),  # a CCN: 015009, 01A193
-    re.compile(r"(?<![$\d.,])\b(?:19|20)\d{2}\b(?!\s*%|\.\d|,\d{3})"),  # a bare year
+    # a bare year, but not a count of days or beds that happens to fall in 1900-2099 ("2041 days")
+    re.compile(r"(?<![$\d.,\-\u2212])\b(?:19|20)\d{2}\b(?!\s*%|\.\d|,\d{3}|\s+(?:days?|beds?)\b)"),
 )
 """What B4 never reads as a number, besides evidence IDs (``PROSE_ID``), which go first."""
 
 NUMBER = re.compile(
-    r"(?P<dollar>\$\s?)?(?<![\w.,])(?P<int>\d{1,3}(?:,\d{3})+|\d+)(?P<dec>\.\d+)?"
-    r"(?:\s?(?P<k>[kK])\b)?(?P<pct>\s?%|\s?percent(?:age points?)?\b)?(?P<ord>st|nd|rd|th)?(?!\w)"
+    r"(?P<dollar>\$\s?)?(?:(?<![\w.,])(?P<sign>[-\u2212+]))?(?<![\w.,])(?P<int>\d{1,3}(?:,\d{3})+|\d+)"
+    r"(?P<dec>\.\d+)?(?:\s?(?P<k>[kK])\b)?(?P<pct>\s?%|\s?percent(?:age points?)?\b)?(?P<ord>st|nd|rd|th)?(?!\w)"
 )
-"""A number as written: an optional ``$``, digits with optional thousands commas and decimals, then an optional
-``k``, a percent sign or "percent", or an ordinal ending."""
+"""A number as written: an optional ``$``, an optional sign (``-``, the minus sign U+2212 or ``+``), digits with
+optional thousands commas and decimals, then an optional ``k``, a percent sign or "percent", or an ordinal ending.
+A sign right after a letter or digit is a range or a pair, not a sign: "3-5" is 3 and 5, "G\u2013L" no number."""
 
 
 @dataclass(frozen=True)
@@ -754,6 +778,8 @@ def written_numbers(text: str) -> list[WrittenNumber]:
     found = []
     for m in NUMBER.finditer(masked):
         value = float(m.group("int").replace(",", "") + (m.group("dec") or ""))
+        if m.group("sign") in ("-", "\u2212"):
+            value = -value
         found.append(
             WrittenNumber(
                 text=m.group(0).strip(),
@@ -770,19 +796,24 @@ def _record_values(
     value: Any, rules: NumberRules, name: str = ""
 ) -> Iterator[tuple[float, NumberKind]]:
     """Every numeric value in a record, with its kind: its number fields at any depth, and a string field the rules
-    list (``feature_value``: "4.1") when it holds a number. Dates and booleans aren't numbers."""
+    list (``feature_value``), read with the same parser as the model's text: "62%" is the share 0.62 of
+    ``percent_kind``, "$251,640" is dollars, "-853" and "0.80\u00d7" are numbers of the field's kind, "AL" is none.
+    The ``ignored_fields`` (a reason's ``rank``, a ``model_version``), dates and booleans are never values."""
     if isinstance(value, bool):
         return
     if isinstance(value, int | float):
-        yield float(value), rules.kind(name)
+        yield float(value), rules.kind(name, value)
     elif isinstance(value, str) and name in rules.fields:
-        try:
-            yield float(value.replace(",", "")), rules.kind(name)
-        except ValueError:
-            return
+        for n in written_numbers(value):
+            if n.percent:
+                yield n.value / 100, rules.kinds[rules.percent_kind]
+            elif n.dollar:
+                yield n.value * (1000 if n.thousands else 1), rules.kinds[rules.dollar_kind]
+            else:
+                yield n.value, rules.kind(name)
     elif isinstance(value, BaseModel):
         for field_name in type(value).model_fields:
-            if field_name not in ("evidence_id", "v", "gold_run_id"):
+            if field_name not in rules.ignored_fields:
                 yield from _record_values(getattr(value, field_name), rules, field_name)
     elif isinstance(value, Mapping):
         for v in value.values():
@@ -869,10 +900,15 @@ def number_problems(output: Any, ledger: RecordLookup, rules: NumberRules) -> li
     - a constant the product states (the 12-month horizon).
 
     A number written in a record's own text (a passage's "42 CFR 483.25") counts only for a record **cited in the same
-    sentence**: a long passage holds many numbers. A record whose exact label the sentence names (as B5 names a
-    driver) counts as cited there, for its label's numbers ("Serious citations, 36 months"). Not read as numbers: evidence IDs, dates and months, bare years,
-    CCNs and deficiency tags; numbers written as words aren't checked. An ID no tool returned is left to
-    validator 1."""
+    sentence**: a long passage holds many numbers. A cited record's ``label`` is our own wording, so its numbers
+    (the "36" of "... in the last 36 months") count wherever the record is cited. Not read as numbers: evidence IDs,
+    dates and months (with or without a year), bare years, CCNs and deficiency tags; numbers written as words
+    aren't checked. An ID no tool returned is left to validator 1.
+
+    **The trade-off:** a number may match any value of any record the answer cites, so a changed number still passes
+    when the new value happens to equal another cited value (decile 8 lets "8 citations" pass). That keeps false
+    failures down; B4 catches a changed number whenever its new value appears nowhere in the cited records. The
+    bookkeeping no sentence states (``ignored_fields``: a reason's rank, the model version) never matches."""
     problems: list[str] = []
     top = _item_ids(output)
     constants = {c.value for c in rules.constants}
@@ -896,9 +932,10 @@ def number_problems(output: Any, ledger: RecordLookup, rules: NumberRules) -> li
                 if i in ledger:
                     texts |= _record_text_numbers(ledger.record_of(i), rules)
             for r in records:
-                # a record named in the sentence by its exact label (as B5 names a driver): its label's numbers
+                # a cited record's label is our own wording ("... in the last 36 months"), so its numbers count
+                # wherever the record is cited, paraphrased or not
                 label = getattr(r, "label", None)
-                if isinstance(label, str) and _label_in(label, sentence):
+                if isinstance(label, str):
                     texts |= {n.value for n in written_numbers(label)}
             for n in numbers:
                 plain = not (n.percent or n.thousands or n.dollar)

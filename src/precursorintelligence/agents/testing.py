@@ -216,9 +216,13 @@ async def check_fallback(
     from .runner import RunDeps, run_fallback
 
     guard = ScriptedChatModel(steps={"*": []})  # an empty script: any call is recorded, then fails
-    rt = dataclasses.replace(runtime, model=ModelPair(primary=guard, primary_id=runtime.model.primary_id))
+    rt = dataclasses.replace(
+        runtime, model=ModelPair(primary=guard, primary_id=runtime.model.primary_id)
+    )
     inp = definition.input_type.model_validate(raw_input, context=rt.settings.inputs)
-    deps = RunDeps(runtime=rt, agent=definition.name, data=data, request_id="check-fallback", tools=tools)
+    deps = RunDeps(
+        runtime=rt, agent=definition.name, data=data, request_id="check-fallback", tools=tools
+    )
     try:
         return await run_fallback(definition, inp, deps)
     finally:

@@ -39,11 +39,13 @@ def drivers_from(reasons: Sequence[Reason]) -> list[Driver]:
 
 
 def _listed(reasons: Sequence[Reason]) -> str:
-    return ", ".join(f"{r.label} ({r.feature_value})" if r.feature_value else r.label for r in reasons)
+    return ", ".join(
+        f"{r.label} ({r.feature_value})" if r.feature_value else r.label for r in reasons
+    )
 
 
 def drivers_sentence(reasons: Sequence[Reason]) -> str:
-    """"Raises the risk: A (7), B (3); lowers it: C (4.1)." Each part names its drivers with their values."""
+    """ "Raises the risk: A (7), B (3); lowers it: C (4.1)." Each part names its drivers with their values."""
     ordered = drivers_from(reasons)
     by_id = {r.evidence_id: r for r in reasons}
     up = [by_id[d.evidence_id] for d in ordered if d.direction == "raises"]
@@ -53,7 +55,11 @@ def drivers_sentence(reasons: Sequence[Reason]) -> str:
         parts.append(f"Raises the risk: {_listed(up)}")
     if down:
         parts.append(f"{'lowers' if up else 'Lowers'} it: {_listed(down)}")
-    return ("; ".join(parts) + ".") if parts else "No drivers are recorded for this facility this month."
+    return (
+        ("; ".join(parts) + ".")
+        if parts
+        else "No drivers are recorded for this facility this month."
+    )
 
 
 def citations_sentence(citations: Sequence[Citation]) -> str:
@@ -62,7 +68,8 @@ def citations_sentence(citations: Sequence[Citation]) -> str:
         return "No health citations are in the evidence."
     newest = sorted(citations, key=lambda c: c.survey_date, reverse=True)
     listed = "; ".join(
-        f"{c.ftag} at scope and severity {c.scope_severity}, surveyed {c.survey_date.isoformat()}" for c in newest
+        f"{c.ftag} at scope and severity {c.scope_severity}, surveyed {c.survey_date.isoformat()}"
+        for c in newest
     )
     noun = "citation" if len(citations) == 1 else "citations"
     return f"{len(citations)} health {noun} in the evidence: {listed}."

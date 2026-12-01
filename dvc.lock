@@ -205,8 +205,8 @@ stages:
       size: 3985
     - path: src/precursorintelligence/agents
       hash: md5
-      md5: 1ac2ac5dd86fe7e8bff50d43754a7ad4.dir
-      size: 244278
+      md5: 3701c987cdce34538982ecfa4eb52e48.dir
+      size: 246561
       nfiles: 24
     - path: src/precursorintelligence/bias
       hash: md5
@@ -302,8 +302,8 @@ stages:
       size: 3656
     - path: src/precursorintelligence/agents
       hash: md5
-      md5: 1ac2ac5dd86fe7e8bff50d43754a7ad4.dir
-      size: 244278
+      md5: 3701c987cdce34538982ecfa4eb52e48.dir
+      size: 246561
       nfiles: 24
     - path: src/precursorintelligence/bias
       hash: md5
