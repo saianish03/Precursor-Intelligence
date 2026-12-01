@@ -1,0 +1,140 @@
+name: LLM eval
+
+# J3 (docs/AGENTS_PLAN.md): runs one agent's golden set on the real model, through the evaluation harness
+# (python -m precursorintelligence.agents.eval, J1). The only workflow that may call a paid model: it alone sets
+# PI_LLM_EVAL_PAID=1, which the harness needs before --live starts (tests/agents/test_eval_workflows.py checks this).
+# Required before a prompt's version goes up (J4): link the passing run in the PR.
+#
+# Start it from a laptop (the Actions tab's button needs this file on the default branch, main):
+#   gh workflow run llm-eval.yml --ref dev -f agent=demo
+#   gh workflow run llm-eval.yml --ref dev -f agent=evidence_retriever -f ref=feat/my-prompt -f cap_usd=1.50
+#
+# Only runs on dev or main can log in as sa-llm-eval (Vertex AI user only; infra/terraform/envs/prod/main.tf). So the
+# harness, the agents' code and the cost cap always come from dev or main, and `ref` brings only the branch's
+# configs/prompts/ and evals/. A prompt change that needs new code merges the code first; the version bump follows in
+# its own PR (docs/AGENTS_PLAN.md J4).
+#
+# The cost: the harness stops before any case whose worst case would take the run past cap_usd (configs/agents_eval.yaml:
+# default $1, at most $3), so a run never spends more than the cap. The demo's three cases cost well under a cent.
+on:
+  workflow_dispatch:
+    inputs:
+      agent:
+        description: "Agent to evaluate (a file in src/precursorintelligence/agents/eval/suites/)"
+        required: true
+        default: demo
+      ref:
+        description: "Branch whose configs/prompts/ and evals/ are evaluated (default: this run's branch)"
+        required: false
+        default: ""
+      cap_usd:
+        description: "Hard cap on the run's spend, USD (at most cost.max_cap_usd in configs/agents_eval.yaml)"
+        required: false
+        default: "1.00"
+  # A PR that changes this file dry-runs it offline (the demo on the scripted model: no Google login, no paid call).
+  # That run also makes GitHub list the workflow, which `gh workflow run` needs while the file isn't on main.
+  pull_request:
+    paths:
+      - ".github/workflows/llm-eval.yml"
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  WIF_PROVIDER: projects/852874974077/locations/global/workloadIdentityPools/github/providers/github-repo
+  EVAL_SA: sa-llm-eval@precursor-intel-mlops.iam.gserviceaccount.com
+
+# one paid run at a time
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && 'llm-eval' || format('llm-eval-dry-{0}', github.run_id) }}
+  cancel-in-progress: false
+
+jobs:
+  eval:
+    name: evaluate ${{ inputs.agent || 'demo (dry run)' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write # the OIDC token that workload identity federation exchanges for Google credentials
+    steps:
+      - name: Check the inputs
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          AGENT: ${{ inputs.agent }}
+          REF: ${{ inputs.ref }}
+          CAP: ${{ inputs.cap_usd }}
+        run: |
+          case "$GITHUB_REF" in
+            refs/heads/dev|refs/heads/main) ;;
+            *) echo "::error::start this from dev or main (--ref dev): only those can log in as sa-llm-eval; pass your branch as -f ref=..."; exit 1 ;;
+          esac
+          [[ "$AGENT" =~ ^[a-z][a-z0-9_]*$ ]] || { echo "::error::not an agent name: $AGENT"; exit 1; }
+          [[ -z "$REF" || "$REF" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::not a branch name: $REF"; exit 1; }
+          [[ "$CAP" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "::error::cap_usd is a number of dollars: $CAP"; exit 1; }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Only the prompts and the golden sets come from the branch; the harness, the agents and the cap stay this run's.
+      - name: Take configs/prompts/ and evals/ from the evaluated branch
+        if: github.event_name == 'workflow_dispatch' && inputs.ref != ''
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          git fetch --no-tags --depth 1 origin "refs/heads/$REF"
+          rm -rf configs/prompts evals
+          git checkout FETCH_HEAD -- configs/prompts evals
+          echo "Evaluating configs/prompts/ and evals/ from \`$REF\` ($(git rev-parse --short FETCH_HEAD)) with the harness from \`${GITHUB_REF#refs/heads/}\`." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up uv and Python
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.9"
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: Install the agents
+        run: uv sync --frozen --extra agents
+
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.EVAL_SA }}
+
+      - name: Evaluate on the real model
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          PI_LLM_EVAL_PAID: "1"
+          AGENT: ${{ inputs.agent }}
+          REF: ${{ inputs.ref }}
+          CAP: ${{ inputs.cap_usd }}
+        run: |
+          set +e
+          uv run --frozen --extra agents python -m precursorintelligence.agents.eval "$AGENT" --live \
+            --cap-usd "$CAP" --evaluated-ref "${REF:-${GITHUB_REF#refs/heads/}}" --out eval-reports
+          code=$?
+          cat eval-reports/*.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null
+          exit $code
+
+      - name: Dry run offline (the demo, scripted model)
+        if: github.event_name == 'pull_request'
+        run: |
+          set +e
+          uv run --frozen --extra agents python -m precursorintelligence.agents.eval demo --out eval-reports
+          code=$?
+          cat eval-reports/*.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null
+          exit $code
+
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: eval-report-${{ inputs.agent || 'demo' }}-${{ github.run_id }}
+          path: eval-reports/
+          if-no-files-found: ignore
+          retention-days: 90
