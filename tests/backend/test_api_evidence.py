@@ -372,3 +372,76 @@ def test_a_runtime_without_an_openai_client_is_refused():
     )
     with pytest.raises(RuntimeError, match="OpenAI client"):
         vertex_retriever_model(runtime)
+
+
+# --- the corpus on Cloud Run: only the env's object_store block is read --------------------------------------------
+
+PROD_LIKE_YAML = """\
+env: prod
+object_store:
+  kind: memory
+  root: ${PI_TEST_CORPUS_ROOT:-memory://k4-corpus}
+metadata_store:
+  url: ${PI_DATABASE_URL}
+table_sink:
+  kind: parquet
+  prefix: bronze
+"""
+
+
+def _publish_test_corpus(root: str) -> str:
+    """Publish ``PASSAGES`` under ``agents/corpus/`` in ``root``; returns the corpus version."""
+    from precursorintelligence.agents.corpus import SourceEntry, build_corpus
+    from precursorintelligence.common.io.object_store import FsspecObjectStore
+
+    def source(_store):
+        return list(PASSAGES), SourceEntry(
+            name="cms_tag", input_key="test", input_sha256="0" * 64, passages=len(PASSAGES)
+        )
+
+    return build_corpus(FsspecObjectStore(root), sources=(source,)).version
+
+
+def test_the_corpus_loads_with_no_database_url(tmp_path, monkeypatch):
+    # prod.yaml's metadata_store is ${PI_DATABASE_URL}, which Cloud Run doesn't set: the corpus still loads
+    from backend.app.services.evidence import load_current_corpus
+
+    from precursorintelligence.common.config import ConfigError, load_settings
+
+    monkeypatch.delenv("PI_DATABASE_URL", raising=False)
+    monkeypatch.delenv("PI_TEST_CORPUS_ROOT", raising=False)
+    env_file = tmp_path / "prod.yaml"
+    env_file.write_text(PROD_LIKE_YAML, encoding="utf-8")
+    with pytest.raises(ConfigError, match="PI_DATABASE_URL"):
+        load_settings("prod", env_path=env_file)  # what the full settings would do
+
+    version = _publish_test_corpus("memory://k4-corpus")
+    corpus = load_current_corpus("prod", env_path=env_file)
+    assert corpus.version == version == CORPUS.version
+    assert corpus.get(F689) is not None
+
+
+def test_prods_object_store_block_needs_no_database_url(monkeypatch):
+    # the real configs/prod.yaml: only object_store is expanded, so no ConfigError (nothing is read from GCS)
+    from precursorintelligence.common.config import load_object_store_cfg
+
+    monkeypatch.delenv("PI_DATABASE_URL", raising=False)
+    monkeypatch.delenv("PI_BUCKET_URI", raising=False)
+    cfg = load_object_store_cfg("prod")
+    assert (cfg.kind, cfg.root) == ("gcs", "gs://precursor-intel-mlops-data")
+    assert cfg.storage_options == {"token": "google_default"}
+
+
+def test_an_unset_object_store_variable_is_still_refused(tmp_path, monkeypatch):
+    from precursorintelligence.common.config import ConfigError, load_object_store_cfg
+
+    monkeypatch.delenv("PI_TEST_CORPUS_ROOT", raising=False)
+    env_file = tmp_path / "prod.yaml"
+    env_file.write_text(
+        PROD_LIKE_YAML.replace(
+            "${PI_TEST_CORPUS_ROOT:-memory://k4-corpus}", "${PI_TEST_CORPUS_ROOT}"
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ConfigError, match="PI_TEST_CORPUS_ROOT"):
+        load_object_store_cfg("prod", env_path=env_file)
