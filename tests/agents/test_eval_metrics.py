@@ -8,6 +8,7 @@ from typing import Annotated, Any
 import pytest
 from pydantic import BaseModel
 
+from precursorintelligence.agents.eval import metrics as m
 from precursorintelligence.agents.eval.metrics import (
     Check,
     Target,
@@ -185,6 +186,22 @@ def test_fallback_marks_a_template_answer():
 
 
 # ----------------------------------------------------------------------------- the summary
+
+
+def test_a_b_metric_fails_when_any_answer_had_its_checks_problem():
+    failures = ("B5: drivers[0] says raises", "B4: summary says 41%")
+    numbers = m.from_failures(m.Check("numeric_consistency"), failures)
+    assert numbers.problems == ("B4: summary says 41%",)
+    assert m.from_failures(m.Check("driver_direction"), failures).problems == (
+        "B5: drivers[0] says raises",
+    )
+    assert m.from_failures(m.Check("citation_validity"), failures).passed
+    assert m.from_failures(m.Check("quote_fidelity"), ()).passed
+
+
+def test_a_b_metric_fails_when_the_final_answer_still_fails_its_check():
+    final = m.Check("quote_fidelity", ("quote 0 is not in its passage",))
+    assert m.from_failures(final, ()).problems == ("final answer: quote 0 is not in its passage",)
 
 
 def test_summary_rates_and_targets():

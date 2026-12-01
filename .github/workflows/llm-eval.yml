@@ -3,7 +3,8 @@ name: LLM eval
 # J3 (docs/AGENTS_PLAN.md): runs one agent's golden set on the real model, through the evaluation harness
 # (python -m precursorintelligence.agents.eval, J1). The only workflow that may call a paid model: it alone sets
 # PI_LLM_EVAL_PAID=1, which the harness needs before --live starts (tests/agents/test_eval_workflows.py checks this).
-# Required before a prompt's version goes up (J4): link the passing run in the PR.
+# Required before a prompt's version goes up (J4): link the passing run in the PR; ci.yml's prompt-version job reads
+# its report artifact. That artifact (kept 90 days) is a live run's record: the runner can't reach MLflow.
 #
 # Start it from a laptop (the Actions tab's button needs this file on the default branch, main):
 #   gh workflow run llm-eval.yml --ref dev -f agent=demo

@@ -87,11 +87,48 @@ def test_the_demo_golden_set_passes_offline(method):
     assert {row["metric"] for row in rep["metrics"]} == set(SUITE.metrics)
 
 
-def test_a_rejected_first_answer_goes_through_the_retry():
-    results, _ = run()
-    demo2 = next(r for r in results if r.id == "demo-002")
-    assert demo2.outcome == "answered"
+def with_first_answer(g: GoldenFile, i: int, first: dict[str, Any]) -> GoldenFile:
+    """Case ``i`` answers ``first`` before its right answer, so the run's checks send it back once."""
+    case = g.cases[i]
+    g.cases[i] = case.model_copy(
+        update={"replies": [*case.replies[:-1], Reply(answer=first), case.replies[-1]]}
+    )
+    return g
+
+
+def metric(rep: dict[str, Any], name: str) -> dict[str, Any]:
+    return next(row for row in rep["metrics"] if row["metric"] == name)
+
+
+def test_a_driver_flipped_on_the_first_try_fails_driver_direction_after_the_retry():
+    g = golden()
+    right = g.cases[1].replies[-1].answer
+    flipped = {**right, "drivers": [{**right["drivers"][0], "direction": "raises"}]}
+    results, facts = run(golden=with_first_answer(g, 1, flipped))
+    demo2 = results[1]
+    assert demo2.outcome == "answered"  # the retry fixed it
     assert any(f.startswith("B5:") for f in demo2.validation_failures)
+    rep = report(results, facts)
+    direction = metric(rep, "driver_direction")
+    assert direction["rate"] == pytest.approx(2 / 3, abs=1e-4)
+    assert direction["failing"] == ["demo-002"] and not direction["met"]
+    assert metric(rep, "numeric_consistency")["rate"] == 1.0
+    assert not rep["passed"]
+
+
+def test_a_number_missed_on_the_first_try_lowers_numeric_consistency():
+    g = golden()
+    right = g.cases[0].replies[-1].answer
+    # p = 0.312 is 31%, not 41%
+    wrong = {**right, "summary": right["summary"].replace("31%", "41%")}
+    results, facts = run(golden=with_first_answer(g, 0, wrong))
+    assert results[0].outcome == "answered"
+    rep = report(results, facts)
+    numbers = metric(rep, "numeric_consistency")
+    assert numbers["rate"] == pytest.approx(2 / 3, abs=1e-4) and numbers["failing"] == ["demo-001"]
+    assert any(p.startswith("B4:") for p in rep["results"][0]["problems"]["numeric_consistency"])
+    assert metric(rep, "driver_direction")["rate"] == 1.0
+    assert metric(rep, "fallback_rate")["rate"] == 0.0
 
 
 def test_a_case_that_breaks_is_reported_with_its_failures_and_fails_the_report():
@@ -109,7 +146,7 @@ def test_a_case_that_breaks_is_reported_with_its_failures_and_fails_the_report()
     assert not rep["passed"] and rep["errors"] == ["demo-001"]
 
 
-def test_fallback_answers_count_in_the_fallback_rate_and_still_pass_the_other_checks():
+def test_fallback_answers_count_in_the_fallback_rate_and_the_models_misses():
     # every case cites a made-up ID twice, so every case falls back to the template
     made_up = Reply(answer={"summary": "See the score.", "evidence_ids": ["score:999999:2026-10"]})
     g = golden()
@@ -117,10 +154,13 @@ def test_fallback_answers_count_in_the_fallback_rate_and_still_pass_the_other_ch
     results, facts = run(golden=g)
     assert [r.outcome for r in results] == ["fallback"] * 3
     rep = report(results, facts)
-    fallback = next(row for row in rep["metrics"] if row["metric"] == "fallback_rate")
+    fallback = metric(rep, "fallback_rate")
     assert fallback["rate"] == 1.0 and not fallback["met"]
-    # the template's answers pass every other check
-    assert all(row["met"] for row in rep["metrics"] if row["metric"] != "fallback_rate")
+    # the model's made-up citations count against citation validity; the template's answers pass the rest
+    citations = metric(rep, "citation_validity")
+    assert citations["rate"] == 0.0 and not citations["met"]
+    rest = {"numeric_consistency", "driver_direction"}
+    assert all(row["met"] for row in rep["metrics"] if row["metric"] in rest)
 
 
 # ----------------------------------------------------------------------------- replay

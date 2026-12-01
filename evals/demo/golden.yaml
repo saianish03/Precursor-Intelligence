@@ -1,6 +1,7 @@
 # The demo agent's golden set (agents/eval/suites/demo.py): the example of the golden-file format for agent owners
 # (agents/eval/suite.py). Made-up facilities with the real record shapes; `replies` are the scripted model's, used
-# offline only. demo-002's first answer flips a driver, so the offline run also goes through the one retry.
+# offline only. Every scripted answer is right the first time: a retried answer fails its metric
+# (tests/agents/test_eval_harness.py shows the retry and the misses).
 version: 1
 data:
   v: "2026-10"
@@ -89,12 +90,6 @@ cases:
     replies:
       - {call: get_facility_score, args: {ccn: "105432"}}
       - {call: get_reasons, args: {ccn: "105432"}}
-      # the first answer flips the driver: B5 sends it back once
-      - answer:
-          summary: In decile 9 of 10, at the 12th percentile, with a 4% estimated probability.
-          drivers:
-            - {direction: raises, evidence_id: "reason:105432:2026-10:lowers:1"}
-          evidence_ids: ["score:105432:2026-10"]
       - answer:
           summary: In decile 9 of 10, at the 12th percentile, with a 4% estimated probability.
           drivers:

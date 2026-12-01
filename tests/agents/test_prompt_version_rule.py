@@ -1,9 +1,14 @@
-"""J4's version rule, scripts/check_prompt_versions.py: a raised prompt version needs a linked, passing llm-eval run.
-No network: GitHub's API is a fake."""
+"""J4's version rule, scripts/check_prompt_versions.py: a raised prompt version needs a linked, passing live llm-eval
+run of exactly that prompt. No network: GitHub's API and the artifacts are fakes."""
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
+import io
+import json
+import sys
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -17,6 +22,7 @@ def _load():
     spec = importlib.util.spec_from_file_location("check_prompt_versions", SCRIPT)
     assert spec and spec.loader
     mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod  # dataclasses look the module up by name
     spec.loader.exec_module(mod)
     return mod
 
@@ -28,18 +34,57 @@ def prompt(version: int) -> str:
     return f"# a comment\nversion: {version}\nsystem: s\ninstructions: i\n"
 
 
-def runs(**by_id: dict):
-    def fetch(url: str) -> dict:
-        run_id = url.rsplit("/", 1)[1]
-        if run_id not in by_id:
+def zipped(report: dict) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("demo-20261201T000000Z.md", "## demo evaluation\n")
+        z.writestr("demo-20261201T000000Z.json", json.dumps(report))
+    return buf.getvalue()
+
+
+class GitHub:
+    """Runs by id, each with its report (None: no report artifact)."""
+
+    def __init__(self, **runs: tuple[dict, dict | None]) -> None:
+        self.runs = runs
+
+    def fetch(self, url: str) -> dict:
+        tail = url.split("/actions/runs/", 1)[1]
+        run_id, _, rest = tail.partition("/")
+        if run_id not in self.runs:
             raise OSError("404")
-        return by_id[run_id]
+        run, report = self.runs[run_id]
+        if rest == "artifacts":
+            arts = (
+                []
+                if report is None
+                else [
+                    {"name": f"eval-report-demo-{run_id}", "archive_download_url": f"zip:{run_id}"}
+                ]
+            )
+            return {"artifacts": arts}
+        return run
 
-    return fetch
+    def download(self, url: str) -> bytes:
+        report = self.runs[url.removeprefix("zip:")][1]
+        assert report is not None
+        return zipped(report)
 
 
-PASSED = {"path": ".github/workflows/llm-eval.yml", "conclusion": "success"}
-BUMP = [("configs/prompts/demo.yaml", prompt(1), prompt(2))]
+def check(changes, body, gh: GitHub) -> list[str]:
+    return rule.check(changes, body, REPO, gh.fetch, gh.download)
+
+
+NEW = prompt(2)
+SHA = hashlib.sha256(NEW.encode()).hexdigest()
+BUMP = [("configs/prompts/demo.yaml", prompt(1), NEW)]
+LIVE = {
+    "path": ".github/workflows/llm-eval.yml",
+    "event": "workflow_dispatch",
+    "conclusion": "success",
+}
+PASSED = {"agent": "demo", "mode": "live", "passed": True, "prompt_sha256": SHA}
+BODY = f"Passing llm-eval run: {RUN}"
 
 
 def test_reading_the_version():
@@ -58,53 +103,85 @@ def test_reading_the_version():
     ],
 )
 def test_no_raised_version_needs_no_link(changes):
-    assert rule.check(changes, "", REPO, runs()) == []
+    assert check(changes, "", GitHub()) == []
 
 
 def test_a_raised_version_with_no_link_fails():
-    problems = rule.check(BUMP, "Tuned the wording.", REPO, runs())
+    problems = check(BUMP, "Tuned the wording.", GitHub())
     assert "version 1 -> 2" in problems[0]
-    assert "link the passing llm-eval run" in problems[1]
+    assert "link its passing llm-eval run" in problems[1]
 
 
-def test_a_raised_version_with_a_passing_llm_eval_run_passes():
-    body = f"Passing llm-eval run: {RUN}"
-    assert rule.check(BUMP, body, REPO, runs(**{"123": PASSED})) == []
+def test_a_passing_live_run_of_this_prompt_passes():
+    assert check(BUMP, BODY, GitHub(**{"123": (LIVE, PASSED)})) == []
     # GitHub may report the path with the ref
-    with_ref = {**PASSED, "path": ".github/workflows/llm-eval.yml@refs/heads/dev"}
-    assert rule.check(BUMP, body, REPO, runs(**{"123": with_ref})) == []
+    with_ref = {**LIVE, "path": ".github/workflows/llm-eval.yml@refs/heads/dev"}
+    assert check(BUMP, BODY, GitHub(**{"123": (with_ref, PASSED)})) == []
 
 
 @pytest.mark.parametrize(
-    "run",
+    ("run", "report", "why"),
     [
-        {"path": ".github/workflows/llm-eval.yml", "conclusion": "failure"},
-        {"path": ".github/workflows/ci.yml", "conclusion": "success"},
-        None,  # not found
+        ({**LIVE, "event": "pull_request"}, {**PASSED, "mode": "offline"}, "offline dry run"),
+        (LIVE, {**PASSED, "mode": "offline"}, "not live"),
+        (
+            LIVE,
+            {**PASSED, "agent": "facility_investigation"},
+            "for facility_investigation, not demo",
+        ),
+        (LIVE, {**PASSED, "prompt_sha256": "0" * 64}, "prompt_sha256 differs"),
+        (LIVE, {**PASSED, "passed": False}, "its report failed"),
+        ({**LIVE, "conclusion": "failure"}, {**PASSED, "passed": False}, "didn't succeed"),
+        ({**LIVE, "path": ".github/workflows/ci.yml"}, PASSED, "isn't a run of"),
+        (LIVE, None, "has no eval report"),
     ],
 )
-def test_a_failed_other_or_missing_run_doesnt_count(run):
-    fetch = runs(**({"123": run} if run else {}))
-    problems = rule.check(BUMP, f"run: {RUN}", REPO, fetch)
-    assert problems and "none of the linked runs [123]" in problems[-1]
+def test_a_run_that_isnt_a_passing_live_run_of_this_prompt_doesnt_count(run, report, why):
+    problems = check(BUMP, BODY, GitHub(**{"123": (run, report)}))
+    assert "no linked run is a passing live llm-eval run of this prompt" in problems[0]
+    assert why in "\n".join(problems)
+
+
+def test_a_missing_run_doesnt_count():
+    problems = check(BUMP, BODY, GitHub())
+    assert "run 123 can't be read" in "\n".join(problems)
 
 
 def test_a_run_in_another_repository_isnt_read():
     body = "run: https://github.com/someone/else/actions/runs/123"
-    problems = rule.check(BUMP, body, REPO, runs(**{"123": PASSED}))
-    assert "link the passing llm-eval run" in problems[-1]
+    problems = check(BUMP, body, GitHub(**{"123": (LIVE, PASSED)}))
+    assert "link its passing llm-eval run" in problems[-1]
 
 
 def test_any_one_passing_run_among_several_links_is_enough():
     body = f"{RUN.replace('123', '100')} and then {RUN}"
-    assert (
-        rule.check(
-            BUMP, body, REPO, runs(**{"100": {**PASSED, "conclusion": "failure"}, "123": PASSED})
-        )
-        == []
-    )
+    gh = GitHub(**{"100": ({**LIVE, "event": "pull_request"}, PASSED), "123": (LIVE, PASSED)})
+    assert check(BUMP, body, gh) == []
+
+
+def test_each_raised_prompt_needs_its_own_run():
+    other = prompt(5)
+    two = [*BUMP, ("configs/prompts/model_ops.yaml", prompt(4), other)]
+    problems = check(two, BODY, GitHub(**{"123": (LIVE, PASSED)}))
+    assert len([p for p in problems if not p.startswith("  ")]) == 1
+    assert problems[0].startswith("configs/prompts/model_ops.yaml: version 4 -> 5")
+    ops = {
+        **PASSED,
+        "agent": "model_ops",
+        "prompt_sha256": hashlib.sha256(other.encode()).hexdigest(),
+    }
+    body = f"{BODY} {RUN.replace('123', '200')}"
+    assert check(two, body, GitHub(**{"123": (LIVE, PASSED), "200": (LIVE, ops)})) == []
 
 
 def test_the_pr_template_asks_for_the_link():
     template = SCRIPT.parents[1] / ".github" / "pull_request_template.md"
     assert "Passing llm-eval run:" in template.read_text(encoding="utf-8")
+
+
+def test_ci_runs_the_rule_and_ci_ok_needs_it():
+    ci = (SCRIPT.parents[1] / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "scripts/check_prompt_versions.py" in ci
+    ci_ok = ci[ci.index("  ci-ok:") :]
+    assert "prompt-version" in ci_ok.split("needs:", 1)[1].splitlines()[0]
+    assert not (SCRIPT.parents[1] / ".github" / "workflows" / "prompt-version.yml").exists()

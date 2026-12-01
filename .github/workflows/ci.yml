@@ -406,17 +406,43 @@ jobs:
         if: steps.changes.outputs.run == 'true'
         run: bash infra/vm/tests/run.sh
 
+  # J4's version rule (docs/AGENTS_PLAN.md, scripts/check_prompt_versions.py): a PR that raises a prompt's version in
+  # configs/prompts/ must link a passing live llm-eval run of exactly that prompt. Like images, it always runs for ci-ok
+  # and passes at once when no version went up. It reads git and GitHub's API only, never a model. It reads the
+  # description from the API, so after adding the link, re-run this job. A PR can edit the script or this job itself:
+  # reviewers watch for that.
+  prompt-version:
+    name: prompt version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # the linked llm-eval run and its report artifact
+      pull-requests: read # the PR's description
+    steps:
+      - name: Check out the merge commit and its base
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Does a raised prompt version link a passing llm-eval run?
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: python3 scripts/check_prompt_versions.py --base HEAD^1 --repo "$GITHUB_REPOSITORY" --pr "$PR"
+
   # Single stable check name to require in the branch rulesets (independent of the Python matrix).
   ci-ok:
     name: ci-ok
-    needs: [tests, images, frontend, vm-scripts]
+    needs: [tests, images, frontend, vm-scripts, prompt-version]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: All required jobs passed
         run: |
           if [ "${{ needs.tests.result }}" != "success" ] || [ "${{ needs.images.result }}" != "success" ] \
-              || [ "${{ needs.frontend.result }}" != "success" ] || [ "${{ needs.vm-scripts.result }}" != "success" ]; then
-            echo "tests: ${{ needs.tests.result }}; images: ${{ needs.images.result }}; frontend: ${{ needs.frontend.result }}; vm-scripts: ${{ needs.vm-scripts.result }}"
+              || [ "${{ needs.frontend.result }}" != "success" ] || [ "${{ needs.vm-scripts.result }}" != "success" ]               || [ "${{ needs.prompt-version.result }}" != "success" ]; then
+            echo "tests: ${{ needs.tests.result }}; images: ${{ needs.images.result }}; frontend: ${{ needs.frontend.result }}; vm-scripts: ${{ needs.vm-scripts.result }}; prompt-version: ${{ needs.prompt-version.result }}"
             exit 1
           fi

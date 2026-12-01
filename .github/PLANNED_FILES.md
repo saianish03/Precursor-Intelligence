@@ -15,4 +15,4 @@ Planned files (added by the owning teammate; empty workflow files are not commit
 | `workflows/deploy-dags.yml` | not needed: the DAGs ship inside the Airflow image (`cd.yml`) |
 | `workflows/deploy.yml` | ✅ added: by hand, points the VM at a release (`pi-release`); the VM deploys it |
 | `workflows/llm-eval.yml` | ✅ added: by hand, an agent's golden set on the real model (J3); the only workflow that may call a paid model |
-| `workflows/prompt-version.yml` | ✅ added: a PR raising a prompt version must link a passing llm-eval run (J4) |
+| `workflows/ci.yml` `prompt-version` job | ✅ added: a PR raising a prompt version must link a passing live llm-eval run of that prompt (J4); ci-ok needs it |

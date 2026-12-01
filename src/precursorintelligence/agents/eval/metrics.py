@@ -1,7 +1,8 @@
-"""The evaluation metrics (docs/AGENTS_PLAN.md J2): each scores one finished answer, then ``summarize`` turns every
-case's scores into rates and holds them to the targets in ``configs/agents_eval.yaml``.
+"""The evaluation metrics (docs/AGENTS_PLAN.md J2): each scores one case, then ``summarize`` turns every case's
+scores into rates and holds them to the targets in ``configs/agents_eval.yaml``.
 
-Four of the six metrics are the answer checks ``run_agent`` already runs (part B), called again on the final answer:
+Four of the six metrics are the answer checks ``run_agent`` runs (part B), scored by how often **the model** got them
+right:
 
 - **citation validity**: validator 1 (B3, ``ledger.check_evidence_ids``): every evidence ID the answer cites, in an
   ID field or written in its text, was returned by a tool in the run;
@@ -9,15 +10,18 @@ Four of the six metrics are the answer checks ``run_agent`` already runs (part B
 - **driver direction**: validator 3 (B5, ``guardrails.direction_problems``);
 - **quote fidelity**: validator 4 (B6, ``guardrails.quote_problems``).
 
+``run_agent`` sends an answer that fails one back to the model once, then answers with the fallback template, so the
+final answer always passes them. A case therefore passes one of these four only when **none** of its answers failed
+that check: the run's ``validation_failures`` hold every problem, prefixed with its check (``B3:`` ... ``B6:``,
+``FROM_FAILURES``). A first answer that misses B4 and a retry that fixes it still fails numeric consistency. The
+final answer is also checked again (``final_answer``); it should always pass, and a problem there means the run's
+checks and these disagree, so it fails the case too.
+
 Two are new, because no single answer can show them:
 
 - **abstention**: the answer abstained exactly when the golden case says it should (an answer with no ``abstained``
   field never abstains);
 - **fallback rate**: the share of answers the template wrote (B9) instead of the model.
-
-Why check again what ``run_agent`` checked: an answer the checks reject twice becomes the fallback, so the fallback
-rate shows how often the model failed them; and the second look catches an answer that got through, for example
-after a check was loosened. The fallback's own answers are scored too: a template must pass every check.
 """
 
 from __future__ import annotations
@@ -103,6 +107,25 @@ def driver_direction(output: Any, ledger: RecordLookup, words: DirectionWords) -
 def quote_fidelity(output: Any, ledger: RecordLookup, rules: QuoteRules) -> Check:
     """B6: every quote is an exact piece of the stored text it cites."""
     return Check("quote_fidelity", tuple(quote_problems(output, ledger, rules)))
+
+
+FROM_FAILURES: dict[MetricName, str] = {
+    "citation_validity": "B3",
+    "numeric_consistency": "B4",
+    "driver_direction": "B5",
+    "quote_fidelity": "B6",
+}
+"""The metrics scored from the run's ``validation_failures``, and the check whose prefix marks theirs."""
+
+
+def from_failures(final: Check, validation_failures: Iterable[str]) -> Check:
+    """One of the four B metrics for a case: every problem the run's checks found on any of its answers (each
+    ``validation_failures`` entry starts with its check, ``"B4: ..."``), plus any problem ``final`` (the same check
+    on the final answer) still finds, which should never happen."""
+    prefix = FROM_FAILURES[final.metric] + ":"
+    during = tuple(f for f in validation_failures if f.startswith(prefix))
+    after = tuple(f"final answer: {p}" for p in final.problems)
+    return Check(final.metric, during + after)
 
 
 def abstention(output: Any, should_abstain: bool) -> Check:

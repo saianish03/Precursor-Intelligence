@@ -17,11 +17,19 @@ gh workflow run llm-eval.yml --ref dev -f agent=demo -f ref=my-branch
 It is started from `dev` or `main` and takes only `configs/prompts/` and `evals/` from `my-branch`. If a prompt
 change needs new code, merge the code first, then raise the version in a follow-up PR.
 
+**Where results are kept.** A live run's record is its workflow artifact, `eval-report-<agent>-<run id>` (the JSON
+and Markdown report), kept 90 days, plus the job summary. MLflow logging is for laptop runs: set
+`MLFLOW_TRACKING_URI` (the VM's MLflow through an SSH tunnel, say) and the report's metrics and files go to the
+`agents-eval` experiment. A GitHub runner can't reach that MLflow, so live runs don't log there.
+
 ## Raising a prompt's version (J4)
 
-A prompt's `version` goes up only when its golden set passes. Run llm-eval on your branch, then paste the run's link
-into the PR's "Passing llm-eval run:" line. The `Prompt version` check fails until the link points at a successful
-llm-eval run. Check that the report in the run's summary is for your agent and your branch.
+A prompt's `version` goes up only when its golden set passes. Raise the version, push, run llm-eval on your branch,
+then paste the run's link into the PR's "Passing llm-eval run:" line (one run per raised prompt). The `prompt version`
+job in CI, which `ci-ok` needs, then checks the run's report: a live run started by hand, passed, for that agent, and
+for exactly the prompt text the PR merges (its sha256). Any later edit to the prompt needs a new run. After adding
+the link, re-run the job (it reads the description when it runs). A PR can also edit the checker itself
+(`scripts/check_prompt_versions.py`), so reviewers watch for that.
 
 ## Adding an agent
 

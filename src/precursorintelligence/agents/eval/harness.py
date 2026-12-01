@@ -3,7 +3,8 @@ every answer (J2) and writes a report.
 
 For each case: a fresh ``Runtime`` (an empty answer cache, so nothing is served from an earlier case), the case's
 recorded tool outputs as ``deps.tools`` (``suite.RecordedTools``), ``run_agent`` exactly as the API calls it, then
-the suite's metrics on the final answer against the records the replay handed out.
+the suite's metrics: the B checks from every answer's problems (the run's ``validation_failures``), each also
+checked again on the final answer against the records the replay handed out (``metrics.from_failures``).
 
 **Two model modes:**
 
@@ -21,7 +22,9 @@ that case and the rest are reported as not run, and the report fails. So a live 
 
 **The report** passes when every case ran with no error and every metric meets its target
 (``configs/agents_eval.yaml``). It is written as JSON and as a short Markdown summary; when ``MLFLOW_TRACKING_URI``
-is set and ``mlflow`` is installed, its metrics and both files are also logged to MLflow (traces come with C1).
+is set and ``mlflow`` is installed, its metrics and both files are also logged to MLflow (traces come with C1). That
+is for laptop runs: a GitHub runner can't reach the VM's MLflow, so a live run's record is the llm-eval workflow's
+report artifact, kept 90 days.
 """
 
 from __future__ import annotations
@@ -149,6 +152,7 @@ def _score(
     case: Case,
     output: Any,
     ledger: Any,
+    failures: tuple[str, ...],
     numbers: NumberRules,
     language: LanguageRules,
 ) -> list[m.Check]:
@@ -160,7 +164,15 @@ def _score(
         "abstention": lambda: m.abstention(output, case.abstain),
         "fallback_rate": lambda: m.fallback(output),
     }
-    return [run[metric]() for metric in suite.metrics]
+    checks = [run[metric]() for metric in suite.metrics]
+    for c in checks:
+        if c.metric in m.FROM_FAILURES and c.problems:
+            log.error(
+                "%s: the final answer fails %s, which run_agent should have stopped",
+                case.id,
+                c.metric,
+            )
+    return [m.from_failures(c, failures) if c.metric in m.FROM_FAILURES else c for c in checks]
 
 
 async def run_suite(
@@ -292,7 +304,15 @@ async def _run_case(
     return CaseResult(
         case.id,
         "fallback" if outcome.fallback else "answered",
-        checks=_score(suite, case, outcome.output, tools.ledger, numbers, language),
+        checks=_score(
+            suite,
+            case,
+            outcome.output,
+            tools.ledger,
+            outcome.validation_failures,
+            numbers,
+            language,
+        ),
         cost_usd=(await counter.usage(day)).cost_usd - before,
         validation_failures=outcome.validation_failures,
         output=outcome.output.model_dump(mode="json"),

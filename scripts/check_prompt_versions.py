@@ -1,14 +1,21 @@
-"""J4's version rule (docs/AGENTS_PLAN.md): a PR that raises a prompt's ``version`` in ``configs/prompts/`` must link a
-passing llm-eval run in its description.
+"""J4's version rule (docs/AGENTS_PLAN.md): a PR that raises a prompt's ``version`` in ``configs/prompts/`` must link,
+in its description, a passing live llm-eval run of exactly that prompt.
 
-Run by .github/workflows/prompt-version.yml on every pull request that touches ``configs/prompts/`` (and again when
-its description is edited). It reads only git and GitHub's API: it never calls a model. For each prompt file the PR
-changes, it compares the ``version`` on the base commit with the one in the PR; a new prompt file starts at its
-version and needs no run. When a version went up, the description must contain a link to a run of
-``llm-eval.yml`` in this repository, and that run must have finished with success. Which agent and branch the run
-evaluated is in its report (the job summary): the reviewer checks it matches.
+Run by the ``prompt-version`` job of .github/workflows/ci.yml on every pull request (ci-ok needs it, so it blocks the
+merge). It reads only git and GitHub's API: it never calls a model. For each prompt file the PR changes, it compares
+the ``version`` on the base commit with the one the PR merges; a new prompt file starts at its version and needs no
+run. Each prompt whose version went up needs its own linked run that:
 
-    PR_BODY="..." GH_TOKEN=... python scripts/check_prompt_versions.py --base <sha> --repo owner/name
+- is a run of ``llm-eval.yml`` in this repository, started by hand (``workflow_dispatch``: never the offline dry run
+  a pull request starts), that finished with success;
+- has an ``eval-report-*`` artifact whose JSON report says ``mode: live``, ``passed: true``, ``agent`` = the prompt
+  file's name (``configs/prompts/<agent>.yaml``), and ``prompt_sha256`` = the sha256 of the prompt file this PR
+  merges. So the run evaluated this very text, and any later edit needs a new run.
+
+The description is read from GitHub's API, not from the event, so after adding the link a re-run of the job sees it.
+A PR can still edit this script or the job; reviewers watch for that.
+
+    GH_TOKEN=... python scripts/check_prompt_versions.py --base <sha> --repo owner/name --pr <number>
 
 Exit 0 when the rule holds, 1 with the reasons when it doesn't.
 """
@@ -16,19 +23,29 @@ Exit 0 when the rule holds, 1 with the reasons when it doesn't.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import io
 import json
 import os
 import re
 import subprocess
 import sys
 import urllib.request
+import zipfile
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from pathlib import PurePosixPath
+from typing import Any
 
 PROMPTS = "configs/prompts/"
 WORKFLOW = ".github/workflows/llm-eval.yml"
+REPORT_ARTIFACT = "eval-report-"
 VERSION = re.compile(r"^version:\s*(\d+)\s*(?:#.*)?$", re.MULTILINE)
 
-Fetch = Callable[[str], dict]
+Fetch = Callable[[str], dict[str, Any]]
+"""GET a GitHub API URL, the JSON it returns."""
+Download = Callable[[str], bytes]
+"""GET a URL's bytes (an artifact's zip)."""
 
 
 def version_of(text: str | None) -> int | None:
@@ -39,13 +56,29 @@ def version_of(text: str | None) -> int | None:
     return int(m.group(1)) if m else None
 
 
-def raised(changes: Iterable[tuple[str, str | None, str | None]]) -> list[str]:
+@dataclass(frozen=True)
+class Bump:
+    path: str
+    old: int
+    new: int
+    sha256: str  # of the prompt file the PR merges
+
+    @property
+    def agent(self) -> str:
+        return PurePosixPath(self.path).stem
+
+    def __str__(self) -> str:
+        return f"{self.path}: version {self.old} -> {self.new}"
+
+
+def raised(changes: Iterable[tuple[str, str | None, str | None]]) -> list[Bump]:
     """The prompts whose version went up: ``changes`` is (path, base text, PR text); None is a missing file."""
     out = []
     for path, before, after in changes:
         old, new = version_of(before), version_of(after)
         if old is not None and new is not None and new > old:
-            out.append(f"{path}: version {old} -> {new}")
+            assert after is not None
+            out.append(Bump(path, old, new, hashlib.sha256(after.encode("utf-8")).hexdigest()))
     return out
 
 
@@ -54,20 +87,60 @@ def run_ids(body: str, repo: str) -> list[int]:
     return [int(i) for i in dict.fromkeys(re.findall(pattern, body or "", flags=re.IGNORECASE))]
 
 
-def passing_run(ids: Iterable[int], repo: str, fetch: Fetch) -> int | None:
-    """The first linked run that is llm-eval.yml in ``repo`` and finished with success."""
-    for run_id in ids:
-        try:
-            run = fetch(f"https://api.github.com/repos/{repo}/actions/runs/{run_id}")
-        except Exception:
-            continue
-        if run.get("path", "").split("@")[0] == WORKFLOW and run.get("conclusion") == "success":
-            return run_id
+def run_report(
+    run_id: int, repo: str, fetch: Fetch, download: Download
+) -> tuple[dict[str, Any] | None, str]:
+    """The linked run's eval report, or None and why it doesn't count."""
+    api = f"https://api.github.com/repos/{repo}/actions/runs/{run_id}"
+    try:
+        run = fetch(api)
+    except Exception as exc:
+        return None, f"run {run_id} can't be read ({exc})"
+    if run.get("path", "").split("@")[0] != WORKFLOW:
+        return None, f"run {run_id} isn't a run of {WORKFLOW}"
+    if run.get("event") != "workflow_dispatch":
+        return (
+            None,
+            f"run {run_id} is the offline dry run ({run.get('event')}), not a live run started by hand",
+        )
+    if run.get("conclusion") != "success":
+        return None, f"run {run_id} didn't succeed ({run.get('conclusion')})"
+    try:
+        artifacts = fetch(f"{api}/artifacts").get("artifacts", [])
+        art = next(a for a in artifacts if a.get("name", "").startswith(REPORT_ARTIFACT))
+        if art.get("expired"):
+            return None, f"run {run_id}'s report has expired"
+        with zipfile.ZipFile(io.BytesIO(download(art["archive_download_url"]))) as z:
+            name = next(n for n in z.namelist() if n.endswith(".json"))
+            report: dict[str, Any] = json.loads(z.read(name))
+            return report, ""
+    except StopIteration:
+        return None, f"run {run_id} has no eval report"
+    except Exception as exc:
+        return None, f"run {run_id}'s report can't be read ({exc})"
+
+
+def report_problem(report: dict[str, Any], bump: Bump) -> str | None:
+    """Why ``report`` doesn't show ``bump``'s prompt passing live; None when it does."""
+    if report.get("mode") != "live":
+        return f"its report is a {report.get('mode')} run, not live"
+    if report.get("agent") != bump.agent:
+        return f"its report is for {report.get('agent')}, not {bump.agent}"
+    if report.get("prompt_sha256") != bump.sha256:
+        return (
+            "its report is for another text of the prompt (the prompt_sha256 differs): run it again"
+        )
+    if report.get("passed") is not True:
+        return "its report failed"
     return None
 
 
 def check(
-    changes: Iterable[tuple[str, str | None, str | None]], body: str, repo: str, fetch: Fetch
+    changes: Iterable[tuple[str, str | None, str | None]],
+    body: str,
+    repo: str,
+    fetch: Fetch,
+    download: Download,
 ) -> list[str]:
     """Why the PR breaks the rule; empty when it holds."""
     bumps = raised(changes)
@@ -76,16 +149,27 @@ def check(
     ids = run_ids(body, repo)
     if not ids:
         return [
-            *bumps,
-            f"a prompt version went up: link the passing llm-eval run (https://github.com/{repo}/actions/runs/<id>) "
+            *map(str, bumps),
+            f"a prompt version went up: link its passing llm-eval run (https://github.com/{repo}/actions/runs/<id>) "
             "in the PR description (J4)",
         ]
-    if passing_run(ids, repo, fetch) is None:
-        return [
-            *bumps,
-            f"none of the linked runs {ids} is a successful run of {WORKFLOW}: link the passing one (J4)",
-        ]
-    return []
+    reports: dict[int, dict[str, Any]] = {}
+    why: list[str] = []
+    for run_id in ids:
+        report, reason = run_report(run_id, repo, fetch, download)
+        if report is None:
+            why.append(reason)
+        else:
+            reports[run_id] = report
+    problems = []
+    for bump in bumps:
+        misses = [f"run {i}: {p}" for i, r in reports.items() if (p := report_problem(r, bump))]
+        if len(misses) == len(reports):
+            problems += [
+                f"{bump}: no linked run is a passing live llm-eval run of this prompt (J4)",
+                *(f"  {line}" for line in why + misses),
+            ]
+    return problems
 
 
 # ----------------------------------------------------------------------------- git and GitHub
@@ -111,12 +195,31 @@ def prompt_changes(base: str) -> list[tuple[str, str | None, str | None]]:
     return [(p, _show(base, p), _show("HEAD", p)) for p in paths]
 
 
-def github_fetch(url: str) -> dict:
+class _DropAuthOnRedirect(urllib.request.HTTPRedirectHandler):
+    """An artifact's zip redirects to signed storage, which must not get the GitHub token."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[no-untyped-def]
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is not None:
+            new.remove_header("Authorization")
+        return new
+
+
+_opener = urllib.request.build_opener(_DropAuthOnRedirect)
+
+
+def _get(url: str) -> bytes:
     req = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json"})
     if token := os.environ.get("GH_TOKEN"):
         req.add_header("Authorization", f"Bearer {token}")
-    with urllib.request.urlopen(req, timeout=20) as resp:  # noqa: S310 (a fixed https URL)
-        return json.load(resp)
+    with _opener.open(req, timeout=60) as resp:  # a fixed https URL
+        data: bytes = resp.read()
+    return data
+
+
+def github_fetch(url: str) -> dict[str, Any]:
+    out: dict[str, Any] = json.loads(_get(url))
+    return out
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -125,12 +228,21 @@ def main(argv: list[str] | None = None) -> int:
     )
     p.add_argument("--base", required=True, help="the PR's base commit")
     p.add_argument("--repo", required=True, help="owner/name")
+    p.add_argument("--pr", type=int, help="the PR's number: its description is read from the API")
     args = p.parse_args(argv)
-    problems = check(
-        prompt_changes(args.base), os.environ.get("PR_BODY", ""), args.repo, github_fetch
-    )
+    changes = prompt_changes(args.base)
+    if not raised(changes):
+        print("prompt versions: no version went up")
+        return 0
+    body = os.environ.get("PR_BODY", "")
+    if args.pr is not None:
+        body = (
+            github_fetch(f"https://api.github.com/repos/{args.repo}/pulls/{args.pr}").get("body")
+            or ""
+        )
+    problems = check(changes, body, args.repo, github_fetch, _get)
     for line in problems:
-        print(f"::error::{line}")
+        print(f"::error::{line}" if not line.startswith("  ") else line)
     if not problems:
         print("prompt versions: OK")
     return 1 if problems else 0
