@@ -555,3 +555,208 @@ def test_a_changed_number_goes_back_once_with_the_b4_prefix(tmp_path, method):
     (failure,) = out.validation_failures
     assert failure.startswith('B4: summary says "41%"')
     assert out.output.summary == "A 31% chance this month."
+
+
+# ----------------------------------------------------------------------------- B9: the fallback templates
+
+from precursorintelligence.agents import templates  # noqa: E402
+from precursorintelligence.agents.runner import FallbackInvalid  # noqa: E402
+from precursorintelligence.agents.testing import check_fallback  # noqa: E402
+from precursorintelligence.agents.tools.evidence import Citation  # noqa: E402
+
+CITATIONS_TOOL = [
+    Citation(
+        evidence_id=f"citation:015009:{d.isoformat()}:{tag}",
+        v=V,
+        gold_run_id=GOLD,
+        ccn="015009",
+        survey_date=d,
+        ftag=tag,
+        deficiency_category="Quality of Life and Care Deficiencies",
+        scope_severity=s,
+        is_standard=True,
+        is_complaint=False,
+        correction_date=None,
+    )
+    for d, tag, s in ((date(2025, 3, 4), "F0689", "G"), (date(2026, 1, 20), "F0880", "D"))
+]
+
+
+class Tools:
+    """The tool data a template reads, the way an agent's EvidenceTools would serve it."""
+
+    async def get_facility_score(self, ccn: str) -> FacilityScore:
+        return SCORE
+
+    async def get_reasons(self, ccn: str) -> list[Reason]:
+        return [COMPLAINTS, CITATIONS, RN_HOURS]
+
+    async def get_citations(self, ccn: str) -> list[Citation]:
+        return CITATIONS_TOOL
+
+
+async def plain_template(inp: Any, deps: RunDeps) -> Brief:
+    """A template as each agent will write one: reads through deps.use, writes with the shared helpers."""
+    score = deps.use(await deps.tools.get_facility_score(inp.ccn))
+    reasons = deps.use(await deps.tools.get_reasons(inp.ccn))
+    citations = deps.use(await deps.tools.get_citations(inp.ccn))
+    return Brief(
+        summary=templates.risk_sentence(score),
+        drivers=templates.drivers_from(reasons),
+        sections=[
+            Section(
+                title="Drivers",
+                body=templates.drivers_sentence(reasons),
+                evidence_ids=[r.evidence_id for r in reasons],
+            ),
+            Section(
+                title="Citations",
+                body=templates.citations_sentence(citations),
+                evidence_ids=[c.evidence_id for c in citations],
+            ),
+        ],
+        evidence_ids=[score.evidence_id],
+    )
+
+
+def test_the_helpers_write_plain_fixed_sentences():
+    assert [templates.ordinal(n) for n in (1, 2, 3, 4, 11, 12, 13, 21, 96, 100)] == [
+        "1st",
+        "2nd",
+        "3rd",
+        "4th",
+        "11th",
+        "12th",
+        "13th",
+        "21st",
+        "96th",
+        "100th",
+    ]
+    assert templates.risk_sentence(SCORE) == (
+        "In decile 1 of 10 this month, at the 96th percentile of facilities, with a 31% chance of a serious health "
+        "citation within 12 months."
+    )
+    assert templates.drivers_sentence([RN_HOURS, CITATIONS, COMPLAINTS]) == (
+        "Raises the risk: Complaints (7), Serious citations, 36 months (7); lowers it: RN hours per resident day (7)."
+    )
+    assert templates.citations_sentence(CITATIONS_TOOL).startswith(
+        "2 health citations in the evidence: F0880 at scope and severity D, surveyed 2026-01-20; F0689"
+    )
+
+
+def test_a_template_built_from_the_helpers_passes_every_check_and_never_calls_the_model(tmp_path):
+    rt = runtime(tmp_path, ScriptedChatModel(steps={"*": []}))
+    defn = definition(fallback=plain_template)
+    out = asyncio.run(check_fallback(rt, defn, {"ccn": "015009"}, data=DATA, tools=Tools()))
+    assert out.fallback is True and out.data_as_of == V
+    assert [d.label for d in out.drivers] == [
+        "Complaints",
+        "Serious citations, 36 months",
+        "RN hours per resident day",
+    ]
+
+
+async def cites_what_it_didnt_read(inp: Any, deps: RunDeps) -> Brief:
+    return Brief(summary="In decile 1 of 10.", evidence_ids=[SCORE.evidence_id])  # no deps.use
+
+
+async def changes_a_number(inp: Any, deps: RunDeps) -> Brief:
+    score = deps.use(await deps.tools.get_facility_score(inp.ccn))
+    return Brief(summary="A 41% chance this month.", evidence_ids=[score.evidence_id])
+
+
+async def calls_the_model(inp: Any, deps: RunDeps) -> Brief:
+    await deps.runtime.model.ainvoke([], lambda m: m)
+    return Brief(summary="x", evidence_ids=[])
+
+
+@pytest.mark.parametrize(
+    ("template_fn", "problem"),
+    [(cites_what_it_didnt_read, "B3: "), (changes_a_number, 'B4: summary says "41%"')],
+)
+def test_a_template_that_fails_a_check_is_refused(tmp_path, template_fn, problem, caplog):
+    rt = runtime(tmp_path, ScriptedChatModel(steps={"*": []}))
+    with pytest.raises(FallbackInvalid) as exc:
+        asyncio.run(
+            check_fallback(
+                rt, definition(fallback=template_fn), {"ccn": "015009"}, data=DATA, tools=Tools()
+            )
+        )
+    assert any(p.startswith(problem) for p in exc.value.problems)
+    assert "fallback template failed its checks" in caplog.text
+
+
+def test_a_template_that_calls_the_model_fails_the_check(tmp_path):
+    rt = runtime(tmp_path, ScriptedChatModel(steps={"*": []}))
+    with pytest.raises(AssertionError, match="called the model"):
+        asyncio.run(
+            check_fallback(
+                rt,
+                definition(fallback=calls_the_model),
+                {"ccn": "015009"},
+                data=DATA,
+                tools=Tools(),
+            )
+        )
+
+
+def bad_answer() -> Step:
+    return answer_with("A 41% chance this month.")
+
+
+@METHODS
+def test_two_failed_answers_serve_the_checked_template(tmp_path, method):
+    rt = runtime(tmp_path, scripted(bad_answer(), bad_answer()), method)
+    out = asyncio.run(
+        run_agent(
+            rt,
+            definition(fallback=plain_template),
+            {"ccn": "015009"},
+            data=DATA,
+            request_id="r",
+            tools=Tools(),
+        )
+    )
+    assert out.fallback and out.output.fallback
+    assert [f[:3] for f in out.validation_failures] == [
+        "B4:",
+        "B4:",
+    ]  # the run line shows which check failed
+    assert (
+        asyncio.run(rt.counter.usage(date(2026, 12, 1))).runs == 0
+    )  # a fallback gives its run back
+
+
+def test_an_invalid_template_is_a_fallback_invalid_error_never_served_nor_retried(tmp_path, caplog):
+    model = scripted(bad_answer(), bad_answer())
+    rt = runtime(tmp_path, model)
+    lines: list[Any] = []
+    rt.hooks.log = lines.append  # type: ignore[method-assign]
+    with pytest.raises(FallbackInvalid):
+        asyncio.run(
+            run_agent(
+                rt,
+                definition(fallback=changes_a_number),
+                {"ccn": "015009"},
+                data=DATA,
+                request_id="r",
+                tools=Tools(),
+            )
+        )
+    assert (
+        len(model.calls) == 4
+    )  # the two tool calls and two answers: no more after the template failed
+    (line,) = lines
+    assert line.outcome == "error" and line.requests == 4 and "FallbackInvalid" in line.error
+    assert (
+        asyncio.run(rt.counter.usage(date(2026, 12, 1))).runs == 0
+    )  # no answer, so the run is given back
+    assert "ERROR" in caplog.text and 'B4: summary says "41%"' in caplog.text
+
+
+def test_a_labels_numbers_count_only_where_the_sentence_names_the_label():
+    cites = [r.evidence_id for r in RECORDS]
+    named = Brief(summary="Serious citations, 36 months raise its risk.", evidence_ids=cites)
+    assert b4(named) == []
+    (problem,) = b4(Brief(summary="It looks back 36 months.", evidence_ids=cites))
+    assert '"36"' in problem

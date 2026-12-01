@@ -45,9 +45,12 @@ In order:
    the model in one message (``ModelRetry``), **in the same conversation**, once: the ledger and the limits carry
    over. A second failure ends the run (``OutputRejected``). An answer that doesn't parse stops at that: nothing
    else can be checked.
-6. **Fallback**: when the run fails (a second invalid answer, both models failing a call, a usage limit, a tool
-   timeout), the agent's template answers from the tool data alone, stamped with ``fallback=True``. It is never cached,
-   and its run is given back to the daily cap (its cost stays).
+6. **Fallback** (B9): when the run fails (a second invalid answer, both models failing a call, a usage limit, a tool
+   timeout), the agent's template answers from the tool data alone, stamped with ``fallback=True``. A template reads
+   its evidence through ``deps.use`` (so the ledger has it) and never calls the model. Its answer goes through the
+   same checks (B3 to B8 and the agent's own): one that fails is our bug, so it is never served and never retried;
+   the run ends in ``FallbackInvalid`` (the API's 500 ``fallback_invalid``), logged at ERROR with the problems. A
+   fallback is never cached, and its run is given back to the daily cap (its cost stays).
 7. **Cache store** of a validated answer that the primary model wrote, the **log lines** and the **trace span**
    (hooks; C1 and C2 make them real): one ``CallLog`` per model call as it returns (a run can make several: the
    tool loop, the format call, the retry), and one ``RunLog`` per run with its totals.
@@ -112,6 +115,7 @@ log = logging.getLogger(__name__)
 
 InT = TypeVar("InT", bound=BaseModel)
 OutT = TypeVar("OutT", bound=BaseModel)
+T = TypeVar("T")
 
 # What ends a run in the fallback answer rather than an error: the model, its answers, its budget or a tool timeout.
 FALLBACK_ON: tuple[type[BaseException], ...] = (AgentRunError, TimeoutError)
@@ -135,6 +139,16 @@ Gather = Callable[[InT, "RunDeps"], Awaitable[Any]]
 
 class AgentInputError(ValueError):
     """The input failed its checks; the API answers 400 before any model call."""
+
+
+class FallbackInvalid(RuntimeError):
+    """The fallback template's answer failed its own checks (B9): a bug in the template, never served. Not an
+    ``AgentRunError``, so it ends the run instead of falling back again; the API answers 500 ``fallback_invalid``."""
+
+    def __init__(self, agent: str, problems: Sequence[str]) -> None:
+        self.agent = agent
+        self.problems = tuple(problems)
+        super().__init__(f"{agent}'s fallback template failed its checks: " + " | ".join(problems))
 
 
 @dataclass(frozen=True)
@@ -419,6 +433,12 @@ class RunDeps:
         # rebuild the dataclass field by field (a copy, so the ledger would miss what the tool records)
         return core_schema.is_instance_schema(cls)
 
+    def use(self, value: T) -> T:
+        """Record ``value`` (a fallback template's tool data) in the run's ledger and return it, so the checks on the
+        template's answer find every record it cites: ``reasons = deps.use(await deps.tools.get_reasons(ccn))``."""
+        self.ledger.record(value)
+        return value
+
     async def run_subagent(
         self, definition: AgentDefinition[Any, OutT], raw_input: Any, *, tools: Any = None
     ) -> OutT:
@@ -693,6 +713,28 @@ def answer_problems(
             found = [str(exc)]
         problems += [f"{code}: {p}" for p in found]
     return problems
+
+
+async def run_fallback(definition: AgentDefinition[InT, OutT], inp: InT, deps: RunDeps) -> OutT:
+    """B9: the template's answer, stamped (``fallback=True``) and copied from records like a model answer, then put
+    through every check. ``FallbackInvalid`` when any fails: logged at ERROR with the problems, never retried."""
+    output = stamp(
+        await definition.fallback(inp, deps),
+        definition.data_as_of(deps.data, deps.tools),
+        fallback=True,
+        echo=inp,
+    )
+    output, copied = copy_from_records(output, deps.ledger)
+    problems = [f"B3: {p}" for p in copied] + answer_problems(definition, output, deps)
+    if problems:
+        log.error(
+            "request %s: %s's fallback template failed its checks: %s",
+            deps.request_id,
+            definition.name,
+            problems,
+        )
+        raise FallbackInvalid(definition.name, problems)
+    return output
 
 
 def _validate(
@@ -980,15 +1022,15 @@ async def run_agent(
             try:
                 output = await _converse(definition, inp, deps, usage, prompt)
             except FALLBACK_ON as exc:
-                # 6. fallback: the template answers from the tool data alone
+                # 6. fallback (B9): the template answers from the tool data alone, checked like a model answer
                 error = f"{type(exc).__name__}: {exc}"
                 fallback = True
-                output = stamp(
-                    await definition.fallback(inp, deps),
-                    definition.data_as_of(data, tools),
-                    fallback=True,
-                    echo=inp,
-                )
+                try:
+                    output = await run_fallback(definition, inp, deps)
+                except FallbackInvalid:
+                    # no answer at all: give the run back, as for a fallback; the cost stays
+                    await runtime.counter.release_run(day)
+                    raise
             if fallback:
                 await runtime.counter.release_run(day)
             elif (

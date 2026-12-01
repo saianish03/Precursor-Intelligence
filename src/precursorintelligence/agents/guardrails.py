@@ -869,7 +869,8 @@ def number_problems(output: Any, ledger: RecordLookup, rules: NumberRules) -> li
     - a constant the product states (the 12-month horizon).
 
     A number written in a record's own text (a passage's "42 CFR 483.25") counts only for a record **cited in the same
-    sentence**: a long passage holds many numbers. Not read as numbers: evidence IDs, dates and months, bare years,
+    sentence**: a long passage holds many numbers. A record whose exact label the sentence names (as B5 names a
+    driver) counts as cited there, for its label's numbers ("Serious citations, 36 months"). Not read as numbers: evidence IDs, dates and months, bare years,
     CCNs and deficiency tags; numbers written as words aren't checked. An ID no tool returned is left to
     validator 1."""
     problems: list[str] = []
@@ -894,6 +895,11 @@ def number_problems(output: Any, ledger: RecordLookup, rules: NumberRules) -> li
             for i in dict.fromkeys(in_sentence):
                 if i in ledger:
                     texts |= _record_text_numbers(ledger.record_of(i), rules)
+            for r in records:
+                # a record named in the sentence by its exact label (as B5 names a driver): its label's numbers
+                label = getattr(r, "label", None)
+                if isinstance(label, str) and _label_in(label, sentence):
+                    texts |= {n.value for n in written_numbers(label)}
             for n in numbers:
                 plain = not (n.percent or n.thousands or n.dollar)
                 if any(_matches(n, v, k) for v, k in values):

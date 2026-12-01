@@ -49,7 +49,7 @@ from precursorintelligence.agents.testing import (
     say,
     without_usage,
 )
-from precursorintelligence.agents.tools.evidence import ToolInputError
+from precursorintelligence.agents.tools.evidence import Record, ToolInputError
 
 DAY = date(2026, 11, 21)
 PRIMARY = load_agents_settings().model.primary
@@ -75,8 +75,11 @@ class Question(BaseModel):
         return v
 
 
-class Score(BaseModel):
-    evidence_id: str
+class Score(Record):
+    """An evidence record (so the ledger keeps it, for B4 and the fallback's checks), of the run's month."""
+
+    v: str = "2026-10"
+    gold_run_id: str = "gold-test"
     p: float
 
 
@@ -108,7 +111,9 @@ async def get_score(ccn: str, deps: Annotated[RunDeps, InjectedToolArg]) -> Scor
 
 
 async def template(inp: Question, deps: RunDeps) -> Brief:
-    s = deps.tools.score(inp.ccn)
+    s = deps.use(
+        deps.tools.score(inp.ccn)
+    )  # B9: a template records what it reads, so its answer can be checked
     return Brief(summary=f"p={s.p}", evidence_ids=[s.evidence_id])
 
 
@@ -980,4 +985,9 @@ def test_tool_results_reach_the_model_as_json_in_a_labelled_data_block(tmp_path)
     head, tail = '<data source="get_score">\n', "\n</data>"
     assert text.startswith(head) and text.endswith(tail)  # B2
     result = json.loads(text[len(head) : -len(tail)])
-    assert result == {"evidence_id": score_id("015009"), "p": 0.31}
+    assert result == {
+        "evidence_id": score_id("015009"),
+        "v": "2026-10",
+        "gold_run_id": "gold-test",
+        "p": 0.31,
+    }

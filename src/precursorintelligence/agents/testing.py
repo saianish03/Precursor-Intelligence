@@ -197,3 +197,30 @@ class FakeBlobs:
                 self.lose_answers -= 1
                 raise GenerationMismatch(name)  # it landed, but the retry of it was refused
             return generation
+
+
+async def check_fallback(
+    runtime: Any,
+    definition: Any,
+    raw_input: Any,
+    *,
+    data: Any,
+    tools: Any = None,
+) -> Any:
+    """B9's test for an agent's fallback template: it answers from the tool data alone, its answer passes every check
+    (B3 to B8 and the agent's own; ``runner.FallbackInvalid`` otherwise) and it never calls the model. Every agent's
+    tests call this. Returns the stamped answer (``fallback=True``)."""
+    import dataclasses
+
+    from .model import ModelPair
+    from .runner import RunDeps, run_fallback
+
+    guard = ScriptedChatModel(steps={"*": []})  # an empty script: any call is recorded, then fails
+    rt = dataclasses.replace(runtime, model=ModelPair(primary=guard, primary_id=runtime.model.primary_id))
+    inp = definition.input_type.model_validate(raw_input, context=rt.settings.inputs)
+    deps = RunDeps(runtime=rt, agent=definition.name, data=data, request_id="check-fallback", tools=tools)
+    try:
+        return await run_fallback(definition, inp, deps)
+    finally:
+        if guard.calls:
+            raise AssertionError(f"{definition.name}'s fallback template called the model")
