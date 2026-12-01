@@ -853,7 +853,7 @@ def test_tightening_a_language_rule_misses_the_cache(tmp_path):
     stricter = rules.banned[0].model_copy(update={"pattern": "will\\s+be\\s+cited|likely"})
     rt.language = rules.model_copy(update={"banned": [stricter, *rules.banned[1:]]})
     after = build_cache_key(rt, demo_definition(), Question(ccn="015009"), DATA)
-    assert before.guardrails_sha == rules_digest(rules, "demo")
+    assert before.guardrails_sha == rules_digest(rules, "demo", rt.numbers)
     assert after.digest() != before.digest()
     # the rules are per agent, so the digest is too
     assert rules_digest(rules, "model_ops") != rules_digest(rules, "facility_investigation")

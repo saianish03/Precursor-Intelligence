@@ -78,6 +78,7 @@ from pydantic_core import CoreSchema, core_schema, to_json
 
 from precursorintelligence.common.config import ConfigError
 
+from . import guardrails
 from .cache import AnswerCache, CacheKey
 from .counter import CounterUnavailable, DailyCapReached, DailyCounter
 from .errors import AgentRunError, ModelCallFailed, ModelRetry, OutputRejected, UsageLimitExceeded
@@ -87,6 +88,7 @@ from .guardrails import (
     FROM_RECORD,
     VERBATIM,
     LanguageRules,
+    NumberRules,
     check_language,
     data_block,
     direction_problems,
@@ -95,6 +97,7 @@ from .guardrails import (
     items_with_role_but_no_id,
     language_rule,
     load_language_rules,
+    number_problems,
     quote_problems,
     rules_digest,
 )
@@ -294,7 +297,9 @@ class Runtime:
     prompts_dir: Path | None = None
     today: Callable[[], date] = _utc_today
     clock: Callable[[], float] = time.perf_counter
-    language: LanguageRules = field(default_factory=load_language_rules)  # B8
+    language: LanguageRules = field(default_factory=load_language_rules)  # B5, B6, B8
+    # B4: loaded by name at construction, so a missing or broken file stops the runtime (never "no checks")
+    numbers: NumberRules = field(default_factory=lambda: guardrails.load_number_rules())
     _prompts: dict[str, Prompt] = field(default_factory=dict, repr=False)
 
     def __post_init__(self) -> None:
@@ -482,7 +487,7 @@ def build_cache_key(
         input=dumped,
         evidence_manifest_sha=data.evidence_manifest_sha,
         corpus_version=data.corpus_version if definition.uses_corpus else None,
-        guardrails_sha=rules_digest(runtime.language, definition.name),
+        guardrails_sha=rules_digest(runtime.language, definition.name, runtime.numbers),
     )
 
 
@@ -671,6 +676,7 @@ def answer_problems(
     checks: list[tuple[str, Callable[[], list[str] | None]]] = [
         ("B3", lambda: check_evidence_ids(output, deps.ledger)),
         ("B3", lambda: check_evidence_months(output, deps.ledger, deps.data.v)),
+        ("B4", lambda: number_problems(output, deps.ledger, deps.runtime.numbers)),
         ("B5", lambda: direction_problems(output, deps.ledger, language.directions)),
         ("B6", lambda: quote_problems(output, deps.ledger, language.quotes)),
         ("B8", lambda: check_language(output, language, definition.name)),

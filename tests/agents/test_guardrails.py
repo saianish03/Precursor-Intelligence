@@ -79,10 +79,14 @@ class Book(BaseModel):
 
 
 class Note(Record):
-    """A record with free text in it, where an injection would hide."""
+    """A record with free text in it, where an injection would hide, and the numbers the demo answers write (B4)."""
 
     ccn: str
     text: str
+    p: float = 0.31
+    risk_percentile: float = 96.0
+    risk_decile: int = 1
+    window_months: int = 24
 
 
 class Brief(AgentOutput):

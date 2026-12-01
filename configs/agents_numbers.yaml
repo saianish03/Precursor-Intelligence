@@ -1,0 +1,47 @@
+# B4's number check (docs/AGENTS_PLAN.md B4). Loaded by agents/guardrails.py: load_number_rules, which refuses unknown
+# keys; a missing or broken file stops the agents runtime, so it never means "no checks". run_agent checks every number
+# the model writes against the records the answer cites; a mismatch goes back to the model with a B4: line, using the
+# run's one retry.
+#
+# Not read as numbers: evidence IDs, dates and months (2025-03-04, 2026-10, March 4, 2025), bare years (1900-2099),
+# CCNs (015009) and deficiency tags (F689, F0689, K0012). Numbers written as words ("seven") aren't checked; the
+# prompt's wording rule asks for digits.
+version: 1
+
+# How far a written number may be from the record's value. abs is in the value's own unit; percent_points lets a
+# value from 0 to 1 be written as a percent (p = 0.312 as "31%" or "31.2%"); thousands_abs lets dollars be written in
+# thousands ("$6.5k").
+kinds:
+  probability:
+    abs: 0.005               # 0.312 as "0.31"
+    percent_points: 0.5      # 0.312 as "31%", never "32%"
+  percentile:
+    abs: 0.5                 # 96.3 as "96th"
+  dollars:
+    abs: 1.0                 # $6,500.40 as "$6,500"
+    thousands_abs: 50.0      # $6,500 as "$6.5k"
+  decimal:
+    abs: 0.005               # two decimal places
+  exact:
+    abs: 0                   # counts, deciles, days, beds
+
+# The record fields with a kind other than exact. A string field listed here is read as a number when it holds one
+# (a reason's feature_value "4.1").
+fields:
+  p: probability
+  mean_p: probability
+  max_p: probability
+  p_any_event: probability
+  bed_weighted_mean_p: probability
+  share_top_decile: probability
+  risk_percentile: percentile
+  fine_amount: dollars
+  contribution_logodds: decimal
+  expected_facilities_with_event: decimal
+  feature_value: decimal
+default_kind: exact
+
+# Numbers the product itself states, allowed in any answer. Keep this short: every entry is a number no record backs.
+constants:
+  - {value: 12, why: "the score's horizon: a serious health citation within 12 months"}
+  - {value: 10, why: "ten deciles; decile 1 is the riskiest tenth"}

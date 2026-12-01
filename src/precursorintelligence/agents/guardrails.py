@@ -520,10 +520,13 @@ def language_rule(rules: LanguageRules, agent: str | None) -> str:
     )
 
 
-def rules_digest(rules: LanguageRules, agent: str) -> str:
-    """sha256 of what an answer's wording is checked against: the language rules, ``DATA_RULE`` and the prompt rule
-    for ``agent``. Part of the cache key (D1), so tightening a rule stops serving answers checked by the old one."""
+def rules_digest(rules: LanguageRules, agent: str, numbers: BaseModel | None = None) -> str:
+    """sha256 of what an answer is checked against: the language rules, ``DATA_RULE``, the prompt rule for ``agent``
+    and B4's number rules. Part of the cache key (D1), so tightening a rule stops serving answers checked by the old
+    one."""
     parts = [rules.model_dump_json(), DATA_RULE, language_rule(rules, agent)]
+    if numbers is not None:
+        parts.append(numbers.model_dump_json())
     return hashlib.sha256("\n\x00".join(parts).encode("utf-8")).hexdigest()
 
 
@@ -662,6 +665,251 @@ def quote_problems(output: Any, ledger: RecordLookup, rules: QuoteRules) -> list
                     problems.append(
                         f"{where} is not an exact piece of {evidence_id}'s text: copy it exactly, including line "
                         f"breaks and spaces.{hint}"
+                    )
+    return problems
+
+
+# ----------------------------------------------------------------------------- B4: validator 2, numbers
+
+
+class NumberKind(_Strict):
+    """How a written number may differ from a record's value of this kind."""
+
+    abs: float = Field(ge=0)  # written in the value's own unit: |written - value| <= abs
+    # a value from 0 to 1 may also be written as a percent: |written - 100 * value| <= percent_points
+    percent_points: float | None = Field(default=None, ge=0)
+    # a dollar value may also be written in thousands ("$6.5k"): |1000 * written - value| <= thousands_abs
+    thousands_abs: float | None = Field(default=None, ge=0)
+
+
+class NumberConstant(_Strict):
+    value: float
+    why: str = Field(min_length=1)
+
+
+class NumberRules(_Strict):
+    """``configs/agents_numbers.yaml``: B4's rounding, per record field."""
+
+    version: Literal[1]
+    kinds: dict[str, NumberKind] = Field(min_length=1)
+    fields: dict[str, str]  # a record field's name -> its kind
+    default_kind: str  # a numeric field not listed
+    constants: list[NumberConstant]  # numbers the product itself states, with why
+
+    @model_validator(mode="after")
+    def _kinds_exist(self) -> NumberRules:
+        unknown = sorted({*self.fields.values(), self.default_kind} - set(self.kinds))
+        if unknown:
+            raise ValueError(f"fields name kinds that aren't defined: {unknown}")
+        return self
+
+    def kind(self, field_name: str) -> NumberKind:
+        return self.kinds[self.fields.get(field_name, self.default_kind)]
+
+
+def load_number_rules(path: str | Path | None = None) -> NumberRules:
+    """Load and validate ``configs/agents_numbers.yaml``. A missing or broken file is a ``ConfigError``: the runtime
+    doesn't start, so it never means "no number checks"."""
+    return _load_model(NumberRules, path or project_root() / "configs" / "agents_numbers.yaml")
+
+
+_MONTHS = (
+    r"Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|"
+    r"Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?"
+)
+NOT_NUMBERS = (
+    re.compile(r"\b\d{4}-\d{2}(?:-\d{2})?\b"),  # an ISO date or month: 2025-03-04, 2026-10
+    re.compile(
+        rf"\b(?:{_MONTHS})\.?\s+(?:\d{{1,2}}(?:st|nd|rd|th)?,?\s+)?\d{{4}}\b", re.IGNORECASE
+    ),  # March 4, 2025
+    re.compile(rf"\b\d{{1,2}}\s+(?:{_MONTHS})\.?,?\s+\d{{4}}\b", re.IGNORECASE),  # 4 March 2025
+    re.compile(r"\b[FK]\d{3,4}\b"),  # a deficiency tag: F689, F0689, K0012
+    re.compile(r"(?<!\$)\b(?=[0-9A-Z]*\d)[0-9A-Z]{6}\b"),  # a CCN: 015009, 01A193
+    re.compile(r"(?<![$\d.,])\b(?:19|20)\d{2}\b(?!\s*%|\.\d|,\d{3})"),  # a bare year
+)
+"""What B4 never reads as a number, besides evidence IDs (``PROSE_ID``), which go first."""
+
+NUMBER = re.compile(
+    r"(?P<dollar>\$\s?)?(?<![\w.,])(?P<int>\d{1,3}(?:,\d{3})+|\d+)(?P<dec>\.\d+)?"
+    r"(?:\s?(?P<k>[kK])\b)?(?P<pct>\s?%|\s?percent(?:age points?)?\b)?(?P<ord>st|nd|rd|th)?(?!\w)"
+)
+"""A number as written: an optional ``$``, digits with optional thousands commas and decimals, then an optional
+``k``, a percent sign or "percent", or an ordinal ending."""
+
+
+@dataclass(frozen=True)
+class WrittenNumber:
+    text: str
+    value: float
+    dollar: bool
+    thousands: bool
+    percent: bool
+
+
+def written_numbers(text: str) -> list[WrittenNumber]:
+    """The numbers in ``text`` that B4 checks: not inside an evidence ID, a date, a year, a CCN or a deficiency tag."""
+    masked = PROSE_ID.sub(lambda m: " " * len(m.group(0)), text)
+    for pattern in NOT_NUMBERS:
+        masked = pattern.sub(lambda m: " " * len(m.group(0)), masked)
+    found = []
+    for m in NUMBER.finditer(masked):
+        value = float(m.group("int").replace(",", "") + (m.group("dec") or ""))
+        found.append(
+            WrittenNumber(
+                text=m.group(0).strip(),
+                value=value,
+                dollar=m.group("dollar") is not None,
+                thousands=m.group("k") is not None,
+                percent=m.group("pct") is not None,
+            )
+        )
+    return found
+
+
+def _record_values(
+    value: Any, rules: NumberRules, name: str = ""
+) -> Iterator[tuple[float, NumberKind]]:
+    """Every numeric value in a record, with its kind: its number fields at any depth, and a string field the rules
+    list (``feature_value``: "4.1") when it holds a number. Dates and booleans aren't numbers."""
+    if isinstance(value, bool):
+        return
+    if isinstance(value, int | float):
+        yield float(value), rules.kind(name)
+    elif isinstance(value, str) and name in rules.fields:
+        try:
+            yield float(value.replace(",", "")), rules.kind(name)
+        except ValueError:
+            return
+    elif isinstance(value, BaseModel):
+        for field_name in type(value).model_fields:
+            if field_name not in ("evidence_id", "v", "gold_run_id"):
+                yield from _record_values(getattr(value, field_name), rules, field_name)
+    elif isinstance(value, Mapping):
+        for v in value.values():
+            yield from _record_values(v, rules, name)
+    elif isinstance(value, list | tuple):
+        for v in value:
+            yield from _record_values(v, rules, name)
+
+
+def _record_text_numbers(record: Any, rules: NumberRules) -> set[float]:
+    """The numbers written in a record's own text fields (a passage's "42 CFR 483.25", a label's "36 months")."""
+    found: set[float] = set()
+    if isinstance(record, BaseModel):
+        for field_name in type(record).model_fields:
+            value = getattr(record, field_name)
+            if (
+                isinstance(value, str)
+                and field_name not in rules.fields
+                and field_name != "evidence_id"
+            ):
+                found |= {n.value for n in written_numbers(value)}
+    return found
+
+
+_EPS = 1e-9
+
+
+def _matches(n: WrittenNumber, value: float, kind: NumberKind) -> bool:
+    if n.percent:
+        return (
+            kind.percent_points is not None
+            and abs(n.value - 100 * value) <= kind.percent_points + _EPS
+        )
+    if n.thousands:
+        return (
+            kind.thousands_abs is not None
+            and abs(1000 * n.value - value) <= kind.thousands_abs + _EPS
+        )
+    return abs(n.value - value) <= kind.abs + _EPS
+
+
+def _item_ids(item: Any) -> list[str]:
+    ids: list[str] = []
+    for name in ("evidence_id", "evidence_ids"):
+        value = getattr(item, name, None)
+        if isinstance(value, str):
+            ids.append(value)
+        elif isinstance(value, list | tuple):
+            ids += [v for v in value if isinstance(v, str)]
+    return ids
+
+
+def _written_with_items(
+    value: Any, path: str = "", item: Any = None
+) -> Iterator[tuple[str, str, Any]]:
+    """``model_written_text``, with the model that holds each text (for the IDs it cites)."""
+    if isinstance(value, str):
+        yield path, value, item
+    elif isinstance(value, BaseModel):
+        for name, field in type(value).model_fields.items():
+            if name in ID_FIELDS or (not path and name in STAMPED_FIELDS) or field_roles(field):
+                continue
+            yield from _written_with_items(
+                getattr(value, name), f"{path}.{name}" if path else name, value
+            )
+    elif isinstance(value, Mapping):
+        for k, v in value.items():
+            if k not in ID_FIELDS:
+                yield from _written_with_items(v, f"{path}.{k}" if path else str(k), item)
+    elif isinstance(value, list | tuple | set | frozenset):
+        for i, v in enumerate(value):
+            yield from _written_with_items(v, f"{path}[{i}]", item)
+
+
+def number_problems(output: Any, ledger: RecordLookup, rules: NumberRules) -> list[str]:
+    """B4: every number the model wrote matches a record it cites, within ``configs/agents_numbers.yaml``'s rounding.
+
+    A number in a sentence may match, from the records cited by the sentence (IDs written in it, and its item's IDs
+    when the text is one sentence), by its item (a section's ``evidence_ids``) or by the answer
+    (``evidence_ids``):
+
+    - a numeric field of one of those records, within its kind's rounding (a probability as a percent too);
+    - the number of those records of one kind ("3 citations");
+    - a constant the product states (the 12-month horizon).
+
+    A number written in a record's own text (a passage's "42 CFR 483.25") counts only for a record **cited in the same
+    sentence**: a long passage holds many numbers. Not read as numbers: evidence IDs, dates and months, bare years,
+    CCNs and deficiency tags; numbers written as words aren't checked. An ID no tool returned is left to
+    validator 1."""
+    problems: list[str] = []
+    top = _item_ids(output)
+    constants = {c.value for c in rules.constants}
+    for path, written, item in _written_with_items(output):
+        parts = sentences(written)
+        item_ids = _item_ids(item) if item is not None and item is not output else []
+        for sentence in parts:
+            numbers = written_numbers(sentence)
+            if not numbers:
+                continue
+            in_sentence = PROSE_ID.findall(sentence) + (item_ids if len(parts) == 1 else [])
+            scope = [i for i in dict.fromkeys(in_sentence + item_ids + top) if i in ledger]
+            records = [r for r in (ledger.record_of(i) for i in scope) if r is not None]
+            values = [vk for r in records for vk in _record_values(r, rules)]
+            counts = {
+                float(sum(1 for i in scope if i.split(":", 1)[0] == prefix))
+                for prefix in {i.split(":", 1)[0] for i in scope}
+            }
+            texts: set[float] = set()
+            for i in dict.fromkeys(in_sentence):
+                if i in ledger:
+                    texts |= _record_text_numbers(ledger.record_of(i), rules)
+            for n in numbers:
+                plain = not (n.percent or n.thousands or n.dollar)
+                if any(_matches(n, v, k) for v, k in values):
+                    continue
+                if plain and (n.value in counts or n.value in constants):
+                    continue
+                if not (n.percent or n.thousands) and n.value in texts:
+                    continue
+                if not scope:
+                    problems.append(
+                        f'{path} says "{n.text}" but cites no record: cite the record it comes from'
+                    )
+                else:
+                    problems.append(
+                        f'{path} says "{n.text}", which matches no number in the records it cites ({", ".join(scope)}):'
+                        " write the record's value, rounded as little as the records allow, and cite its record"
                     )
     return problems
 

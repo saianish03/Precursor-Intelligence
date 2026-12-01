@@ -18,8 +18,11 @@ from precursorintelligence.agents.guardrails import (
     EvidenceInconsistent,
     direction_problems,
     load_language_rules,
+    load_number_rules,
+    number_problems,
     quote_problems,
     sentences,
+    written_numbers,
 )
 from precursorintelligence.agents.ledger import EvidenceLedger
 from precursorintelligence.agents.model import ModelPair
@@ -33,7 +36,8 @@ from precursorintelligence.agents.runner import (
 )
 from precursorintelligence.agents.settings import AgentCfg, load_agents_settings
 from precursorintelligence.agents.testing import ScriptedChatModel, Step, answer, call_tool
-from precursorintelligence.agents.tools.evidence import FacilityScore, Reason, TextRecord
+from precursorintelligence.agents.tools.evidence import FacilityScore, Penalty, Reason, TextRecord
+from precursorintelligence.common.config import ConfigError
 
 V, GOLD = "2026-10", "gold-20261015T000000Z"
 DATA = DataVersion(v=V, evidence_manifest_sha="a" * 64)
@@ -384,3 +388,170 @@ def test_a_tidied_quote_goes_back_once_with_the_b6_prefix_and_the_exact_copy_pas
     (failure,) = out.validation_failures
     assert failure.startswith("B6: quotes[0].text is not an exact piece")
     assert out.output.quotes[0].text == exact  # stored as the model copied it
+
+
+# ----------------------------------------------------------------------------- B4: numbers
+
+NUMBERS = load_number_rules()
+FINE = Penalty(
+    evidence_id="penalty:015009:2025-05-01:fine:1",
+    v=V,
+    gold_run_id=GOLD,
+    ccn="015009",
+    penalty_date=date(2025, 5, 1),
+    penalty_type="Fine",
+    fine_amount=6500.0,
+    payment_denial_start_date=None,
+    payment_denial_length_days=None,
+)
+
+
+def b4(out: Any, *records: Any) -> list[str]:
+    return number_problems(out, ledger(*(records or (*RECORDS, FINE, F689))), NUMBERS)
+
+
+def scored(summary: str, *ids: str) -> Brief:
+    return Brief(summary=summary, evidence_ids=list(ids or (SCORE.evidence_id,)))
+
+
+@pytest.mark.parametrize(
+    "summary",
+    [
+        "A 31% chance of a serious citation within 12 months.",  # p = 0.312, the 12-month horizon
+        "A 31.2% chance, a probability of 0.31.",
+        "At the 96th percentile, in decile 1 of 10.",  # risk_percentile 96.3
+        "Not 96.3 but rounded: the 96th percentile.",
+    ],
+)
+def test_a_probability_or_percentile_within_its_rounding_passes(summary):
+    assert b4(scored(summary)) == []
+
+
+@pytest.mark.parametrize(
+    ("summary", "found"),
+    [
+        ("A 41% chance of a serious citation.", "41%"),  # a changed number
+        ("A 32% chance of a serious citation.", "32%"),  # 0.312 rounds to 31, not 32
+        ("At the 97th percentile.", "97th"),
+        ("A probability of 0.32.", "0.32"),
+        ("It has 5 drivers.", "5"),
+    ],
+)
+def test_a_changed_number_fails(summary, found):
+    (problem,) = b4(scored(summary))
+    assert problem.startswith(
+        f'summary says "{found}", which matches no number in the records it cites'
+    )
+
+
+def test_dollars_and_counts_match_their_records():
+    fine = Brief(summary="A fine of $6,500, or $6.5k.", evidence_ids=[FINE.evidence_id])
+    assert b4(fine) == []
+    (problem,) = b4(Brief(summary="A fine of $7,500.", evidence_ids=[FINE.evidence_id]))
+    assert '"$7,500"' in problem
+    # three reasons cited: "3 drivers" is their count
+    drivers = Brief(summary="It has 3 drivers.", evidence_ids=[r.evidence_id for r in RECORDS[1:]])
+    assert b4(drivers) == []
+
+
+@pytest.mark.parametrize(
+    "summary",
+    [
+        f"Surveyed on 2025-03-04, in March 2025 and on March 4, 2025; scored for {V}.",  # dates and months
+        "Cited in 2024 under F689 and F0880; K0012 too.",  # a year, deficiency tags
+        "CCN 015009 and 01A193 are both in the chain.",  # CCNs
+        f"See {SCORE.evidence_id} and {FINE.evidence_id}.",  # numbers inside evidence IDs
+        "Seven health citations, two at G or higher.",  # numbers in words aren't checked
+    ],
+)
+def test_ids_dates_years_ccns_and_tags_are_never_read_as_numbers(summary):
+    assert written_numbers(summary) == []
+    assert b4(scored(summary)) == []
+
+
+def test_a_number_with_no_cited_record_fails():
+    (problem,) = b4(Brief(summary="A 31% chance.", evidence_ids=[]))
+    assert problem == 'summary says "31%" but cites no record: cite the record it comes from'
+
+
+class Claim(BaseModel):
+    claim: str
+    evidence_ids: list[str]
+
+
+class Claims(AgentOutput):
+    claims: list[Claim]
+    sections: list[Section] = []
+
+
+def test_a_number_in_a_passage_counts_for_a_sentence_that_cites_it():
+    # Agent 2's claims: one sentence each, citing its passage, so the passage's own "42 CFR 483.25" is allowed
+    out = Claims(
+        claims=[
+            Claim(claim="42 CFR 483.25(d) asks for a care plan.", evidence_ids=[F689.evidence_id])
+        ],
+        evidence_ids=[F689.evidence_id],
+    )
+    assert b4(out) == []
+    in_text = Claims(
+        claims=[],
+        sections=[
+            Section(title="Why", body=f"Per {F689.evidence_id}, 42 CFR 483.25 applies. It is old.")
+        ],
+        evidence_ids=[F689.evidence_id],
+    )
+    assert b4(in_text) == []
+
+
+def test_a_number_only_in_an_uncited_passage_fails():
+    # the passage was returned (it's in the ledger) but no sentence cites it
+    bare = Claims(
+        claims=[], sections=[Section(title="Why", body="42 CFR 483.25 applies.")], evidence_ids=[]
+    )
+    problems = b4(bare)
+    assert [p.split('"')[1] for p in problems] == ["42", "483.25"]
+    assert all("cites no record" in p for p in problems)
+    # cited by the section, not by the sentence: a long passage's numbers don't cover the whole section
+    section = Section(
+        title="Why",
+        body="The rule applies. 42 CFR 483.25 asks for supervision.",
+        evidence_ids=[F689.evidence_id],
+    )
+    problems = b4(Claims(claims=[], sections=[section], evidence_ids=[F689.evidence_id]))
+    assert [p.split('"')[1] for p in problems] == ["42", "483.25"]
+    assert all("matches no number" in p for p in problems)
+
+
+def test_a_missing_or_broken_numbers_file_is_a_service_error_never_no_checks(tmp_path, monkeypatch):
+    with pytest.raises(ConfigError, match="not found"):
+        load_number_rules(tmp_path / "missing.yaml")
+    broken = tmp_path / "numbers.yaml"
+    broken.write_text(  # no default_kind or constants, and a kind that isn't defined
+        "version: 1\nkinds: {exact: {abs: 0}}\nfields: {p: probability}\n", encoding="utf-8"
+    )
+    with pytest.raises(ConfigError):
+        load_number_rules(broken)
+    # the runtime loads it when it is built, so it doesn't start without it
+    from precursorintelligence.agents import guardrails
+
+    monkeypatch.setattr(guardrails, "project_root", lambda: tmp_path)
+    with pytest.raises(ConfigError, match="agents_numbers.yaml"):
+        Runtime(
+            settings=load_agents_settings(),
+            model=ModelPair(primary=ScriptedChatModel(steps={}), primary_id="m"),
+            cache=InMemoryAnswerCache(),
+            counter=InMemoryDailyCounter(run_cap=1, spend_stop_usd=1.0),
+            language=RULES,
+        )
+
+
+@METHODS
+def test_a_changed_number_goes_back_once_with_the_b4_prefix(tmp_path, method):
+    model = scripted(
+        answer_with("A 41% chance this month."), answer_with("A 31% chance this month.")
+    )
+    out = run(runtime(tmp_path, model, method))
+    assert not out.fallback
+    (failure,) = out.validation_failures
+    assert failure.startswith('B4: summary says "41%"')
+    assert out.output.summary == "A 31% chance this month."

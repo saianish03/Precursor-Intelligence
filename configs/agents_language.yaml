@@ -13,6 +13,7 @@ version: 1
 prompt:
   - Answer in English.
   - "Don't add a disclaimer or a caveat about the score: the caveat is added to every answer for you."
+  - "Write every number in digits, as the record you cite gives it (a probability may be a percent), and cite that record in the same sentence or section."
 
 banned:
   - pattern: '(?:will|shall|(?:is|are)\s+going\s+to)\s+(?:\w+ly\s+)?be\s+cited'
