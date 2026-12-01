@@ -637,12 +637,8 @@ resource "google_cloud_run_v2_service" "api" {
         name  = "PI_AGENTS_CACHE_BACKEND"
         value = "gcs"
       }
-      # The evidence (K3, K4) is read through configs/prod.yaml: the data bucket's root (its PI_BUCKET_URI default,
-      # the data bucket above) and gcsfs with the service's own identity, so agents/evidence/_current.json is found.
-      env {
-        name  = "PI_API_ENV"
-        value = "prod"
-      }
+      # No data-bucket location yet: whichever of K3/K4 (#146 reads PI_API_ENV) and the PR that creates this service
+      # lands second adds the variable that code actually reads.
       # pydantic-ai prints a banner on import; keep it out of the JSON log lines (C2).
       env {
         name  = "PYDANTIC_AI_NO_BANNER"
