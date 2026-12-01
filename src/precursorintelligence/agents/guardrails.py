@@ -21,8 +21,9 @@ evidence ID fields at any depth, the fields ``run_agent`` stamps on the top-leve
   default.
 - ``FROM_RECORD``: copied from the record the item cites (``Driver.label``, from its ``Reason``). ``run_agent``
   copies it, and an item that cites no such record is sent back.
-- ``VERBATIM``: a quote the model copies from a source. Nothing checks the copy until B6 does, so ``AgentDefinition``
-  refuses an output type with one; B6 lifts that.
+- ``VERBATIM``: a quote the model copies from a source. B6 (``quote_problems``) checks it instead: it must be an
+  exact piece of the text of the record its item cites by ``evidence_id``, so ``AgentDefinition`` refuses a
+  ``VERBATIM`` field on an item with no ``evidence_id``.
 
 A marker works inside ``Optional`` and lists too (``Annotated[str, VERBATIM] | None``,
 ``list[Annotated[str, VERBATIM]]``)::
@@ -280,6 +281,21 @@ def fields_with_role(
     return found
 
 
+def items_with_role_but_no_id(
+    model: type[BaseModel], role: TextRole, path: str = "", seen: frozenset[type] = frozenset()
+) -> list[str]:
+    """The paths of fields marked ``role`` whose item (the model holding them) has no ``evidence_id`` field."""
+    found: list[str] = []
+    for name, field in model.model_fields.items():
+        here = f"{path}.{name}" if path else name
+        if role in field_roles(field) and "evidence_id" not in model.model_fields:
+            found.append(here)
+        for sub in _models_in(field.annotation):
+            if sub not in seen and sub is not model:
+                found += items_with_role_but_no_id(sub, role, here, seen | {model})
+    return found
+
+
 def model_written_text(value: Any, path: str = "") -> Iterator[tuple[str, str]]:
     """``(path, text)`` for every string the model wrote in ``value``, at any depth."""
     if isinstance(value, str):
@@ -436,6 +452,7 @@ class LanguageRules(_Strict):
     band_words: PhraseRule
     bands: BandTable
     directions: DirectionWords  # B5
+    quotes: QuoteRules  # B6
 
     def rules_for(self, agent: str | None) -> list[PhraseRule]:
         return [r for r in (*self.banned, self.band_words) if r.applies_to(agent)]
@@ -585,6 +602,68 @@ class DirectionWords(_Strict):
 
     def regex(self, kind: Literal["raises", "lowers", "negations"]) -> re.Pattern[str]:
         return _compile("|".join(f"(?:{p})" for p in getattr(self, kind)))
+
+
+class QuoteRules(_Strict):
+    """B6's settings (``configs/agents_language.yaml`` ``quotes``)."""
+
+    min_chars: int = Field(ge=1)  # a shorter quote proves nothing
+
+
+_ELLIPSES = ("...", "\u2026")
+
+
+def _strings(value: Any) -> Iterator[tuple[str, str]]:
+    """``(suffix, text)`` for a quote field's value: a string, an optional one, or a list of them."""
+    if isinstance(value, str):
+        yield "", value
+    elif isinstance(value, list | tuple):
+        for i, v in enumerate(value):
+            if isinstance(v, str):
+                yield f"[{i}]", v
+
+
+def quote_problems(output: Any, ledger: RecordLookup, rules: QuoteRules) -> list[str]:
+    """B6: every ``VERBATIM`` field is an exact piece of the stored text of the record its item cites.
+
+    **Exact means exact:** no normalization at all, not even of white space. A line break, a double space or a narrow
+    no-break space in the stored text must be copied as it is; an ellipsis or a quote stitched from separate pieces
+    is never a piece of the text, so it fails. An ID no tool returned is left to validator 1."""
+    problems: list[str] = []
+    for path, item in _items(output):
+        quoted = [
+            (name, field)
+            for name, field in type(item).model_fields.items()
+            if VERBATIM in field_roles(field)
+        ]
+        if not quoted:
+            continue
+        evidence_id = getattr(item, "evidence_id", None)
+        if not isinstance(evidence_id, str) or evidence_id not in ledger:
+            continue
+        source = getattr(ledger.record_of(evidence_id), "text", None)
+        for name, _ in quoted:
+            for suffix, quote in _strings(getattr(item, name)):
+                where = f"{path}.{name}{suffix}" if path else f"{name}{suffix}"
+                if not isinstance(source, str):
+                    problems.append(
+                        f"{where} quotes {evidence_id}, which has no text to quote: cite a passage"
+                    )
+                elif len(quote.strip()) < rules.min_chars:
+                    problems.append(
+                        f"{where} is shorter than {rules.min_chars} characters: quote more of {evidence_id}"
+                    )
+                elif quote not in source:
+                    hint = (
+                        " An ellipsis or a quote stitched from separate pieces is never exact: quote one piece."
+                        if any(e in quote for e in _ELLIPSES)
+                        else ""
+                    )
+                    problems.append(
+                        f"{where} is not an exact piece of {evidence_id}'s text: copy it exactly, including line "
+                        f"breaks and spaces.{hint}"
+                    )
+    return problems
 
 
 def direction_problems(output: Any, ledger: RecordLookup, words: DirectionWords) -> list[str]:

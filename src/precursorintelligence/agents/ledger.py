@@ -28,7 +28,7 @@ from pydantic import BaseModel
 
 from .errors import ModelRetry
 from .guardrails import PROSE_ID, model_written_text
-from .tools.evidence import Record
+from .tools.evidence import Record, TextRecord
 
 
 def prose_evidence_ids(value: Any) -> Iterator[str]:
@@ -38,11 +38,11 @@ def prose_evidence_ids(value: Any) -> Iterator[str]:
         yield from PROSE_ID.findall(text)
 
 
-def iter_records(value: Any) -> Iterator[tuple[str, Record]]:
-    """``(evidence_id, record)`` for every evidence ``Record`` in ``value``, at any depth (not an answer's
-    ``Driver``, which only cites one)."""
+def iter_records(value: Any) -> Iterator[tuple[str, Record | TextRecord]]:
+    """``(evidence_id, record)`` for every evidence ``Record`` and quotable ``TextRecord`` in ``value``, at any depth
+    (not an answer's ``Driver``, which only cites one)."""
     if isinstance(value, BaseModel):
-        if isinstance(value, Record):
+        if isinstance(value, Record | TextRecord):
             yield value.evidence_id, value
         for name in type(value).model_fields:
             yield from iter_records(getattr(value, name))
@@ -102,14 +102,16 @@ class EvidenceLedger:
         self._ids: set[str] = set()
         # evidence ID -> the month v of its record, for records that carry one
         self._months: dict[str, str] = {}
-        self._records: dict[str, Record] = {}  # evidence ID -> the record a tool returned
+        self._records: dict[
+            str, Record | TextRecord
+        ] = {}  # evidence ID -> the record a tool returned
 
     def record(self, value: Any) -> None:
         self._ids.update(iter_evidence_ids(value))
         self._months.update(iter_dated_records(value))
         self._records.update(iter_records(value))
 
-    def record_of(self, evidence_id: str) -> Record | None:
+    def record_of(self, evidence_id: str) -> Record | TextRecord | None:
         """The record a tool returned under ``evidence_id``, or None (an ID only listed in a nested answer)."""
         return self._records.get(evidence_id)
 

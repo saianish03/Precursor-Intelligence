@@ -92,8 +92,10 @@ from .guardrails import (
     direction_problems,
     field_roles,
     fields_with_role,
+    items_with_role_but_no_id,
     language_rule,
     load_language_rules,
+    quote_problems,
     rules_digest,
 )
 from .ledger import EvidenceLedger, check_evidence_ids, check_evidence_months
@@ -170,12 +172,11 @@ class AgentDefinition(Generic[InT, OutT]):
             raise ValueError(
                 f"{self.name}: a tool can't be named {ANSWER_TOOL!r}, the runner's answer tool"
             )
-        if quotes := fields_with_role(self.output_type, VERBATIM):
-            # B8 skips a VERBATIM field, so until B6 checks each quote against its source, the model could write
-            # anything there
+        if unsourced := items_with_role_but_no_id(self.output_type, VERBATIM):
+            # B8 skips a VERBATIM field and B6 checks it against the record its item cites, so the item must cite one
             raise ValueError(
-                f"{self.name}: {quotes} are marked VERBATIM, and nothing checks a quote against its source until "
-                "B6 does; until then a quote is checked like any other text (leave the marker off)"
+                f"{self.name}: {unsourced} are marked VERBATIM, but their item has no evidence_id, so B6 can't "
+                "check the quote against its source"
             )
         for path in fields_with_role(self.output_type, ECHOES_INPUT):
             echo = self.output_type.model_fields.get(path)
@@ -671,6 +672,7 @@ def answer_problems(
         ("B3", lambda: check_evidence_ids(output, deps.ledger)),
         ("B3", lambda: check_evidence_months(output, deps.ledger, deps.data.v)),
         ("B5", lambda: direction_problems(output, deps.ledger, language.directions)),
+        ("B6", lambda: quote_problems(output, deps.ledger, language.quotes)),
         ("B8", lambda: check_language(output, language, definition.name)),
         *(
             (getattr(v, CHECK_ATTR, "agent"), partial(v, output, deps))

@@ -9,13 +9,16 @@ from typing import Annotated, Any
 
 import pytest
 from langchain_core.tools import InjectedToolArg, tool
+from pydantic import BaseModel
 
 from precursorintelligence.agents.cache import InMemoryAnswerCache
 from precursorintelligence.agents.counter import InMemoryDailyCounter
 from precursorintelligence.agents.guardrails import (
+    VERBATIM,
     EvidenceInconsistent,
     direction_problems,
     load_language_rules,
+    quote_problems,
     sentences,
 )
 from precursorintelligence.agents.ledger import EvidenceLedger
@@ -30,7 +33,7 @@ from precursorintelligence.agents.runner import (
 )
 from precursorintelligence.agents.settings import AgentCfg, load_agents_settings
 from precursorintelligence.agents.testing import ScriptedChatModel, Step, answer, call_tool
-from precursorintelligence.agents.tools.evidence import FacilityScore, Reason
+from precursorintelligence.agents.tools.evidence import FacilityScore, Reason, TextRecord
 
 V, GOLD = "2026-10", "gold-20261015T000000Z"
 DATA = DataVersion(v=V, evidence_manifest_sha="a" * 64)
@@ -234,3 +237,150 @@ def test_a_flipped_driver_goes_back_once_with_the_b5_prefix(tmp_path, method):
     (failure,) = out.validation_failures
     assert failure.startswith(f"B5: drivers[0] says {COMPLAINTS.evidence_id} lowers the risk")
     assert out.output.drivers[0].direction == "raises"
+
+
+# ----------------------------------------------------------------------------- B6: quote fidelity
+
+# shaped like CMS's tag descriptions, with what a model tends to tidy up: a line break and a double space
+F689 = TextRecord(
+    evidence_id="passage:cms_tag:F0689:2021-01",
+    text=(
+        "Ensure that a nursing home area is free from accident hazards and provides adequate supervision\n"
+        "to prevent accidents.  Residents at risk of falls (see 42 CFR 483.25(d)) need a care plan."
+    ),
+)
+F812 = TextRecord(
+    evidence_id="passage:cms_tag:F0812:2017-11",
+    text="Procure food from sources approved or considered satisfactory by federal, state or local authorities.",
+)
+
+
+class Quote(BaseModel):
+    evidence_id: str
+    text: Annotated[str, VERBATIM]
+
+
+class Quoted(AgentOutput):
+    quotes: list[Quote]
+    summary: str = "F689 asks for supervision."
+
+
+def quoted(*pairs: tuple[TextRecord, str]) -> Quoted:
+    return Quoted(
+        quotes=[Quote(evidence_id=r.evidence_id, text=q) for r, q in pairs],
+        evidence_ids=[r.evidence_id for r, _ in pairs],
+    )
+
+
+def b6(out: Quoted) -> list[str]:
+    return quote_problems(out, ledger(F689, F812), RULES.quotes)
+
+
+@pytest.mark.parametrize(
+    "quote",
+    [
+        F689.text,  # the whole passage
+        "free from accident hazards and provides adequate supervision\nto prevent accidents.  Residents",
+        "Residents at risk of falls (see 42 CFR 483.25(d)) need a care plan.",  # numbers and punctuation
+    ],
+)
+def test_an_exact_piece_of_the_stored_text_passes_line_breaks_and_double_spaces_included(quote):
+    assert b6(quoted((F689, quote))) == []
+
+
+def test_a_cms_quote_with_a_banned_word_passes_b6_and_is_skipped_by_b8():
+    out = quoted((F812, "Procure food from sources approved or considered satisfactory"))
+    assert b6(out) == []
+    from precursorintelligence.agents.guardrails import language_problems
+
+    assert language_problems(out, RULES) == []  # "approved" is CMS's, in a checked quote
+
+
+@pytest.mark.parametrize(
+    ("quote", "hint"),
+    [
+        # tidied: the line break made a space, the double space one
+        ("adequate supervision to prevent accidents. Residents at risk", False),
+        (
+            "free from accident hazards and provides adequate supervision\nto prevent accidents. Residents",
+            False,
+        ),
+        (
+            "Residents at risk of falls (see 42 CFR 483.25(e)) need a care plan.",
+            False,
+        ),  # one character changed
+        ("free from accident hazards ... need a care plan.", True),  # an ellipsis
+        ("free from accident hazards \u2026 need a care plan.", True),  # the ellipsis character
+        (
+            "Ensure that a nursing home area is free from accident hazards need a care plan.",
+            False,
+        ),  # stitched
+    ],
+)
+def test_an_edited_tidied_or_stitched_quote_fails(quote, hint):
+    (problem,) = b6(quoted((F689, quote)))
+    assert problem.startswith(f"quotes[0].text is not an exact piece of {F689.evidence_id}'s text")
+    assert "copy it exactly, including line breaks and spaces." in problem
+    assert ("An ellipsis or a quote stitched" in problem) == hint
+
+
+def test_a_too_short_quote_or_one_citing_a_record_with_no_text_fails():
+    (short,) = b6(quoted((F689, "Ensure")))
+    assert "shorter than 10 characters" in short
+    score_quote = Quoted(
+        quotes=[Quote(evidence_id=SCORE.evidence_id, text="0.312 probability")],
+        evidence_ids=[SCORE.evidence_id],
+    )
+    (no_text,) = quote_problems(score_quote, ledger(SCORE), RULES.quotes)
+    assert "has no text to quote" in no_text
+
+
+def test_a_quote_of_a_passage_no_tool_returned_is_left_to_validator_1():
+    other = TextRecord(
+        evidence_id="passage:cms_tag:F0880:2017-11",
+        text="Provide and implement an infection program.",
+    )
+    assert b6(quoted((other, "Provide and implement"))) == []
+
+
+@tool
+async def find_passages(ccn: str, deps: Annotated[RunDeps, InjectedToolArg]) -> list[TextRecord]:
+    """The passages for the question."""
+    return [F689, F812]
+
+
+async def quoted_template(inp: Any, deps: Any) -> Quoted:
+    return Quoted(
+        quotes=[Quote(evidence_id=F689.evidence_id, text=F689.text)],
+        evidence_ids=[F689.evidence_id],
+    )
+
+
+@METHODS
+def test_a_tidied_quote_goes_back_once_with_the_b6_prefix_and_the_exact_copy_passes(
+    tmp_path, method
+):
+    tidied = "adequate supervision to prevent accidents. Residents at risk"
+    exact = "adequate supervision\nto prevent accidents.  Residents at risk"
+
+    def step(quote: str) -> Step:
+        return answer(
+            quotes=[{"evidence_id": F689.evidence_id, "text": quote}],
+            evidence_ids=[F689.evidence_id],
+        )
+
+    steps: list[Step] = []
+    for q in (tidied, exact):
+        steps += [call_tool("find_passages", ccn="015009"), step(q)]
+    defn = AgentDefinition(
+        name="demo",
+        input_type=definition().input_type,
+        output_type=Quoted,
+        fallback=quoted_template,
+        tools=[find_passages],
+    )
+    out = run(runtime(tmp_path, ScriptedChatModel(steps={"*": steps}), method), defn)
+    assert not out.fallback
+    (failure,) = out.validation_failures
+    assert failure.startswith("B6: quotes[0].text is not an exact piece")
+    assert out.output.quotes[0].text == exact  # stored as the model copied it

@@ -64,6 +64,13 @@ bands:
     - {deciles: [2, 3], name: Elevated risk, action: Review at the next scheduled check.}
     - {deciles: [4, 5, 6, 7, 8, 9, 10], name: Typical risk, action: Routine monitoring.}
 
+# B6 (validator 4, quote fidelity): a field marked VERBATIM must be an exact piece of the stored text of the passage its
+# item cites, with no normalization at all, not even of white space: a stored line break or double space is copied as
+# it is. An ellipsis or a quote stitched from pieces fails. The retry tells the model to copy it exactly, including line
+# breaks and spaces. Agent 2's golden set (G5) must confirm that exact matching keeps its fallback rate under 5%.
+quotes:
+  min_chars: 10  # as Agent 2's MIN_QUOTE_CHARS
+
 # B5 (validator 3, driver direction): the words that say which way a driver moves the risk, in free text. A sentence
 # that names exactly one cited driver (by its reason's evidence ID or its label) and uses words of one kind only must
 # use the kind of the reason's SHAP sign. A bare "raise" or "lower" counts only with the risk or the score as its
