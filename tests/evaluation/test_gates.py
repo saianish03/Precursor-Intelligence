@@ -252,6 +252,13 @@ def test_g7_records_what_bh_compared_and_rejected():
     r = g7_bias(calibration_failures=[], vs_champion=[*background(9), real], cfg=CFG)
     assert r.values["compared"] == 20 and r.values["bh_rejected"] == 1 and r.values["failed"] == 1
     assert r.values["bh_threshold"] == pytest.approx(0.05 / 20)
+    assert r.values["bh_first_cutoff"] == pytest.approx(0.05 / 20)
+
+
+def test_g7_records_no_bh_threshold_when_nothing_is_rejected():
+    r = g7_bias(calibration_failures=[], vs_champion=background(10), cfg=CFG)
+    assert r.values["bh_rejected"] == 0 and r.values["bh_threshold"] is None
+    assert r.values["bh_first_cutoff"] == pytest.approx(0.05 / 20)
 
 
 def test_an_undefined_p_value_fails():

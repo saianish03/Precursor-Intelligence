@@ -116,6 +116,7 @@ def render_model_card(
     *,
     version: int | None,
     action: str,
+    oe_abs_max: float,
 ) -> str:
     r, sel = report, report.selected
     s = r.candidates[sel]
@@ -202,7 +203,8 @@ def render_model_card(
         ),
         "",
         "## Bias (calibration within groups; non-geographic slices, largest |O−E| first)",
-        f"- {len(r.calibration_failures)} gated slice value(s) clearly miscalibrated (O−E CI outside ±0.05)"
+        f"- {len(r.calibration_failures)} gated slice value(s) clearly miscalibrated (O−E CI outside "
+        f"±{oe_abs_max:g})"
         + (": " + "; ".join(r.calibration_failures) if r.calibration_failures else ""),
     ]
     rows = [x for x in r.slices if x["slice"] not in GEOGRAPHIC and x.get("reliable")]
@@ -224,14 +226,14 @@ def render_model_card(
     )
     if sh := r.state_shrinkage:
         states = sorted(sh.states, key=lambda x: -abs(x["oe_shrunk"]))
-        beyond = [x["state"] for x in states if abs(x["oe_shrunk"]) > 0.05]
+        beyond = [x["state"] for x in states if abs(x["oe_shrunk"]) > oe_abs_max]
         lines.append(
             f"- States, O−E shrunk by empirical Bayes ({sh.k} states, pooled {sh.mu:+.3f}, between-state SD "
             f"{sh.tau2**0.5:.3f}; compared with the champion in G7, not gated in absolute terms): largest "
             + ", ".join(
                 f"{x['state']} {x['oe_shrunk']:+.3f} (raw {x['oe']:+.3f})" for x in states[:5]
             )
-            + f"; beyond ±0.05 after shrinkage: {', '.join(beyond) or 'none'}"
+            + f"; beyond ±{oe_abs_max:g} after shrinkage: {', '.join(beyond) or 'none'}"
         )
     lines += _mitigation(r)
     lines += [

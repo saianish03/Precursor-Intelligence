@@ -264,8 +264,10 @@ def g7_bias(
         if rej and metric == "pr_auc" and est < -b.pr_auc_worse_max:
             regressions.append(f"{name}: PR-AUC {est:+.3f} vs the champion")
     k = sum(rejected)
-    # BH's cut-off: a p-value at or below it is rejected (step-up, so exactly the k smallest)
-    threshold = b.fdr_alpha * max(k, 1) / len(tests) if tests else None
+    # bh_threshold: the cut-off the largest rejected p met (step-up, so exactly the k smallest are rejected), None
+    # when BH rejected nothing; bh_first_cutoff: the alpha/m the smallest p needed to start rejecting
+    threshold = b.fdr_alpha * k / len(tests) if k else None
+    first_cutoff = b.fdr_alpha / len(tests) if tests else None
     part_a = (
         "skipped (no champion)"
         if vs_champion is None
@@ -283,6 +285,7 @@ def g7_bias(
             "compared": len(tests),
             "bh_rejected": k,
             "bh_threshold": threshold,
+            "bh_first_cutoff": first_cutoff,
             "failed": len(regressions),
         },
     )
