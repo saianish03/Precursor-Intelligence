@@ -25,17 +25,18 @@ from fastapi.openapi.utils import get_openapi
 
 from .auth import GoogleVerifier, TokenVerifier, require_user
 from .errors import ErrorBody, install_error_handlers
+from .evidence import EvidenceFactory, evidence_factory, install_evidence
 from .frontend import install_frontend
 from .llm import RuntimeFactory, build_runtime, install_runtime
 from .request_id import RequestIdMiddleware
-from .routers import health
+from .routers import data, health
 from .settings import ApiSettings
 
 API_PREFIX = "/api/v1"
 
 # Data endpoints: sign-in only, no LLM call.
 DATA_ROUTERS: list[APIRouter] = [
-    # K6 (Riya): GET /facilities/{ccn}, GET /status (and the ADR's /overview, /facilities)
+    data.router,  # K6: GET /status, GET /facilities/{ccn} (the ADR's /overview and /facilities to follow)
     # K5 (Tanoj): GET /ops/report
 ]
 
@@ -70,13 +71,14 @@ def create_app(
     *,
     verifier: TokenVerifier | None = None,
     runtime_factory: RuntimeFactory = build_runtime,
+    evidence: EvidenceFactory | None = None,
     data_routers: Sequence[APIRouter] | None = None,
     llm_routers: Sequence[APIRouter] | None = None,
     now: Callable[[], datetime] | None = None,
 ) -> FastAPI:
     """The app. With no ``settings``, they come from the environment (``ApiSettings``), and a missing client ID
-    or allowlist stops the app here. Tests pass a fake ``verifier``, a scripted ``runtime_factory`` and their own
-    routers."""
+    or allowlist stops the app here. Tests pass a fake ``verifier``, a scripted ``runtime_factory``, a local
+    ``evidence`` holder and their own routers."""
     settings = settings if settings is not None else ApiSettings()  # type: ignore[call-arg]
     app = FastAPI(
         title="Precursor Intelligence API",
@@ -92,6 +94,9 @@ def create_app(
     )
     app.state.allowed_emails = settings.allowed_emails
     install_runtime(app, runtime_factory)
+    install_evidence(
+        app, evidence if evidence is not None else evidence_factory(settings.evidence_root)
+    )
     install_error_handlers(app, now=now)
     app.add_middleware(RequestIdMiddleware)
 

@@ -113,8 +113,10 @@ def write_evidence(
     v: str = V,
     build: str = BUILD,
     manifest_overrides: dict[str, Any] | None = None,
+    ops: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Write one build of a month, then its manifest, then ``_current.json`` last. Returns the manifest."""
+    """Write one build of a month (its tables, and ``ops`` files by name), then its manifest, then ``_current.json``
+    last. Returns the manifest."""
     tables = toy_tables() if tables is None else tables
     directory = f"{PREFIX}v={v}/build={build}/"
     files, rows, sha = {}, {}, {}
@@ -123,6 +125,11 @@ def write_evidence(
         key = f"{directory}{name}.parquet"
         store.put_bytes(key, data, overwrite=True)
         files[name], rows[name], sha[name] = key, df.height, hashlib.sha256(data).hexdigest()
+    for name, value in (ops or {}).items():
+        data = json.dumps(value).encode()
+        key = f"{directory}{name}.json"
+        store.put_bytes(key, data, overwrite=True)
+        files[name], sha[name] = key, hashlib.sha256(data).hexdigest()
     manifest = {
         "schema_version": 1,
         "v": v,

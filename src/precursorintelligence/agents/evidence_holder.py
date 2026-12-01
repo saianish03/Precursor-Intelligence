@@ -29,10 +29,12 @@ log = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class Evidence:
-    """One opened month: the tools over it, and the ``DataVersion`` a run (and its cache key) uses."""
+    """One opened month: the tools over it, the ``DataVersion`` a run (and its cache key) uses, and the source itself
+    (for the API's data endpoints, K6)."""
 
     tools: EvidenceTools
     data: DataVersion
+    source: EvidenceSource
 
 
 class EvidenceHolder:
@@ -65,7 +67,9 @@ class EvidenceHolder:
         data = DataVersion(
             v=source.pointer.v, evidence_manifest_sha=source.pointer.evidence_manifest_sha256
         )
-        return Evidence(tools=EvidenceTools(source, timeout_s=self._timeout_s), data=data)
+        return Evidence(
+            tools=EvidenceTools(source, timeout_s=self._timeout_s), data=data, source=source
+        )
 
     async def get(self) -> Evidence:
         """The open month: opened on the first call (an error here is raised), re-checked every ``recheck_s``."""

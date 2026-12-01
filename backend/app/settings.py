@@ -4,6 +4,8 @@
   React build gets the same value as ``VITE_GOOGLE_CLIENT_ID``.
 - ``PI_API_EMAIL_ALLOWLIST``: the emails that may sign in, separated by commas. In prod Cloud Run sets it from
   Secret Manager (a secret exposed as an environment variable), so the app never calls Secret Manager itself.
+- ``PI_API_EVIDENCE_ROOT``: where the month's evidence is read (K6, and the agents' tools in K3): the data bucket
+  by default, ``gs://precursor-intel-mlops-data``, or a local folder. Only its ``agents/`` objects are read (L1).
 - ``PI_API_FRONTEND_DIST``: the built React app; by default ``frontend/dist``. Served only if it exists.
 - ``PI_API_DOCS``: ``true`` serves the OpenAPI document and Swagger UI at ``/api/v1/openapi.json`` and
   ``/api/v1/docs``. Off by default, so in prod ``/api/v1/health`` is the only path open without sign-in (ADR 0001).
@@ -27,6 +29,7 @@ class ApiSettings(BaseSettings):
 
     oauth_client_id: str = Field(min_length=1)
     email_allowlist: str = Field(min_length=1)
+    evidence_root: str = Field(default="gs://precursor-intel-mlops-data", min_length=1)
     frontend_dist: Path = Field(default_factory=lambda: project_root() / "frontend" / "dist")
     docs: bool = False
 
