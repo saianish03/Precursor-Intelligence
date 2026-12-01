@@ -13,7 +13,7 @@ SILVER_CONTRACT §8, §11).
    is marked ``promoting`` first and points at the new files (run id, V, sha256 of each) only once both are
    written: readers trust ``gold/`` only through ``read_current_gold``, so a failure in between is never read as
    a valid pair. The staged files stay as the run's record (the object store only deletes under quarantine/
-   and tmp/).
+   and tmp/); on the GCS data bucket a lifecycle rule deletes them after 30 days (infra/terraform/envs/prod).
 """
 
 from __future__ import annotations

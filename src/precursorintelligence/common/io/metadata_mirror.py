@@ -38,7 +38,8 @@ BQ_TYPES: dict[type, str] = {
 class MirrorError(RuntimeError):
     """Some tables weren't mirrored (``failures``: table → why; ``loaded``: the ones that were). ``retryable`` when
     BigQuery raised for any of them: the mirror is an idempotent full replace, so the task retries (exit 1);
-    otherwise BigQuery holds other rows than the store, which a retry won't change (exit 2)."""
+    otherwise BigQuery holds other rows than the store, or a row holds a value JSON can't encode, which a retry won't
+    change (exit 2)."""
 
     def __init__(self, failures: dict[str, str], loaded: dict[str, int], retryable: bool) -> None:
         self.failures, self.loaded, self.retryable = failures, loaded, retryable
@@ -68,7 +69,12 @@ def mirror_metadata(meta: MetadataStore, cfg: BigQueryCfg, client: Any) -> dict[
             continue
         schema = [bigquery.SchemaField(c.name, bq_type(c), mode="NULLABLE") for c in table.columns]
         rows = meta.read(name)
-        data = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows).encode("utf-8")
+        try:
+            data = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows).encode("utf-8")
+        # a value JSON can't hold fails that table alone, and a retry won't help
+        except (TypeError, ValueError) as exc:
+            failures[name] = f"{type(exc).__name__}: {exc}"
+            continue
         job_config = bigquery.LoadJobConfig(
             source_format=bigquery.SourceFormat.NEWLINE_DELIMITED_JSON,
             write_disposition=bigquery.WriteDisposition.WRITE_TRUNCATE,
