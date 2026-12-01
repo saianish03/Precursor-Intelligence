@@ -277,7 +277,7 @@ function Reliability({ bins }: { bins: Schemas["Ops"]["evaluation"]["reliability
   const at = (v: number) => (v / max) * size
   return (
     <div className="grid gap-5 sm:grid-cols-[auto_1fr]">
-      <svg viewBox={`-30 -10 ${size + 40} ${size + 40}`} className="w-64" role="img" aria-label="Reliability plot: points near the diagonal mean the probabilities match observed rates">
+      <svg viewBox={`-42 -10 ${size + 60} ${size + 40}`} className="w-64" role="img" aria-label="Reliability plot: points near the diagonal mean the probabilities match observed rates">
         <rect x={0} y={0} width={size} height={size} fill="var(--color-paper)" stroke="var(--color-rule)" />
         <line x1={0} y1={size} x2={size} y2={0} stroke="var(--color-rule)" strokeDasharray="4 3" />
         {[0, max / 2, max].map((t) => (
