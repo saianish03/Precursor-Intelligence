@@ -149,11 +149,11 @@ def test_the_agent_answers_from_its_tools(store, method):
     )  # copied from the reason record, never written by the model
 
 
-def test_the_score_is_fetched_before_the_model_is_asked(store):
+def test_the_score_citations_and_penalties_are_fetched_before_the_model_is_asked(store):
     model = scripted(*investigate(), brief())
     run(runtime(model), InvestigationTools(evidence(store), CCN))
     first = " ".join(str(m.content) for m in model.calls[0][0])
-    assert SCORE in first
+    assert all(i in first for i in (SCORE, *CITATIONS, *PENALTIES))
 
 
 def test_the_model_sees_tools_that_take_no_ccn(store):
@@ -305,6 +305,43 @@ def test_the_model_may_fetch_the_score_and_the_chain_and_cite_the_chain(store):
     out = run(runtime(model), InvestigationTools(evidence(store), CCN))
     assert not out.fallback, out.validation_failures
     assert chain in out.output.evidence_ids
+
+
+def uncited(*titles: str) -> list[dict[str, Any]]:
+    """The valid brief's sections, with ``titles`` citing nothing."""
+    sections = {
+        "Recent citations": CITATIONS,
+        "Penalties": PENALTIES,
+        "What to look at": [CITATIONS[1]],
+    }
+    bodies = {
+        "Recent citations": "F0880 at scope and severity D on 2026-01-20, and F0689 at G on 2025-03-04.",
+        "Penalties": "It was fined repeatedly, and its payments were denied.",
+        "What to look at": "Check how the facility corrected its G-level citation.",
+    }
+    return [
+        {"title": t, "body": bodies[t], "evidence_ids": [] if t in titles else ids}
+        for t, ids in sections.items()
+    ]
+
+
+def test_sections_that_make_claims_and_cite_nothing_go_back_once(store):
+    bad = brief(sections=uncited("Recent citations", "Penalties", "What to look at"))
+    out = run(
+        runtime(scripted(*investigate(), bad, brief())), InvestigationTools(evidence(store), CCN)
+    )
+    assert not out.fallback
+    assert any("cite no records" in f for f in out.validation_failures), out.validation_failures
+
+
+def test_a_model_that_never_fetches_the_penalties_still_cites_them(store):
+    # citations and penalties are gathered, so "Penalties" can't go uncited by the model skipping get_penalties
+    bad = brief(sections=uncited("Penalties"))
+    out = run(
+        runtime(scripted(call_tool("get_reasons"), bad, brief())),
+        InvestigationTools(evidence(store), CCN),
+    )
+    assert any("['Penalties']" in f for f in out.validation_failures), out.validation_failures
 
 
 def test_the_question_type_is_echoed_from_the_input(store):

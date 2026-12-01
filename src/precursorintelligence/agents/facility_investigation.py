@@ -7,14 +7,15 @@ citing the records it rests on. ``data_as_of``, the caveat and ``fallback`` are 
 
 **How it runs (F3).** ``facility_investigation()`` builds the ``AgentDefinition``:
 
-- The run fetches the facility's score in code first (``gather``), so the validators know whether it has one.
+- The run fetches the facility's score, citations and penalties in code first (``gather``), so the validators know
+  what the facility has, whatever the model asks for.
 - The model then calls the E3 tools in a loop. They are **bound to the input's CCN** (``InvestigationTools``), so
   they take no CCN and the model can't pull another facility's records into the run; ``get_chain`` reads the
   facility's own chain.
 - With Agent 2's definition, the model can also ask ``ask_regulation`` (at most ``limits.max_subagent_calls`` a run,
   D4). Until Agent 2 runs on ``run_agent`` the agent is built without it.
-- Checks beyond ``run_agent``'s own (B3 to B8): the structure (B7), the drivers, and that ``risk`` cites the run's
-  own score record whenever the facility has one.
+- Checks beyond ``run_agent``'s own (B3 to B8): the structure (B7), the drivers, that ``risk`` cites and copies the
+  run's own score record whenever the facility has one, and that a section with records behind it cites them.
 - The fallback (B9) writes the brief from the tool data alone, with lists cut short to fit the section limits.
 
 The caller builds the tools for each request: ``run_agent(runtime, facility_investigation(), {"ccn": ...},
@@ -204,13 +205,17 @@ def _regulation_tool(retriever: AgentDefinition[Any, Any]) -> BaseTool:
 # ----------------------------------------------------------------------------- F3: the checks
 
 
-async def gather_score(inp: InvestigationInput, deps: RunDeps) -> dict[str, FacilityScore | None]:
-    """The facility's score, fetched before the model is asked: it joins the ledger, so ``check_risk`` knows whether
-    the facility has one."""
+async def gather_records(inp: InvestigationInput, deps: RunDeps) -> dict[str, Any]:
+    """The facility's score, citations and penalties, fetched before the model is asked: they join the ledger, so
+    ``check_risk`` knows whether it has a score and ``check_sections_cite`` whether it has citations or penalties."""
     t = _tools(deps)
     if t.ccn != inp.ccn:
         raise ValueError(f"the tools are bound to {t.ccn}, the input is {inp.ccn}")
-    return {"score": await t.evidence.get_facility_score(t.ccn)}
+    return {
+        "score": await t.evidence.get_facility_score(t.ccn),
+        "citations": await t.evidence.get_citations(t.ccn),
+        "penalties": await t.evidence.get_penalties(t.ccn),
+    }
 
 
 RISK_FIELDS = ("p", "risk_decile", "risk_percentile")
@@ -235,6 +240,30 @@ def check_risk(output: InvestigationBrief, deps: RunDeps) -> None:
             wrong.append(f"{name} is {value}")
     if wrong:
         raise ModelRetry(f"`risk` must copy {score_id}: its " + ", ".join(wrong) + ".")
+
+
+SECTION_RECORDS = {"Recent citations": "citation:", "Penalties": "penalty:"}
+
+
+def check_sections_cite(output: InvestigationBrief, deps: RunDeps) -> None:
+    """A section that makes claims cites the records behind them (B3 checks only that cited IDs exist): "What to look
+    at" whenever the run has read any record, "Recent citations" and "Penalties" whenever it has read one of theirs.
+    Citations and penalties are gathered, so a section can't skip them by the model never asking."""
+    ids = deps.ledger.ids
+    missing = [
+        s.title
+        for s in output.sections
+        if not s.evidence_ids
+        and (
+            ids
+            if s.title not in SECTION_RECORDS
+            else {i for i in ids if i.startswith(SECTION_RECORDS[s.title])}
+        )
+    ]
+    if missing:
+        raise ModelRetry(
+            f"These sections cite no records: {missing}. Cite the records each one rests on."
+        )
 
 
 # ----------------------------------------------------------------------------- F3: the fallback (B9)
@@ -349,7 +378,7 @@ def facility_investigation(
         output_type=InvestigationBrief,
         fallback=fallback_brief,
         tools=tools,
-        gather=gather_score,
-        validators=[check_structure, check_drivers, check_risk],
+        gather=gather_records,
+        validators=[check_structure, check_drivers, check_risk, check_sections_cite],
         uses_corpus=retriever is not None,
     )
