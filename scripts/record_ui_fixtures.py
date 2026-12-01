@@ -1,10 +1,10 @@
 """Record the frontend's fixtures from real data: the API responses the React app reads (frontend/src/api/openapi.yaml),
 built from one scored month in GCS. Run on a laptop with read access to the data bucket:
 
-    uv run --extra pipeline python scripts/record_ui_fixtures.py --root precursor-intel-mlops-data/ml-dev --v 2026-10 \
-        --eval-run phase1-retrain-2
+    uv run --extra pipeline python scripts/record_ui_fixtures.py --root precursor-intel-mlops-data --v 2026-10
 
-It only reads GCS and writes frontend/fixtures/. The ids follow the evidence tools (agents/tools/evidence.py) so a
+It only reads GCS and writes frontend/fixtures/. The model page's data (status, evaluation, gates) comes from the
+agents' current evidence build (agents/evidence/_current.json, written by build-evidence), the files the API serves. The ids follow the evidence tools (agents/tools/evidence.py) so a
 fixture's evidence ids are the ones the live API returns. Agent responses are not recorded here: they come from the
 agents' fallback templates once those exist (docs/AGENTS_PLAN.md B9).
 """
@@ -19,6 +19,8 @@ from typing import Any
 
 import gcsfs
 import polars as pl
+
+from precursorintelligence.common.config import load_ml_config
 
 OUT = Path(__file__).resolve().parents[1] / "frontend" / "fixtures"
 LIST_ROWS = 500  # the facility list fixture keeps the riskiest rows only; the README says so
@@ -54,8 +56,6 @@ def main() -> None:
         help="bucket/prefix that holds scores/, silver/, gold/, ml/, status/",
     )
     ap.add_argument("--v", required=True)
-    # The run that trained the scoring model; build-evidence finds it in ml_runs instead (E2).
-    ap.add_argument("--eval-run", required=True)
     ap.add_argument(
         "--ccn", action="append", default=[], help="extra facilities to record a profile for"
     )
@@ -63,7 +63,15 @@ def main() -> None:
     fs, root, v = gcsfs.GCSFileSystem(), a.root.rstrip("/"), a.v
 
     manifest = read_json(fs, f"{root}/scores/v={v}/scores_manifest.json")
-    status = read_json(fs, f"{root}/status/latest.json")
+    current = read_json(fs, f"{root}/agents/evidence/_current.json")
+    if current["v"] != v:
+        raise SystemExit(
+            f"the current evidence build is for {current['v']}, not {v}: run build-evidence first"
+        )
+    ops_dir = f"{root}/agents/evidence/v={v}/build={current['build']}"
+    status = read_json(fs, f"{ops_dir}/ops_status.json")
+    evaluation = read_json(fs, f"{ops_dir}/ops_evaluation.json")
+    gates = read_json(fs, f"{ops_dir}/ops_gates.json")
     label = manifest["label"]
     scores = read(fs, f"{root}/scores/v={v}/facility_scores.parquet").rename({f"p_{label}": "p"})
     reasons = read(fs, f"{root}/scores/v={v}/facility_reasons.parquet")
@@ -77,7 +85,6 @@ def main() -> None:
     pens = read(fs, f"{root}/silver/penalties_by_vintage/vintage={v}/part-0.parquet").filter(
         (pl.col("penalty_date") > start) & (pl.col("penalty_date") <= cutoff)
     )
-    evaluation = read_json(fs, f"{root}/ml/runs/{a.eval_run}/evaluation.json")
 
     rows = scores.join(
         ident.select("ccn", "provider_name", "provider_address", "city", "zip", "chain_name"),
@@ -162,7 +169,15 @@ def main() -> None:
             f"facility/{ccn}.json", profile(r, item(r), reasons, cites, pens, chains, data_as_of, v)
         )
 
-    write("ops.json", {"status": status, "evaluation": summarize(evaluation), "gates": None})
+    oe_abs_max = load_ml_config().bias.oe_abs_max
+    write(
+        "ops.json",
+        {
+            "status": status,
+            "evaluation": summarize(evaluation, oe_abs_max),
+            "gates": summarize_gates(gates),
+        },
+    )
     print(f"wrote {OUT} for {v}: {len(listed)} list rows of {rows.height}")
 
 
@@ -270,8 +285,23 @@ def profile(
     }
 
 
-def summarize(e: dict[str, Any]) -> dict[str, Any]:
+def summarize_gates(g: dict[str, Any]) -> dict[str, Any]:
+    """The gate row of the run that registered the model: each gate's status and reason (not its raw values)."""
+    return {
+        "ml_run_id": g["ml_run_id"],
+        "model_version": g["model_version"],
+        "action": g["action"],
+        "gate_outcome": g["gate_outcome"],
+        "results": [
+            {"gate": r["gate"], "status": r["status"], "reason": r["reason"]}
+            for r in g["gate_results"]["results"]
+        ],
+    }
+
+
+def summarize(e: dict[str, Any], oe_abs_max: float) -> dict[str, Any]:
     c = e["candidates"][e["selected"]]
+    sh = e.get("state_shrinkage")
     return {
         "ml_run_id": e["ml_run_id"],
         "selected": e["selected"],
@@ -301,6 +331,19 @@ def summarize(e: dict[str, Any]) -> dict[str, Any]:
             "uncleared_leakage_flags": e["sanity"]["uncleared_leakage_flags"],
         },
         "flags": e["flags"],
+        "state_shrinkage": (
+            {
+                "k": sh["k"],
+                "mu": sh["mu"],
+                "tau2": sh["tau2"],
+                "limit": oe_abs_max,
+                "states": [
+                    {k: x[k] for k in ("state", "homes", "oe", "oe_shrunk")} for x in sh["states"]
+                ],
+            }
+            if sh
+            else None
+        ),
     }
 
 

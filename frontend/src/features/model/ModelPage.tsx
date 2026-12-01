@@ -2,10 +2,28 @@ import type { Schemas } from "@/api/client"
 import { useOps, useStatus } from "@/api/queries"
 import { Empty, ErrorPanel, TableSkeleton } from "@/components/states"
 import { Bar, PageTitle, Section, td, th } from "@/components/ui"
-import { decisionText, fmtInt, fmtMonth, fmtP, fmtPct, fmtTimestamp, modelName } from "@/lib/format"
+import { Check, Minus, X } from "lucide-react"
+import { decisionText, fmtInt, fmtMonth, fmtP, fmtPct, fmtSigned, fmtTimestamp, modelName } from "@/lib/format"
 
 // The shuffled-label gate's band (configs/ml.yaml evaluation.shuffled_label.roc_range).
 const SHUFFLED_ROC = [0.44, 0.56] as const
+
+// The gates' names in plain words (docs/ML_PIPELINE_SPEC.md §9.1); the reason text is the gate's own.
+const GATES: Record<string, string> = {
+  G1: "Input data",
+  G2: "Leakage and sanity",
+  G3: "Beats the prior-citation rule",
+  G4: "Calibration",
+  G5: "Not worse than the current model",
+  G6: "The shipped refit matches the tested fit",
+  G7: "Bias across groups",
+}
+const GATE_STATUS = {
+  pass: { text: "Passed", Icon: Check, className: "" },
+  fail: { text: "Failed", Icon: X, className: "font-semibold text-attn" },
+  skip: { text: "Skipped", Icon: Minus, className: "text-muted" },
+} as const
+const SHOWN_STATES = 8
 
 const BASELINES: Record<string, string> = {
   prior_gplus_rule: "Prior G to L citation (rule)",
@@ -95,6 +113,8 @@ function Health({ ops, status }: { ops: Schemas["Ops"]; status: Schemas["Status"
         <Section title="Calibration" note="predicted against observed, ten bins of predicted probability, lowest first">
           <Reliability bins={e.reliability} />
         </Section>
+
+        {e.state_shrinkage && <StateCalibration shrinkage={e.state_shrinkage} />}
       </div>
 
       <div className="grid content-start gap-8 lg:col-span-5">
@@ -166,7 +186,7 @@ function Health({ ops, status }: { ops: Schemas["Ops"]; status: Schemas["Status"
         </Section>
         <Section title="Promotion gates">
           {ops.gates ? (
-            <p className="text-sm">Outcome: {ops.gates.gate_outcome ?? "not recorded"}</p>
+            <Gates gates={ops.gates} />
           ) : (
             <Empty title="Gate results aren't published yet">
               They arrive with the agents' monthly evidence build, from the run that registered this model.
@@ -175,6 +195,79 @@ function Health({ ops, status }: { ops: Schemas["Ops"]; status: Schemas["Status"
         </Section>
       </div>
     </div>
+  )
+}
+
+/** Each gate of the run that registered the scoring model, with its status in words and its own reason. */
+export function Gates({ gates }: { gates: NonNullable<Schemas["Ops"]["gates"]> }) {
+  const version = gates.model_version != null ? `model v${gates.model_version}` : "its model"
+  return (
+    <>
+      <p className="mb-2 text-sm">
+        Run <code>{gates.ml_run_id}</code>{" "}
+        {gates.action === "promote"
+          ? `promoted ${version}: every gate passed.`
+          : `held ${version}: the current model keeps scoring.`}
+      </p>
+      <table className="w-full border-collapse text-sm">
+        <caption className="sr-only">Promotion gates of the run that registered this model</caption>
+        <tbody>
+          {gates.results.map((g) => {
+            const st = GATE_STATUS[g.status]
+            return (
+              <tr key={g.gate}>
+                <th scope="row" className={`${td} w-40 text-left font-normal`}>
+                  <span className="text-muted">{g.gate}</span> {GATES[g.gate] ?? g.gate}
+                </th>
+                <td className={td}>
+                  <span className={`inline-flex items-center gap-1 ${st.className}`}>
+                    <st.Icon aria-hidden className="size-3.5" />
+                    {st.text}
+                  </span>
+                  <span className="block text-muted">{g.reason}</span>
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </>
+  )
+}
+
+/** Per-state calibration after empirical-Bayes shrinkage: reported for review, not a gate. */
+function StateCalibration({ shrinkage }: { shrinkage: NonNullable<Schemas["Ops"]["evaluation"]["state_shrinkage"]> }) {
+  const ranked = [...shrinkage.states].sort((a, b) => Math.abs(b.oe_shrunk) - Math.abs(a.oe_shrunk))
+  const beyond = ranked.filter((s) => Math.abs(s.oe_shrunk) > shrinkage.limit).length
+  return (
+    <Section title="Calibration by state" note="observed minus expected rate, shrunk toward the national figure; reported, not a gate">
+      <p className="mb-2 text-sm">
+        {beyond} of {shrinkage.k} states are more than {shrinkage.limit} off after shrinkage. The spread between states is{" "}
+        {fmtP(Math.sqrt(shrinkage.tau2))} around a national {fmtSigned(shrinkage.mu)}: a negative value means the model
+        expects more citations there than happened.
+      </p>
+      <table className="w-full border-collapse text-sm">
+        <caption className="sr-only">States with the largest shrunk observed minus expected rate</caption>
+        <thead>
+          <tr>
+            <th scope="col" className={th}>State</th>
+            <th scope="col" className={`${th} text-right`}>Homes</th>
+            <th scope="col" className={`${th} text-right`}>Shrunk</th>
+            <th scope="col" className={`${th} text-right`}>Raw</th>
+          </tr>
+        </thead>
+        <tbody>
+          {ranked.slice(0, SHOWN_STATES).map((s) => (
+            <tr key={s.state}>
+              <td className={td}>{s.state}</td>
+              <td className={`${td} text-right`}>{fmtInt(s.homes)}</td>
+              <td className={`${td} text-right font-semibold`}>{fmtSigned(s.oe_shrunk)}</td>
+              <td className={`${td} text-right text-muted`}>{fmtSigned(s.oe)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Section>
   )
 }
 

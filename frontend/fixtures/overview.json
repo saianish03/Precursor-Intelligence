@@ -2,8 +2,8 @@
  "data_as_of": {
   "v": "2026-10",
   "score_month": "2026-10-01",
-  "model_version": 1,
-  "gold_run_id": "20261112T020010Z-543cdc"
+  "model_version": 2,
+  "gold_run_id": "t25-gold-2"
  },
  "deciles": [
   {
@@ -386,7 +386,7 @@
    "chain_id": "776",
    "chain_name": "POINTE MANAGEMENT",
    "beds": 178.0,
-   "p": 0.9100457203063013,
+   "p": 0.9100457203063014,
    "risk_percentile": 100.0,
    "risk_decile": 1
   },
@@ -446,7 +446,7 @@
    "chain_id": "157",
    "chain_name": "COMPLETE CARE",
    "beds": 310.0,
-   "p": 0.8982919287340458,
+   "p": 0.8982919287340461,
    "risk_percentile": 99.96595396976713,
    "risk_decile": 1
   },
@@ -566,7 +566,7 @@
    "chain_id": "875",
    "chain_name": "JENMAX GROUP",
    "beds": 150.0,
-   "p": 0.8787677008638828,
+   "p": 0.8787677008638829,
    "risk_percentile": 99.89786190930137,
    "risk_decile": 1
   },
@@ -602,7 +602,7 @@
    "chain_id": null,
    "chain_name": null,
    "beds": 172.0,
-   "p": 0.878133787920846,
+   "p": 0.8781337879208461,
    "risk_percentile": 99.87743429116165,
    "risk_decile": 1
   },
@@ -650,7 +650,7 @@
    "chain_id": "699",
    "chain_name": "GOLDWATER CARE",
    "beds": 134.0,
-   "p": 0.8749868163462987,
+   "p": 0.8749868163462989,
    "risk_percentile": 99.85019746697535,
    "risk_decile": 1
   },
@@ -662,7 +662,7 @@
    "chain_id": "870",
    "chain_name": "GENERATIONS HEALTHCARE NETWORK",
    "beds": 126.0,
-   "p": 0.8739590802739328,
+   "p": 0.873959080273933,
    "risk_percentile": 99.84338826092878,
    "risk_decile": 1
   },
@@ -687,7 +687,7 @@
    "expected_facilities_with_event": 90.59682523110675,
    "p_any_event": 1.0,
    "bed_weighted_mean_p": 0.2734611302322258,
-   "max_p": 0.6425153517137276,
+   "max_p": 0.6425153517137278,
    "worst_ccn": "455727",
    "share_top_decile": 0.069164265129683,
    "chain_name": "THE ENSIGN GROUP"
@@ -720,7 +720,7 @@
    "chain_id": "237",
    "n_facilities": 183,
    "beds": 21423.0,
-   "expected_facilities_with_event": 49.893511215352014,
+   "expected_facilities_with_event": 49.89351121535201,
    "p_any_event": 1.0,
    "bed_weighted_mean_p": 0.291307619276644,
    "max_p": 0.6617567598790489,
@@ -756,10 +756,10 @@
    "chain_id": "311",
    "n_facilities": 194,
    "beds": 25336.0,
-   "expected_facilities_with_event": 40.297547890887714,
+   "expected_facilities_with_event": 40.29754789088771,
    "p_any_event": 1.0,
-   "bed_weighted_mean_p": 0.2114965388639357,
-   "max_p": 0.5675877074086794,
+   "bed_weighted_mean_p": 0.21149653886393568,
+   "max_p": 0.5675877074086795,
    "worst_ccn": "175158",
    "share_top_decile": 0.02577319587628866,
    "chain_name": "LIFE CARE CENTERS OF AMERICA"
@@ -768,9 +768,9 @@
    "chain_id": "726",
    "n_facilities": 92,
    "beds": 5883.0,
-   "expected_facilities_with_event": 28.784491714509144,
+   "expected_facilities_with_event": 28.78449171450914,
    "p_any_event": 1.0,
-   "bed_weighted_mean_p": 0.32933262015740505,
+   "bed_weighted_mean_p": 0.329332620157405,
    "max_p": 0.7621161888423635,
    "worst_ccn": "355065",
    "share_top_decile": 0.18478260869565216,
@@ -780,9 +780,9 @@
    "chain_id": "461",
    "n_facilities": 126,
    "beds": 13568.0,
-   "expected_facilities_with_event": 26.623685744570242,
+   "expected_facilities_with_event": 26.62368574457024,
    "p_any_event": 0.999999999999977,
-   "bed_weighted_mean_p": 0.22896157580930604,
+   "bed_weighted_mean_p": 0.228961575809306,
    "max_p": 0.5726459473709855,
    "worst_ccn": "395828",
    "share_top_decile": 0.03968253968253968,

@@ -63,4 +63,34 @@ describe("sign-in", () => {
     expect(screen.getByText(/This account isn't on the allowlist\./)).toBeInTheDocument()
     expect(screen.queryByText("the app")).not.toBeInTheDocument()
   })
+
+  it("says sign-in can't be checked right now when the API can't reach Google (503), and can retry", async () => {
+    const body = { error: { code: "sign_in_unavailable", message: "Sign-in can't be checked right now. Try again shortly.", request_id: "r2", retry_after_s: null } }
+    const fetch = vi.fn(async () => new Response(JSON.stringify(body), { status: 503, headers: { "Content-Type": "application/json" } }))
+    vi.stubGlobal("fetch", fetch)
+    let signedIn: (r: { credential: string }) => void = () => {}
+    window.google = {
+      accounts: {
+        id: {
+          initialize: (o) => (signedIn = o.callback),
+          renderButton: () => {},
+          prompt: () => {},
+          disableAutoSelect: () => {},
+        },
+      },
+    }
+    const screen = await renderGate({ VITE_GOOGLE_CLIENT_ID: "test-client" })
+    await screen.findByRole("heading", { name: "Sign in" })
+    const { act } = await import("@testing-library/react")
+    const payload = btoa(JSON.stringify({ email: "someone@example.com" }))
+    await act(async () => {
+      document.head.querySelector("script")!.dispatchEvent(new Event("load"))
+      signedIn({ credential: `h.${payload}.s` })
+    })
+    expect(await screen.findByRole("heading", { name: "Sign-in can't be checked right now" })).toBeInTheDocument()
+    expect(screen.queryByText("the app")).not.toBeInTheDocument()
+    const calls = fetch.mock.calls.length
+    await act(async () => screen.getByRole("button", { name: "Try again" }).click())
+    expect(fetch.mock.calls.length).toBeGreaterThan(calls)
+  })
 })

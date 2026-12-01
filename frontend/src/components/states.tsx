@@ -1,7 +1,7 @@
 import { AlertTriangle, RotateCw } from "lucide-react"
 import type { ReactNode } from "react"
 import { ApiError } from "@/api/client"
-import { cn } from "@/lib/format"
+import { cn, fmtWait } from "@/lib/format"
 
 export function Skeleton({ className }: { className?: string }) {
   return <div aria-hidden className={cn("animate-pulse rounded-sm bg-rule-soft", className)} />
@@ -27,6 +27,9 @@ export function ErrorPanel({ error, onRetry, what }: { error: unknown; onRetry?:
       <div className="grid gap-1">
         <p className="font-semibold">Couldn't load {what}.</p>
         <p className="text-muted">{message}</p>
+        {e?.status === 429 && e.retryAfterS != null && (
+          <p className="text-muted">It resets in {fmtWait(e.retryAfterS)}.</p>
+        )}
         {e?.requestId && (
           <p className="text-sm text-muted">
             Request <code>{e.requestId}</code>

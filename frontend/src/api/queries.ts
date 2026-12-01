@@ -3,8 +3,10 @@ import { api, ApiError, call } from "./client"
 
 // The data changes once a month, so a fetched answer stays fresh for the session.
 const monthly = { staleTime: 30 * 60 * 1000 }
+// Client errors don't change on a retry; sign-in being unavailable gets its own screen with a "Try again" button.
 const retry = (count: number, error: unknown) =>
-  count < 2 && !(error instanceof ApiError && error.status >= 400 && error.status < 500)
+  count < 2 &&
+  !(error instanceof ApiError && ((error.status >= 400 && error.status < 500) || error.code === "sign_in_unavailable"))
 
 export const useStatus = () =>
   useQuery({ queryKey: ["status"], queryFn: () => call(api.GET("/api/v1/status")), ...monthly, retry })

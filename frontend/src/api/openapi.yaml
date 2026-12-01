@@ -201,7 +201,7 @@ components:
         status: {type: object, additionalProperties: true, description: monitor's status/latest.json as written}
         evaluation:
           type: object
-          required: [ml_run_id, selected, test_months, rows, positives, ranking, probability, intervals, baselines, reliability, sanity, flags]
+          required: [ml_run_id, selected, test_months, rows, positives, ranking, probability, intervals, baselines, reliability, sanity, flags, state_shrinkage]
           properties:
             ml_run_id: {type: string}
             selected: {type: string}
@@ -217,10 +217,40 @@ components:
               items: {type: object, required: [bin, rows, mean_predicted, observed_rate], properties: {bin: {type: number}, rows: {type: number}, mean_predicted: {type: number}, observed_rate: {type: number}}}
             sanity: {type: object, additionalProperties: true}
             flags: {type: array, items: {type: string}}
+            state_shrinkage:
+              description: per-state O-E shrunk by empirical Bayes (DerSimonian-Laird); reported, not gated; null when the run had none
+              oneOf:
+                - type: "null"
+                - type: object
+                  required: [k, mu, tau2, limit, states]
+                  properties:
+                    k: {type: integer, description: states with a standard error}
+                    mu: {type: number, description: the pooled O-E}
+                    tau2: {type: number, description: between-state variance; its square root is the spread}
+                    limit: {type: number, description: "bias.oe_abs_max: a shrunk |O-E| above it is worth a look"}
+                    states:
+                      type: array
+                      items:
+                        type: object
+                        required: [state, homes, oe, oe_shrunk]
+                        properties: {state: {type: string}, homes: {type: integer}, oe: {type: number}, oe_shrunk: {type: number}}
         gates:
           description: the gate results of the run that registered the model; null until build-evidence writes ops_gates
           oneOf:
             - type: "null"
             - type: object
-              required: [gate_outcome, gate_results]
-              properties: {gate_outcome: {type: [string, "null"]}, gate_results: {type: [object, "null"], additionalProperties: true}}
+              required: [ml_run_id, model_version, action, gate_outcome, results]
+              properties:
+                ml_run_id: {type: string}
+                model_version: {type: [integer, "null"]}
+                action: {type: string, description: "what the gate did with the version: promote or hold"}
+                gate_outcome: {type: [string, "null"]}
+                results:
+                  type: array
+                  items:
+                    type: object
+                    required: [gate, status, reason]
+                    properties:
+                      gate: {type: string, description: G1 to G7}
+                      status: {type: string, enum: [pass, fail, skip]}
+                      reason: {type: string}

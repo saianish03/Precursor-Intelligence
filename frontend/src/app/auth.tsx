@@ -69,9 +69,26 @@ export function AuthGate({ children }: { children: ReactNode }) {
   )
 }
 
-/** The first API call proves the token and the allowlist; a 403 gets its own screen instead of an error panel. */
+/** The first API call proves the token and the allowlist; a 403 or a 503 from sign-in gets its own screen. */
 function AllowlistCheck({ children, signOut }: { children: ReactNode; signOut: () => void }) {
   const status = useStatus()
+  if (status.error instanceof ApiError && status.error.code === "sign_in_unavailable") {
+    return (
+      <Screen>
+        <h1 className="text-xl font-bold">Sign-in can't be checked right now</h1>
+        <p className="mt-2 text-muted">
+          The service couldn't reach Google to confirm your sign-in. This is on our side, not your account.
+        </p>
+        <button
+          type="button"
+          onClick={() => status.refetch()}
+          className="mt-5 rounded border border-rule bg-paper px-3 py-2 font-semibold"
+        >
+          Try again
+        </button>
+      </Screen>
+    )
+  }
   if (status.error instanceof ApiError && status.error.status === 403) {
     return (
       <Screen>

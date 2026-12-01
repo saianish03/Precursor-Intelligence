@@ -2,8 +2,8 @@
  "data_as_of": {
   "v": "2026-10",
   "score_month": "2026-10-01",
-  "model_version": 1,
-  "gold_run_id": "20261112T020010Z-543cdc"
+  "model_version": 2,
+  "gold_run_id": "t25-gold-2"
  },
  "facility": {
   "ccn": "145427",
@@ -33,7 +33,7 @@
    "feature": "state",
    "label": "state",
    "feature_value": "IL",
-   "contribution_logodds": 0.7328951170102584
+   "contribution_logodds": 0.7328951170102586
   },
   {
    "evidence_id": "reason:145427:2026-10:raises:2",
@@ -42,7 +42,7 @@
    "feature": "n_complaint_surveys_cited_24m",
    "label": "complaint surveys with citations in the last 24 months",
    "feature_value": "19",
-   "contribution_logodds": 0.43471540023615
+   "contribution_logodds": 0.43471540023614996
   },
   {
    "evidence_id": "reason:145427:2026-10:raises:3",
@@ -78,7 +78,7 @@
    "feature": "qm_ls_depressive",
    "label": "long-stay residents with depressive symptoms (%)",
    "feature_value": "88.1%",
-   "contribution_logodds": -0.03227546556618207
+   "contribution_logodds": -0.032275465566182084
   },
   {
    "evidence_id": "reason:145427:2026-10:lowers:2",
@@ -87,7 +87,7 @@
    "feature": "weekend_gap",
    "label": "weekday-minus-weekend gap in nurse hours per resident per day",
    "feature_value": "0.93",
-   "contribution_logodds": -0.027772143856969408
+   "contribution_logodds": -0.027772143856969418
   },
   {
    "evidence_id": "reason:145427:2026-10:lowers:3",
@@ -96,7 +96,7 @@
    "feature": "max_fine_24m",
    "label": "largest single fine in the last 24 months ($)",
    "feature_value": "$189,280",
-   "contribution_logodds": -0.027457062658665297
+   "contribution_logodds": -0.0274570626586653
   }
  ],
  "citations": [
