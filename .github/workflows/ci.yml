@@ -442,7 +442,8 @@ jobs:
       - name: All required jobs passed
         run: |
           if [ "${{ needs.tests.result }}" != "success" ] || [ "${{ needs.images.result }}" != "success" ] \
-              || [ "${{ needs.frontend.result }}" != "success" ] || [ "${{ needs.vm-scripts.result }}" != "success" ]               || [ "${{ needs.prompt-version.result }}" != "success" ]; then
+              || [ "${{ needs.frontend.result }}" != "success" ] || [ "${{ needs.vm-scripts.result }}" != "success" ] \
+              || [ "${{ needs.prompt-version.result }}" != "success" ]; then
             echo "tests: ${{ needs.tests.result }}; images: ${{ needs.images.result }}; frontend: ${{ needs.frontend.result }}; vm-scripts: ${{ needs.vm-scripts.result }}; prompt-version: ${{ needs.prompt-version.result }}"
             exit 1
           fi
