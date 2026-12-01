@@ -1,4 +1,5 @@
-import { useEffect, type ReactNode } from "react"
+import { createContext, useEffect, useState, type ReactNode } from "react"
+import { flushSync } from "react-dom"
 import { cn, decileLabel, isHarm } from "@/lib/format"
 
 const APP = "Precursor Intelligence"
@@ -9,6 +10,28 @@ export function useDocumentTitle(title: string | undefined) {
     document.title = title ? `${title} · ${APP}` : APP
   }, [title])
 }
+
+/**
+ * True while the page prints (the print button or Ctrl+P): lists then draw every row, so the paper holds the whole case.
+ * flushSync because the browser lays the page out for print straight after "beforeprint".
+ */
+export function usePrinting() {
+  const [printing, setPrinting] = useState(false)
+  useEffect(() => {
+    const on = () => flushSync(() => setPrinting(true))
+    const off = () => setPrinting(false)
+    window.addEventListener("beforeprint", on)
+    window.addEventListener("afterprint", off)
+    return () => {
+      window.removeEventListener("beforeprint", on)
+      window.removeEventListener("afterprint", off)
+    }
+  }, [])
+  return printing
+}
+
+/** Set while printing: a list that shows its first rows draws them all. */
+export const ExpandAll = createContext(false)
 
 /** `tab` names the browser tab when the heading itself isn't a good name for it (a month, say). */
 export function PageTitle({ title, tab, children }: { title: ReactNode; tab?: string; children?: ReactNode }) {
