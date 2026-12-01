@@ -50,7 +50,9 @@ In order:
    its evidence through ``deps.use`` (so the ledger has it) and never calls the model. Its answer goes through the
    same checks (B3 to B8 and the agent's own): one that fails is our bug, so it is never served and never retried;
    the run ends in ``FallbackInvalid`` (the API's 500 ``fallback_invalid``), logged at ERROR with the problems. A
-   fallback is never cached, and its run is given back to the daily cap (its cost stays).
+   fallback is never cached, and its run is given back to the daily cap (its cost stays). So is the run of an
+   answer stopped by a data error (``guardrails.EvidenceInconsistent``: a reason contradicting its own sign), a 500
+   with no answer.
 7. **Cache store** of a validated answer that the primary model wrote, the **log lines** and the **trace span**
    (hooks; C1 and C2 make them real): one ``CallLog`` per model call as it returns (a run can make several: the
    tool loop, the format call, the retry), and one ``RunLog`` per run with its totals.
@@ -90,6 +92,7 @@ from .guardrails import (
     ECHOES_INPUT,
     FROM_RECORD,
     VERBATIM,
+    EvidenceInconsistent,
     LanguageRules,
     NumberRules,
     check_language,
@@ -1021,13 +1024,17 @@ async def run_agent(
         try:
             try:
                 output = await _converse(definition, inp, deps, usage, prompt)
+            except EvidenceInconsistent:
+                # our data's fault (B5), with no answer: the run is given back, as for FallbackInvalid
+                await runtime.counter.release_run(day)
+                raise
             except FALLBACK_ON as exc:
                 # 6. fallback (B9): the template answers from the tool data alone, checked like a model answer
                 error = f"{type(exc).__name__}: {exc}"
                 fallback = True
                 try:
                     output = await run_fallback(definition, inp, deps)
-                except FallbackInvalid:
+                except (FallbackInvalid, EvidenceInconsistent):
                     # no answer at all: give the run back, as for a fallback; the cost stays
                     await runtime.counter.release_run(day)
                     raise

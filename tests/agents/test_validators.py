@@ -971,3 +971,30 @@ def test_the_same_verbs_with_the_risk_as_object_are_checked(text):
         Brief(summary=text, evidence_ids=REAL_IDS), ledger(*REAL), RULES.directions
     )
     assert "about 'certified beds'" in problem and "but it lowers the risk" in problem
+
+
+def test_a_data_error_gives_the_run_back_like_an_invalid_fallback(tmp_path):
+    bad = COMPLAINTS.model_copy(update={"direction": "lowers"})  # contradicts its own sign
+
+    @tool
+    async def get_bad(ccn: str, deps: Annotated[RunDeps, InjectedToolArg]) -> list[Any]:
+        """The facility's score and a broken reason."""
+        return [SCORE, bad]
+
+    steps = [
+        call_tool("get_bad", ccn="015009"),
+        answer_with(
+            drivers=[driver(bad, "raises")], evidence_ids=[SCORE.evidence_id, bad.evidence_id]
+        ),
+    ]
+    rt = runtime(tmp_path, ScriptedChatModel(steps={"*": steps}))
+    defn = AgentDefinition(
+        name="demo",
+        input_type=definition().input_type,
+        output_type=Brief,
+        fallback=template,
+        tools=[get_bad],
+    )
+    with pytest.raises(EvidenceInconsistent):
+        run(rt, defn)
+    assert asyncio.run(rt.counter.usage(date(2026, 12, 1))).runs == 0
