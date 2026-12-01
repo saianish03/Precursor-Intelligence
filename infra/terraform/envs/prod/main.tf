@@ -594,8 +594,8 @@ resource "google_cloud_run_v2_service" "api" {
     timeout                          = "120s"
     max_instance_request_concurrency = 10
 
-    # 0 to 2 (§1). Until D1 and D3 move the cache and the counter to GCS, each instance has its own
-    # (backend/README.md, "Before real traffic").
+    # 0 to 2 (§1). The 2 instances share the answer cache and the daily counter in the cache bucket (D1, D3;
+    # PI_AGENTS_CACHE_BACKEND=gcs below).
     scaling {
       min_instance_count = 0
       max_instance_count = 2
@@ -630,6 +630,12 @@ resource "google_cloud_run_v2_service" "api" {
       env {
         name  = "PI_AGENTS_CACHE_BUCKET"
         value = module.agents_cache_bucket.name
+      }
+      # The shared cache and daily counter in that bucket (D1, D3). The file's default, memory, resets on every cold
+      # start, so the daily cap and the spend stop would not bound a day's spend (backend/README.md).
+      env {
+        name  = "PI_AGENTS_CACHE_BACKEND"
+        value = "gcs"
       }
 
       # backend/app/settings.py: the app doesn't start without both.
