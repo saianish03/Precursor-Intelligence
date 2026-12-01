@@ -20,7 +20,7 @@ from pydantic import BaseModel, ValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from precursorintelligence.agents.counter import CounterUnavailable, DailyCapReached
-from precursorintelligence.agents.runner import AgentInputError
+from precursorintelligence.agents.runner import AgentInputError, FallbackInvalid
 
 from .request_id import REQUEST_ID_HEADER, request_id_of
 
@@ -133,6 +133,24 @@ def install_error_handlers(app: FastAPI, *, now: Any = None) -> None:
                 f"The {what} has been reached. It resets at midnight UTC; try again then.",
                 retry_after_s=wait,
                 headers={"Retry-After": str(wait)},
+            ),
+        )
+
+    @app.exception_handler(FallbackInvalid)
+    async def _fallback_invalid(request: Request, exc: FallbackInvalid) -> JSONResponse:
+        # the template's answer failed its own checks (B9): our bug, never served
+        log.error(
+            "request %s: %s's fallback answer failed its checks: %s",
+            request_id_of(request),
+            exc.agent,
+            list(exc.problems),
+        )
+        return error_response(
+            request,
+            ApiError(
+                500,
+                "fallback_invalid",
+                "An answer couldn't be produced. Please try again later, quoting the request id.",
             ),
         )
 

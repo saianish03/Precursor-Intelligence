@@ -18,6 +18,9 @@ export type FacilityQuery = {
   q?: string
   state?: string
   decile?: number
+  /** a book: comma-separated CCNs */
+  ccns?: string
+  chain?: string
   sort?: "p_desc" | "p_asc" | "name_asc"
   offset?: number
   limit?: number

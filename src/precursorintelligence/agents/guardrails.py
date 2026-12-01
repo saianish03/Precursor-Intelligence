@@ -21,8 +21,9 @@ evidence ID fields at any depth, the fields ``run_agent`` stamps on the top-leve
   default.
 - ``FROM_RECORD``: copied from the record the item cites (``Driver.label``, from its ``Reason``). ``run_agent``
   copies it, and an item that cites no such record is sent back.
-- ``VERBATIM``: a quote the model copies from a source. Nothing checks the copy until B6 does, so ``AgentDefinition``
-  refuses an output type with one; B6 lifts that.
+- ``VERBATIM``: a quote the model copies from a source. B6 (``quote_problems``) checks it instead: it must be an
+  exact piece of the text of the record its item cites by ``evidence_id``, so ``AgentDefinition`` refuses a
+  ``VERBATIM`` field on an item with no ``evidence_id``.
 
 A marker works inside ``Optional`` and lists too (``Annotated[str, VERBATIM] | None``,
 ``list[Annotated[str, VERBATIM]]``)::
@@ -40,7 +41,7 @@ from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import Annotated, Any, Literal, Union, get_args, get_origin
+from typing import Annotated, Any, Literal, Protocol, Union, get_args, get_origin
 
 from pydantic import (
     AfterValidator,
@@ -179,6 +180,26 @@ def data_block(source: str, value: Any) -> str:
     return f'<data source="{label}">\n{body}\n</data>'
 
 
+# ----------------------------------------------------------------------------- evidence IDs in text
+
+EVIDENCE_ID_PREFIXES = (
+    "score",
+    "reason",
+    "citation",
+    "penalty",
+    "chain",
+    "portfolio",
+    "brief",
+    "passage",
+    "ops",
+)
+"""The evidence ID formats (docs/AGENTS_PLAN.md, the evidence ID table): each is ``<prefix>:<part>:<part>...``."""
+
+PROSE_ID = re.compile(rf"\b(?:{'|'.join(EVIDENCE_ID_PREFIXES)})(?::[A-Za-z0-9_.-]*[A-Za-z0-9_-])+")
+"""An evidence ID written in free text: a known prefix and at least one ``:part`` with no spaces (so "score: 0.31"
+isn't one). A trailing full stop is left out."""
+
+
 # ----------------------------------------------------------------------------- the text the model writes
 
 
@@ -257,6 +278,21 @@ def fields_with_role(
         for sub in _models_in(field.annotation):
             if sub not in seen and sub is not model:
                 found += fields_with_role(sub, role, here, seen | {model})
+    return found
+
+
+def items_with_role_but_no_id(
+    model: type[BaseModel], role: TextRole, path: str = "", seen: frozenset[type] = frozenset()
+) -> list[str]:
+    """The paths of fields marked ``role`` whose item (the model holding them) has no ``evidence_id`` field."""
+    found: list[str] = []
+    for name, field in model.model_fields.items():
+        here = f"{path}.{name}" if path else name
+        if role in field_roles(field) and "evidence_id" not in model.model_fields:
+            found.append(here)
+        for sub in _models_in(field.annotation):
+            if sub not in seen and sub is not model:
+                found += items_with_role_but_no_id(sub, role, here, seen | {model})
     return found
 
 
@@ -341,6 +377,7 @@ def structure(
         if problems:
             raise ModelRetry("The answer's structure is wrong: " + "; ".join(problems) + ".")
 
+    check.check = "B7"  # type: ignore[attr-defined]  # its prefix in validation_failures
     return check
 
 
@@ -414,6 +451,8 @@ class LanguageRules(_Strict):
     banned: list[PhraseRule]
     band_words: PhraseRule
     bands: BandTable
+    directions: DirectionWords  # B5
+    quotes: QuoteRules  # B6
 
     def rules_for(self, agent: str | None) -> list[PhraseRule]:
         return [r for r in (*self.banned, self.band_words) if r.applies_to(agent)]
@@ -481,8 +520,526 @@ def language_rule(rules: LanguageRules, agent: str | None) -> str:
     )
 
 
-def rules_digest(rules: LanguageRules, agent: str) -> str:
-    """sha256 of what an answer's wording is checked against: the language rules, ``DATA_RULE`` and the prompt rule
-    for ``agent``. Part of the cache key (D1), so tightening a rule stops serving answers checked by the old one."""
+def rules_digest(rules: LanguageRules, agent: str, numbers: BaseModel | None = None) -> str:
+    """sha256 of what an answer is checked against: the language rules, ``DATA_RULE``, the prompt rule for ``agent``
+    and B4's number rules. Part of the cache key (D1), so tightening a rule stops serving answers checked by the old
+    one."""
     parts = [rules.model_dump_json(), DATA_RULE, language_rule(rules, agent)]
+    if numbers is not None:
+        parts.append(numbers.model_dump_json())
     return hashlib.sha256("\n\x00".join(parts).encode("utf-8")).hexdigest()
+
+
+# ----------------------------------------------------------------------------- the records an answer cites
+
+
+class RecordLookup(Protocol):
+    """What the B4-B6 checks need from the run's evidence ledger (``ledger.EvidenceLedger``)."""
+
+    def __contains__(self, evidence_id: object) -> bool: ...
+
+    def record_of(self, evidence_id: str) -> BaseModel | None: ...
+
+
+def _items(value: Any, path: str = "") -> Iterator[tuple[str, BaseModel]]:
+    """``(path, model)`` for every model in ``value``, the top one included, at any depth."""
+    if isinstance(value, BaseModel):
+        yield path, value
+        for name in type(value).model_fields:
+            yield from _items(getattr(value, name), f"{path}.{name}" if path else name)
+    elif isinstance(value, Mapping):
+        for k, v in value.items():
+            yield from _items(v, f"{path}.{k}" if path else str(k))
+    elif isinstance(value, list | tuple):
+        for i, v in enumerate(value):
+            yield from _items(v, f"{path}[{i}]")
+
+
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(])|(?<=;)\s+")
+
+
+def sentences(text: str) -> list[str]:
+    """``text`` cut into sentences: at ``.``, ``!`` or ``?`` before a capital or a digit, and at every ``;``. An
+    evidence ID's own full stops never end a sentence: one is only cut before white space."""
+    return [s for s in _SENTENCE_END.split(text) if s.strip()]
+
+
+# ----------------------------------------------------------------------------- B5: validator 3, driver direction
+
+
+class EvidenceInconsistent(RuntimeError):
+    """A record contradicts itself (a reason whose ``direction`` isn't its SHAP sign): our data's fault, never the
+    model's, so it isn't sent back to the model."""
+
+
+def shap_direction(record: Any) -> Literal["raises", "lowers"] | None:
+    """The direction a reason record's SHAP contribution gives, the source of truth for B5; None when it isn't a
+    reason (no ``contribution_logodds``) or the contribution is 0. ``EvidenceInconsistent`` when the record's own
+    ``direction`` disagrees."""
+    contribution = getattr(record, "contribution_logodds", None)
+    if not isinstance(contribution, int | float) or contribution == 0:
+        return None
+    sign: Literal["raises", "lowers"] = "raises" if contribution > 0 else "lowers"
+    stated = getattr(record, "direction", sign)
+    if stated != sign:
+        raise EvidenceInconsistent(
+            f"{getattr(record, 'evidence_id', '?')} says {stated}, but its contribution is {contribution:+.4f}"
+        )
+    return sign
+
+
+class DirectionWords(_Strict):
+    """B5's direction words in free text (``configs/agents_language.yaml`` ``directions``)."""
+
+    raises: list[str] = Field(min_length=1)
+    lowers: list[str] = Field(min_length=1)
+    # a sentence with one of these isn't checked: "doesn't raise" can't be read as either direction
+    negations: list[str] = Field(min_length=1)
+
+    @field_validator("raises", "lowers", "negations")
+    @classmethod
+    def _compile_all(cls, v: list[str]) -> list[str]:
+        for pattern in v:
+            _compile(pattern)
+        return v
+
+    def regex(self, kind: Literal["raises", "lowers", "negations"]) -> re.Pattern[str]:
+        return _compile("|".join(f"(?:{p})" for p in getattr(self, kind)))
+
+
+class QuoteRules(_Strict):
+    """B6's settings (``configs/agents_language.yaml`` ``quotes``)."""
+
+    min_chars: int = Field(ge=1)  # a shorter quote proves nothing
+
+
+_ELLIPSES = ("...", "\u2026")
+
+
+def _strings(value: Any) -> Iterator[tuple[str, str]]:
+    """``(suffix, text)`` for a quote field's value: a string, an optional one, or a list of them."""
+    if isinstance(value, str):
+        yield "", value
+    elif isinstance(value, list | tuple):
+        for i, v in enumerate(value):
+            if isinstance(v, str):
+                yield f"[{i}]", v
+
+
+def quote_problems(output: Any, ledger: RecordLookup, rules: QuoteRules) -> list[str]:
+    """B6: every ``VERBATIM`` field is an exact piece of the stored text of the record its item cites.
+
+    **Exact means exact:** no normalization at all, not even of white space. A line break, a double space or a narrow
+    no-break space in the stored text must be copied as it is; an ellipsis or a quote stitched from separate pieces
+    is never a piece of the text, so it fails. An ID no tool returned is left to validator 1."""
+    problems: list[str] = []
+    for path, item in _items(output):
+        quoted = [
+            (name, field)
+            for name, field in type(item).model_fields.items()
+            if VERBATIM in field_roles(field)
+        ]
+        if not quoted:
+            continue
+        evidence_id = getattr(item, "evidence_id", None)
+        if not isinstance(evidence_id, str) or evidence_id not in ledger:
+            continue
+        source = getattr(ledger.record_of(evidence_id), "text", None)
+        for name, _ in quoted:
+            for suffix, quote in _strings(getattr(item, name)):
+                where = f"{path}.{name}{suffix}" if path else f"{name}{suffix}"
+                if not isinstance(source, str):
+                    problems.append(
+                        f"{where} quotes {evidence_id}, which has no text to quote: cite a passage"
+                    )
+                elif len(quote.strip()) < rules.min_chars:
+                    problems.append(
+                        f"{where} is shorter than {rules.min_chars} characters: quote more of {evidence_id}"
+                    )
+                elif quote not in source:
+                    hint = (
+                        " An ellipsis or a quote stitched from separate pieces is never exact: quote one piece."
+                        if any(e in quote for e in _ELLIPSES)
+                        else ""
+                    )
+                    problems.append(
+                        f"{where} is not an exact piece of {evidence_id}'s text: copy it exactly, including line "
+                        f"breaks and spaces.{hint}"
+                    )
+    return problems
+
+
+# ----------------------------------------------------------------------------- B4: validator 2, numbers
+
+
+class NumberKind(_Strict):
+    """How a written number may differ from a record's value of this kind."""
+
+    abs: float = Field(ge=0)  # written in the value's own unit: |written - value| <= abs
+    # a value from 0 to 1 may also be written as a percent: |written - 100 * value| <= percent_points
+    percent_points: float | None = Field(default=None, ge=0)
+    # a dollar value may also be written in thousands ("$6.5k"): |1000 * written - value| <= thousands_abs
+    thousands_abs: float | None = Field(default=None, ge=0)
+
+
+class NumberConstant(_Strict):
+    value: float
+    why: str = Field(min_length=1)
+
+
+class NumberRules(_Strict):
+    """``configs/agents_numbers.yaml``: B4's rounding, per record field."""
+
+    version: Literal[1]
+    kinds: dict[str, NumberKind] = Field(min_length=1)
+    fields: dict[str, str]  # a record field's name -> its kind
+    default_kind: str  # a whole-number field not listed
+    default_float_kind: (
+        str  # a decimal field not listed: a new float field can't silently be exact-only
+    )
+    percent_kind: str  # a value stored as text with a percent sign ("62%"), compared as that share
+    dollar_kind: str  # a value stored as text with a dollar sign ("$251,640")
+    ignored_fields: list[
+        str
+    ]  # record bookkeeping no sentence states (a reason's rank): never matched
+    constants: list[NumberConstant]  # numbers the product itself states, with why
+
+    @model_validator(mode="after")
+    def _kinds_exist(self) -> NumberRules:
+        named = {
+            *self.fields.values(),
+            self.default_kind,
+            self.default_float_kind,
+            self.percent_kind,
+            self.dollar_kind,
+        }
+        unknown = sorted(named - set(self.kinds))
+        if unknown:
+            raise ValueError(f"fields name kinds that aren't defined: {unknown}")
+        return self
+
+    def kind(self, field_name: str, value: float | None = None) -> NumberKind:
+        if field_name in self.fields:
+            return self.kinds[self.fields[field_name]]
+        if isinstance(value, float):
+            return self.kinds[self.default_float_kind]
+        return self.kinds[self.default_kind]
+
+
+def load_number_rules(path: str | Path | None = None) -> NumberRules:
+    """Load and validate ``configs/agents_numbers.yaml``. A missing or broken file is a ``ConfigError``: the runtime
+    doesn't start, so it never means "no number checks"."""
+    return _load_model(NumberRules, path or project_root() / "configs" / "agents_numbers.yaml")
+
+
+_MONTHS = (
+    r"Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|"
+    r"Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?"
+)
+NOT_NUMBERS = (
+    re.compile(r"\b\d{4}-\d{2}(?:-\d{2})?\b"),  # an ISO date or month: 2025-03-04, 2026-10
+    re.compile(
+        rf"\b(?:{_MONTHS})\.?\s+(?:\d{{1,2}}(?:st|nd|rd|th)?,?\s+)?\d{{4}}\b", re.IGNORECASE
+    ),  # March 4, 2025
+    re.compile(
+        rf"\b(?:{_MONTHS})\.?\s+\d{{1,2}}(?:st|nd|rd|th)?\b", re.IGNORECASE
+    ),  # January 29, no year
+    re.compile(rf"\b\d{{1,2}}\s+(?:{_MONTHS})\.?,?\s+\d{{4}}\b", re.IGNORECASE),  # 4 March 2025
+    re.compile(r"\b[FK]\d{3,4}\b"),  # a deficiency tag: F689, F0689, K0012
+    re.compile(r"(?<!\$)\b(?=[0-9A-Z]*\d)[0-9A-Z]{6}\b"),  # a CCN: 015009, 01A193
+    # a bare year, but not a count of days or beds that happens to fall in 1900-2099 ("2041 days")
+    re.compile(r"(?<![$\d.,\-\u2212])\b(?:19|20)\d{2}\b(?!\s*%|\.\d|,\d{3}|\s+(?:days?|beds?)\b)"),
+)
+"""What B4 never reads as a number, besides evidence IDs (``PROSE_ID``), which go first."""
+
+NUMBER = re.compile(
+    r"(?P<dollar>\$\s?)?(?:(?<![\w.,])(?P<sign>[-\u2212+]))?(?<![\w.,])(?P<int>\d{1,3}(?:,\d{3})+|\d+)"
+    r"(?P<dec>\.\d+)?(?:\s?(?P<k>[kK])\b)?(?P<pct>\s?%|\s?percent(?:age points?)?\b)?(?P<ord>st|nd|rd|th)?(?!\w)"
+)
+"""A number as written: an optional ``$``, an optional sign (``-``, the minus sign U+2212 or ``+``), digits with
+optional thousands commas and decimals, then an optional ``k``, a percent sign or "percent", or an ordinal ending.
+A sign right after a letter or digit is a range or a pair, not a sign: "3-5" is 3 and 5, "G\u2013L" no number."""
+
+
+@dataclass(frozen=True)
+class WrittenNumber:
+    text: str
+    value: float
+    dollar: bool
+    thousands: bool
+    percent: bool
+
+
+def written_numbers(text: str) -> list[WrittenNumber]:
+    """The numbers in ``text`` that B4 checks: not inside an evidence ID, a date, a year, a CCN or a deficiency tag."""
+    masked = PROSE_ID.sub(lambda m: " " * len(m.group(0)), text)
+    for pattern in NOT_NUMBERS:
+        masked = pattern.sub(lambda m: " " * len(m.group(0)), masked)
+    found = []
+    for m in NUMBER.finditer(masked):
+        value = float(m.group("int").replace(",", "") + (m.group("dec") or ""))
+        if m.group("sign") in ("-", "\u2212"):
+            value = -value
+        found.append(
+            WrittenNumber(
+                text=m.group(0).strip(),
+                value=value,
+                dollar=m.group("dollar") is not None,
+                thousands=m.group("k") is not None,
+                percent=m.group("pct") is not None,
+            )
+        )
+    return found
+
+
+def _record_values(
+    value: Any, rules: NumberRules, name: str = ""
+) -> Iterator[tuple[float, NumberKind]]:
+    """Every numeric value in a record, with its kind: its number fields at any depth, and a string field the rules
+    list (``feature_value``), read with the same parser as the model's text: "62%" is the share 0.62 of
+    ``percent_kind``, "$251,640" is dollars, "-853" and "0.80\u00d7" are numbers of the field's kind, "AL" is none.
+    The ``ignored_fields`` (a reason's ``rank``, a ``model_version``), dates and booleans are never values."""
+    if isinstance(value, bool):
+        return
+    if isinstance(value, int | float):
+        yield float(value), rules.kind(name, value)
+    elif isinstance(value, str) and name in rules.fields:
+        for n in written_numbers(value):
+            if n.percent:
+                yield n.value / 100, rules.kinds[rules.percent_kind]
+            elif n.dollar:
+                yield n.value * (1000 if n.thousands else 1), rules.kinds[rules.dollar_kind]
+            else:
+                yield n.value, rules.kind(name)
+    elif isinstance(value, BaseModel):
+        for field_name in type(value).model_fields:
+            if field_name not in rules.ignored_fields:
+                yield from _record_values(getattr(value, field_name), rules, field_name)
+    elif isinstance(value, Mapping):
+        for v in value.values():
+            yield from _record_values(v, rules, name)
+    elif isinstance(value, list | tuple):
+        for v in value:
+            yield from _record_values(v, rules, name)
+
+
+def _record_text_numbers(record: Any, rules: NumberRules) -> set[float]:
+    """The numbers written in a record's own text fields (a passage's "42 CFR 483.25", a label's "36 months")."""
+    found: set[float] = set()
+    if isinstance(record, BaseModel):
+        for field_name in type(record).model_fields:
+            value = getattr(record, field_name)
+            if (
+                isinstance(value, str)
+                and field_name not in rules.fields
+                and field_name != "evidence_id"
+            ):
+                found |= {n.value for n in written_numbers(value)}
+    return found
+
+
+_EPS = 1e-9
+
+
+def _matches(n: WrittenNumber, value: float, kind: NumberKind) -> bool:
+    if n.percent:
+        return (
+            kind.percent_points is not None
+            and abs(n.value - 100 * value) <= kind.percent_points + _EPS
+        )
+    if n.thousands:
+        return (
+            kind.thousands_abs is not None
+            and abs(1000 * n.value - value) <= kind.thousands_abs + _EPS
+        )
+    return abs(n.value - value) <= kind.abs + _EPS
+
+
+def _item_ids(item: Any) -> list[str]:
+    ids: list[str] = []
+    for name in ("evidence_id", "evidence_ids"):
+        value = getattr(item, name, None)
+        if isinstance(value, str):
+            ids.append(value)
+        elif isinstance(value, list | tuple):
+            ids += [v for v in value if isinstance(v, str)]
+    return ids
+
+
+def _written_with_items(
+    value: Any, path: str = "", item: Any = None
+) -> Iterator[tuple[str, str, Any]]:
+    """``model_written_text``, with the model that holds each text (for the IDs it cites)."""
+    if isinstance(value, str):
+        yield path, value, item
+    elif isinstance(value, BaseModel):
+        for name, field in type(value).model_fields.items():
+            if name in ID_FIELDS or (not path and name in STAMPED_FIELDS) or field_roles(field):
+                continue
+            yield from _written_with_items(
+                getattr(value, name), f"{path}.{name}" if path else name, value
+            )
+    elif isinstance(value, Mapping):
+        for k, v in value.items():
+            if k not in ID_FIELDS:
+                yield from _written_with_items(v, f"{path}.{k}" if path else str(k), item)
+    elif isinstance(value, list | tuple | set | frozenset):
+        for i, v in enumerate(value):
+            yield from _written_with_items(v, f"{path}[{i}]", item)
+
+
+def number_problems(output: Any, ledger: RecordLookup, rules: NumberRules) -> list[str]:
+    """B4: every number the model wrote matches a record it cites, within ``configs/agents_numbers.yaml``'s rounding.
+
+    A number in a sentence may match, from the records cited by the sentence (IDs written in it, and its item's IDs
+    when the text is one sentence), by its item (a section's ``evidence_ids``) or by the answer
+    (``evidence_ids``):
+
+    - a numeric field of one of those records, within its kind's rounding (a probability as a percent too);
+    - the number of those records of one kind ("3 citations");
+    - a constant the product states (the 12-month horizon).
+
+    A number written in a record's own text (a passage's "42 CFR 483.25") counts only for a record **cited in the same
+    sentence**: a long passage holds many numbers. A cited record's ``label`` is our own wording, so its numbers
+    (the "36" of "... in the last 36 months") count wherever the record is cited. Not read as numbers: evidence IDs,
+    dates and months (with or without a year), bare years, CCNs and deficiency tags; numbers written as words
+    aren't checked. An ID no tool returned is left to validator 1.
+
+    **The trade-off:** a number may match any value of any record the answer cites, so a changed number still passes
+    when the new value happens to equal another cited value (decile 8 lets "8 citations" pass). That keeps false
+    failures down; B4 catches a changed number whenever its new value appears nowhere in the cited records. The
+    bookkeeping no sentence states (``ignored_fields``: a reason's rank, the model version) never matches."""
+    problems: list[str] = []
+    top = _item_ids(output)
+    constants = {c.value for c in rules.constants}
+    for path, written, item in _written_with_items(output):
+        parts = sentences(written)
+        item_ids = _item_ids(item) if item is not None and item is not output else []
+        for sentence in parts:
+            numbers = written_numbers(sentence)
+            if not numbers:
+                continue
+            in_sentence = PROSE_ID.findall(sentence) + (item_ids if len(parts) == 1 else [])
+            scope = [i for i in dict.fromkeys(in_sentence + item_ids + top) if i in ledger]
+            records = [r for r in (ledger.record_of(i) for i in scope) if r is not None]
+            values = [vk for r in records for vk in _record_values(r, rules)]
+            counts = {
+                float(sum(1 for i in scope if i.split(":", 1)[0] == prefix))
+                for prefix in {i.split(":", 1)[0] for i in scope}
+            }
+            texts: set[float] = set()
+            for i in dict.fromkeys(in_sentence):
+                if i in ledger:
+                    texts |= _record_text_numbers(ledger.record_of(i), rules)
+            for r in records:
+                # a cited record's label is our own wording ("... in the last 36 months"), so its numbers count
+                # wherever the record is cited, paraphrased or not
+                label = getattr(r, "label", None)
+                if isinstance(label, str):
+                    texts |= {n.value for n in written_numbers(label)}
+            for n in numbers:
+                plain = not (n.percent or n.thousands or n.dollar)
+                if any(_matches(n, v, k) for v, k in values):
+                    continue
+                if plain and (n.value in counts or n.value in constants):
+                    continue
+                if not (n.percent or n.thousands) and n.value in texts:
+                    continue
+                if not scope:
+                    problems.append(
+                        f'{path} says "{n.text}" but cites no record: cite the record it comes from'
+                    )
+                else:
+                    problems.append(
+                        f'{path} says "{n.text}", which matches no number in the records it cites ({", ".join(scope)}):'
+                        " write the record's value, rounded as little as the records allow, and cite its record"
+                    )
+    return problems
+
+
+def direction_problems(output: Any, ledger: RecordLookup, words: DirectionWords) -> list[str]:
+    """B5: every driver's direction matches its reason's SHAP sign.
+
+    - **A structured driver** (an item with ``direction`` and ``evidence_id``) citing a reason: its ``direction``
+      must be the sign's.
+    - **Free text:** a sentence that names exactly one reason (its evidence ID, or its label of two words or more:
+      a one-word label like "state" is ordinary wording) and uses direction words of one kind only must use the
+      sign's kind. A sentence that names a driver without a direction, names
+      several, uses both kinds or a negation is not checked.
+
+    An ID no tool returned is left to validator 1."""
+    problems: list[str] = []
+    for path, item in _items(output):
+        evidence_id = getattr(item, "evidence_id", None)
+        direction = getattr(item, "direction", None)
+        if not isinstance(evidence_id, str) or direction not in ("raises", "lowers"):
+            continue
+        sign = shap_direction(ledger.record_of(evidence_id))
+        if sign is not None and direction != sign:
+            problems.append(
+                f"{path or 'the answer'} says {evidence_id} {direction} the risk, but its SHAP contribution "
+                f"{sign} it: write {sign!r}"
+            )
+
+    # the reasons the answer cites, with their sign and label
+    cited: dict[str, tuple[Literal["raises", "lowers"], str]] = {}
+    for evidence_id in _cited_ids(output):
+        record = ledger.record_of(evidence_id)
+        sign = shap_direction(record)
+        label = getattr(record, "label", None)
+        if sign is not None and isinstance(label, str):
+            cited[evidence_id] = (sign, label)
+    if not cited:
+        return problems
+    raises, lowers, negations = (
+        words.regex("raises"),
+        words.regex("lowers"),
+        words.regex("negations"),
+    )
+    for path, written in model_written_text(output):
+        for sentence in sentences(written):
+            # the IDs taken out first: "reason:...:raises:1" names a driver, it doesn't say a direction
+            text = text_for_matching(PROSE_ID.sub(" ", sentence))
+            named = {i for i in PROSE_ID.findall(sentence) if i in cited}
+            # a one-word label ("state", the commonest driver) can't name a driver: "the state" is ordinary
+            # wording, so only the reason's ID names it
+            named |= {
+                i
+                for i, (_, label) in cited.items()
+                if len(label.split()) >= 2 and _label_in(text_for_matching(label), text)
+            }
+            if len(named) != 1 or negations.search(text):
+                continue
+            (evidence_id,) = named
+            sign, label = cited[evidence_id]
+            up, down = raises.search(text), lowers.search(text)
+            said = "raises" if up and not down else "lowers" if down and not up else None
+            match = up if said == "raises" else down
+            if said is not None and said != sign and match is not None:
+                problems.append(
+                    f'{path} says "{match.group(0)}" about {label!r} ({evidence_id}), but it {sign} the risk'
+                )
+    return problems
+
+
+def _cited_ids(output: Any) -> list[str]:
+    """Every evidence ID the answer cites: in its ID fields and written in its text."""
+    ids: list[str] = []
+    for _, item in _items(output):
+        for name in ("evidence_id", "evidence_ids"):
+            value = getattr(item, name, None)
+            if isinstance(value, str):
+                ids.append(value)
+            elif isinstance(value, list | tuple):
+                ids += [v for v in value if isinstance(v, str)]
+    for _, text in model_written_text(output):
+        ids += PROSE_ID.findall(text)
+    return list(dict.fromkeys(ids))
+
+
+def _label_in(label: str, text: str) -> bool:
+    """A driver's label named in a sentence: the whole label, as words, ignoring case."""
+    return (
+        bool(label)
+        and re.search(rf"(?<!\w){re.escape(label)}(?!\w)", text, re.IGNORECASE) is not None
+    )

@@ -45,9 +45,14 @@ In order:
    the model in one message (``ModelRetry``), **in the same conversation**, once: the ledger and the limits carry
    over. A second failure ends the run (``OutputRejected``). An answer that doesn't parse stops at that: nothing
    else can be checked.
-6. **Fallback**: when the run fails (a second invalid answer, both models failing a call, a usage limit, a tool
-   timeout), the agent's template answers from the tool data alone, stamped with ``fallback=True``. It is never cached,
-   and its run is given back to the daily cap (its cost stays).
+6. **Fallback** (B9): when the run fails (a second invalid answer, both models failing a call, a usage limit, a tool
+   timeout), the agent's template answers from the tool data alone, stamped with ``fallback=True``. A template reads
+   its evidence through ``deps.use`` (so the ledger has it) and never calls the model. Its answer goes through the
+   same checks (B3 to B8 and the agent's own): one that fails is our bug, so it is never served and never retried;
+   the run ends in ``FallbackInvalid`` (the API's 500 ``fallback_invalid``), logged at ERROR with the problems. A
+   fallback is never cached, and its run is given back to the daily cap (its cost stays). So is the run of an
+   answer stopped by a data error (``guardrails.EvidenceInconsistent``: a reason contradicting its own sign), a 500
+   with no answer.
 7. **Cache store** of a validated answer that the primary model wrote, the **log lines** and the **trace span**
    (hooks; C1 and C2 make them real): one ``CallLog`` per model call as it returns (a run can make several: the
    tool loop, the format call, the retry), and one ``RunLog`` per run with its totals.
@@ -78,6 +83,7 @@ from pydantic_core import CoreSchema, core_schema, to_json
 
 from precursorintelligence.common.config import ConfigError
 
+from . import guardrails
 from .cache import AnswerCache, CacheKey
 from .counter import CounterUnavailable, DailyCapReached, DailyCounter
 from .errors import AgentRunError, ModelCallFailed, ModelRetry, OutputRejected, UsageLimitExceeded
@@ -86,13 +92,19 @@ from .guardrails import (
     ECHOES_INPUT,
     FROM_RECORD,
     VERBATIM,
+    EvidenceInconsistent,
     LanguageRules,
+    NumberRules,
     check_language,
     data_block,
+    direction_problems,
     field_roles,
     fields_with_role,
+    items_with_role_but_no_id,
     language_rule,
     load_language_rules,
+    number_problems,
+    quote_problems,
     rules_digest,
 )
 from .ledger import EvidenceLedger, check_evidence_ids, check_evidence_months
@@ -106,6 +118,7 @@ log = logging.getLogger(__name__)
 
 InT = TypeVar("InT", bound=BaseModel)
 OutT = TypeVar("OutT", bound=BaseModel)
+T = TypeVar("T")
 
 # What ends a run in the fallback answer rather than an error: the model, its answers, its budget or a tool timeout.
 FALLBACK_ON: tuple[type[BaseException], ...] = (AgentRunError, TimeoutError)
@@ -129,6 +142,16 @@ Gather = Callable[[InT, "RunDeps"], Awaitable[Any]]
 
 class AgentInputError(ValueError):
     """The input failed its checks; the API answers 400 before any model call."""
+
+
+class FallbackInvalid(RuntimeError):
+    """The fallback template's answer failed its own checks (B9): a bug in the template, never served. Not an
+    ``AgentRunError``, so it ends the run instead of falling back again; the API answers 500 ``fallback_invalid``."""
+
+    def __init__(self, agent: str, problems: Sequence[str]) -> None:
+        self.agent = agent
+        self.problems = tuple(problems)
+        super().__init__(f"{agent}'s fallback template failed its checks: " + " | ".join(problems))
 
 
 @dataclass(frozen=True)
@@ -169,12 +192,11 @@ class AgentDefinition(Generic[InT, OutT]):
             raise ValueError(
                 f"{self.name}: a tool can't be named {ANSWER_TOOL!r}, the runner's answer tool"
             )
-        if quotes := fields_with_role(self.output_type, VERBATIM):
-            # B8 skips a VERBATIM field, so until B6 checks each quote against its source, the model could write
-            # anything there
+        if unsourced := items_with_role_but_no_id(self.output_type, VERBATIM):
+            # B8 skips a VERBATIM field and B6 checks it against the record its item cites, so the item must cite one
             raise ValueError(
-                f"{self.name}: {quotes} are marked VERBATIM, and nothing checks a quote against its source until "
-                "B6 does; until then a quote is checked like any other text (leave the marker off)"
+                f"{self.name}: {unsourced} are marked VERBATIM, but their item has no evidence_id, so B6 can't "
+                "check the quote against its source"
             )
         for path in fields_with_role(self.output_type, ECHOES_INPUT):
             echo = self.output_type.model_fields.get(path)
@@ -292,7 +314,9 @@ class Runtime:
     prompts_dir: Path | None = None
     today: Callable[[], date] = _utc_today
     clock: Callable[[], float] = time.perf_counter
-    language: LanguageRules = field(default_factory=load_language_rules)  # B8
+    language: LanguageRules = field(default_factory=load_language_rules)  # B5, B6, B8
+    # B4: loaded by name at construction, so a missing or broken file stops the runtime (never "no checks")
+    numbers: NumberRules = field(default_factory=lambda: guardrails.load_number_rules())
     _prompts: dict[str, Prompt] = field(default_factory=dict, repr=False)
 
     def __post_init__(self) -> None:
@@ -412,6 +436,12 @@ class RunDeps:
         # rebuild the dataclass field by field (a copy, so the ledger would miss what the tool records)
         return core_schema.is_instance_schema(cls)
 
+    def use(self, value: T) -> T:
+        """Record ``value`` (a fallback template's tool data) in the run's ledger and return it, so the checks on the
+        template's answer find every record it cites: ``reasons = deps.use(await deps.tools.get_reasons(ccn))``."""
+        self.ledger.record(value)
+        return value
+
     async def run_subagent(
         self, definition: AgentDefinition[Any, OutT], raw_input: Any, *, tools: Any = None
     ) -> OutT:
@@ -480,7 +510,7 @@ def build_cache_key(
         input=dumped,
         evidence_manifest_sha=data.evidence_manifest_sha,
         corpus_version=data.corpus_version if definition.uses_corpus else None,
-        guardrails_sha=rules_digest(runtime.language, definition.name),
+        guardrails_sha=rules_digest(runtime.language, definition.name, runtime.numbers),
     )
 
 
@@ -655,6 +685,61 @@ def copy_from_records(value: Any, ledger: EvidenceLedger, path: str = "") -> tup
     return value, problems
 
 
+CHECK_ATTR = "check"
+"""The attribute naming an agent validator's check in ``validation_failures`` (``structure`` sets "B7")."""
+
+
+def answer_problems(
+    definition: AgentDefinition[Any, OutT], output: OutT, deps: RunDeps
+) -> list[str]:
+    """Every check on a stamped answer, each problem prefixed with its check (``B3:``, ``B5:``, ``B8:``, an agent
+    validator's ``check`` or ``agent:``), so the run line shows which check sends answers back or to the fallback.
+    Run on the model's answers and on the fallback template's."""
+    language = deps.runtime.language
+    checks: list[tuple[str, Callable[[], list[str] | None]]] = [
+        ("B3", lambda: check_evidence_ids(output, deps.ledger)),
+        ("B3", lambda: check_evidence_months(output, deps.ledger, deps.data.v)),
+        ("B4", lambda: number_problems(output, deps.ledger, deps.runtime.numbers)),
+        ("B5", lambda: direction_problems(output, deps.ledger, language.directions)),
+        ("B6", lambda: quote_problems(output, deps.ledger, language.quotes)),
+        ("B8", lambda: check_language(output, language, definition.name)),
+        *(
+            (getattr(v, CHECK_ATTR, "agent"), partial(v, output, deps))
+            for v in definition.validators
+        ),
+    ]
+    problems: list[str] = []
+    for code, run_check in checks:
+        try:
+            found = run_check() or []
+        except ModelRetry as exc:
+            found = [str(exc)]
+        problems += [f"{code}: {p}" for p in found]
+    return problems
+
+
+async def run_fallback(definition: AgentDefinition[InT, OutT], inp: InT, deps: RunDeps) -> OutT:
+    """B9: the template's answer, stamped (``fallback=True``) and copied from records like a model answer, then put
+    through every check. ``FallbackInvalid`` when any fails: logged at ERROR with the problems, never retried."""
+    output = stamp(
+        await definition.fallback(inp, deps),
+        definition.data_as_of(deps.data, deps.tools),
+        fallback=True,
+        echo=inp,
+    )
+    output, copied = copy_from_records(output, deps.ledger)
+    problems = [f"B3: {p}" for p in copied] + answer_problems(definition, output, deps)
+    if problems:
+        log.error(
+            "request %s: %s's fallback template failed its checks: %s",
+            deps.request_id,
+            definition.name,
+            problems,
+        )
+        raise FallbackInvalid(definition.name, problems)
+    return output
+
+
 def _validate(
     definition: AgentDefinition[InT, OutT], candidate: Any, deps: RunDeps, inp: InT
 ) -> OutT:
@@ -669,19 +754,8 @@ def _validate(
         raise ModelRetry(f"The answer doesn't match the output schema: {exc}") from exc
     # stamped before the checks, so they see data_as_of and the copied text
     output = stamp(output, definition.data_as_of(deps.data, deps.tools), fallback=False, echo=inp)
-    output, problems = copy_from_records(output, deps.ledger)
-    checked = output
-    checks: list[Callable[[], None]] = [
-        lambda: check_evidence_ids(checked, deps.ledger),
-        lambda: check_evidence_months(checked, deps.ledger, deps.data.v),
-        lambda: check_language(checked, deps.runtime.language, definition.name),  # B8
-        *(partial(validator, checked, deps) for validator in definition.validators),
-    ]
-    for run_check in checks:
-        try:
-            run_check()
-        except ModelRetry as exc:
-            problems.append(str(exc))
+    output, copied = copy_from_records(output, deps.ledger)
+    problems = [f"B3: {p}" for p in copied] + answer_problems(definition, output, deps)
     if len(problems) == 1:
         raise ModelRetry(problems[0])
     if problems:
@@ -950,16 +1024,20 @@ async def run_agent(
         try:
             try:
                 output = await _converse(definition, inp, deps, usage, prompt)
+            except EvidenceInconsistent:
+                # our data's fault (B5), with no answer: the run is given back, as for FallbackInvalid
+                await runtime.counter.release_run(day)
+                raise
             except FALLBACK_ON as exc:
-                # 6. fallback: the template answers from the tool data alone
+                # 6. fallback (B9): the template answers from the tool data alone, checked like a model answer
                 error = f"{type(exc).__name__}: {exc}"
                 fallback = True
-                output = stamp(
-                    await definition.fallback(inp, deps),
-                    definition.data_as_of(data, tools),
-                    fallback=True,
-                    echo=inp,
-                )
+                try:
+                    output = await run_fallback(definition, inp, deps)
+                except (FallbackInvalid, EvidenceInconsistent):
+                    # no answer at all: give the run back, as for a fallback; the cost stays
+                    await runtime.counter.release_run(day)
+                    raise
             if fallback:
                 await runtime.counter.release_run(day)
             elif (

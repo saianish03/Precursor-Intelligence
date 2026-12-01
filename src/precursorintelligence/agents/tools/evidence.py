@@ -54,6 +54,17 @@ class Record(BaseModel):
     gold_run_id: str
 
 
+class TextRecord(BaseModel):
+    """A source the agents quote: an ID and its stored text, exactly as stored (a regulation passage, Agent 2's
+    ``passage:<source>:<tag>:<from>``). It carries no month ``v``: a passage is dated by its own vintage, so the
+    month check skips it. B6 checks every quote against ``text``, character for character."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    evidence_id: str
+    text: str
+
+
 class FacilityScore(Record):
     ccn: str
     p: float

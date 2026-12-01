@@ -17,6 +17,18 @@ describe("the fixture list follows the API contract", () => {
     expect(il.total).toBeGreaterThan(0)
     expect(il.items.every((r) => r.state === "IL" && r.risk_decile === 1)).toBe(true)
   })
+  it("lists a book of CCNs, riskiest first, and names the ones not scored this month", () => {
+    const page = list({ ccns: "145427,999999,145584" })
+    expect(page.items.map((r) => r.ccn)).toEqual(["145584", "145427"])
+    expect(page.total).toBe(2)
+    expect(page.missing_ccns).toEqual(["999999"])
+    expect(list({}).missing_ccns).toBeUndefined()
+  })
+  it("filters by chain", () => {
+    const page = list({ chain: "776" })
+    expect(page.total).toBeGreaterThan(1)
+    expect(page.items.every((r) => r.chain_id === "776")).toBe(true)
+  })
   it("caps the page size at 100", () => {
     expect(list({ limit: "500" }).items).toHaveLength(100)
   })
