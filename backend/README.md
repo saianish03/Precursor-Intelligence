@@ -13,10 +13,25 @@ backend/
     llm.py         # run_llm(): the shared agents runtime, the daily cap and the log lines (K2)
     evidence.py    # evidence_of(): the month's evidence, opened once per instance (D2); 503 when it can't be read
     frontend.py    # serves frontend/dist when it exists
-    routers/       # endpoints: health.py, data.py (K6: GET /status, /facilities, /facilities/{ccn}, /overview, /ops)
+    routers/       # endpoints: health.py, data.py (K6: GET /status, /facilities, /facilities/{ccn}, /overview, /ops),
+                   # evidence.py (K4: POST /evidence/search)
     schemas/       # Pydantic request/response models
     services/      # BigQuery reads, calls into precursorintelligence.serving / precursorintelligence.agents
+                   # (evidence.py: Agent 2 until its port)
 ```
+
+## Endpoints
+
+| Method and path (under `/api/v1`) | Sign-in | What it does |
+|---|---|---|
+| `GET /health` | no | `{"status": "ok"}` for Cloud Run's health checks (K1) |
+| `POST /evidence/search` | yes, LLM (429 at the cap, 503 if the shared counter is down) | Agent 2, the Regulatory Evidence Retriever (K4): body `{"question": "...", "as_of": "YYYY-MM" or null}`, the question 1-500 characters; answers an `EvidenceSet` (exact quotes with passage IDs and the claims they support, or `abstained: true` with the reason, a 200 too) |
+
+`POST /evidence/search` reads the corpus `agents/corpus/_current.json` points at, in the object store of
+`configs/<PI_API_ENV>.yaml` (`dev` by default), on its first call. Agent 2 still runs on Pydantic AI, so it doesn't
+go through `run_llm` yet: `services/evidence.py` gives it the same runtime, answer cache, daily cap and `agent_run`
+log line (no `llm_call` lines until the port onto `run_agent`, after which the endpoint calls `run_llm`).
+
 Tests: `tests/backend/`. Image: `docker/backend.Dockerfile` (`docker/README.md`): it runs
 `uvicorn backend.app.main:app --factory --host 0.0.0.0 --port $PORT` (8080 by default, as on Cloud Run) from `/app`,
 with the built React app at `frontend/dist/` under `PI_PROJECT_ROOT` (`/app`). Only the `agents` and `api` extras are
