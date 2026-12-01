@@ -69,6 +69,18 @@ class Sanity(_Report):
     shuffled_label_rocs: list[float] = []  # every shuffle's ROC-AUC (#74 B20)
 
 
+class StateShrinkage(_Report):
+    """§7 States: per-state O-E on the test frame shrunk by DerSimonian-Laird (``slices.state_shrinkage``),
+    reported, not gated. ``tau2`` is the between-state variance of O-E, ``mu`` the pooled mean."""
+
+    k: int
+    q: float
+    tau2: float
+    mu: float
+    i2: float
+    states: list[dict[str, Any]]  # state, homes, oe, oe_se, oe_shrunk
+
+
 class EvaluationReport(_Report):
     schema_version: Literal[1] = 1
     ml_run_id: str
@@ -97,6 +109,7 @@ class EvaluationReport(_Report):
     slices: list[dict[str, Any]]  # evaluation.slices.slice_table of the selected candidate
     calibration_failures: list[str]  # G7(b)
     slices_vs_champion: list[SliceComparison] | None  # G7(a); None without a champion
+    state_shrinkage: StateShrinkage | None = None  # None without a reliable state (#123)
     top_features: list[dict[str, Any]]  # mean |contribution| on the test frame, top 20
     sanity: Sanity
     bootstrap_replicates: int

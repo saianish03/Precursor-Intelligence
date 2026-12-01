@@ -11,8 +11,12 @@ portfolio, brief) is from that month, and an answer may cite only records from t
 (``check_evidence_months``). A regulation passage carries no ``v``: it is dated by the vintage its wording starts,
 and the corpus version in the cache key already covers it, so it is never month-checked.
 
-Validator 1 also reads the answer's free text: an evidence ID written into a title, a body or a label is checked
-like one in an ``evidence_ids`` list (``prose_evidence_ids``).
+Validator 1 also reads the answer's free text: an evidence ID written into a title or a body is checked like one in
+an ``evidence_ids`` list (``prose_evidence_ids``). It reads the same text B8 does (``guardrails.model_written_text``):
+not the stamped fields, the echoed input or what is copied from a record.
+
+The ledger keeps each record too (``record_of``), so ``run_agent`` can copy what an answer takes from the record it
+cites (``Driver.label``) rather than trust the model's copy.
 """
 
 from __future__ import annotations
@@ -24,6 +28,8 @@ from typing import Any
 from pydantic import BaseModel
 
 from .errors import ModelRetry
+from .guardrails import model_written_text
+from .tools.evidence import Record
 
 EVIDENCE_ID_PREFIXES = (
     "score",
@@ -42,25 +48,28 @@ _PROSE_ID = re.compile(rf"\b(?:{'|'.join(EVIDENCE_ID_PREFIXES)})(?::[A-Za-z0-9_.
 """An evidence ID written in free text: a known prefix and at least one ``:part`` with no spaces (so "score: 0.31"
 isn't one). A trailing full stop is left out."""
 
-ID_FIELDS = frozenset({"evidence_id", "evidence_ids"})
-
 
 def prose_evidence_ids(value: Any) -> Iterator[str]:
-    """Every evidence ID written in the free text of ``value`` (its string fields other than ``evidence_id`` and
-    ``evidence_ids``, at any depth)."""
-    if isinstance(value, str):
-        yield from _PROSE_ID.findall(value)
-    elif isinstance(value, BaseModel):
+    """Every evidence ID written in the text the model wrote in ``value`` (``model_written_text``: not the ID fields,
+    the stamped fields, the echoed input or the text copied from a record)."""
+    for _, text in model_written_text(value):
+        yield from _PROSE_ID.findall(text)
+
+
+def iter_records(value: Any) -> Iterator[tuple[str, Record]]:
+    """``(evidence_id, record)`` for every evidence ``Record`` in ``value``, at any depth (not an answer's
+    ``Driver``, which only cites one)."""
+    if isinstance(value, BaseModel):
+        if isinstance(value, Record):
+            yield value.evidence_id, value
         for name in type(value).model_fields:
-            if name not in ID_FIELDS:
-                yield from prose_evidence_ids(getattr(value, name))
+            yield from iter_records(getattr(value, name))
     elif isinstance(value, Mapping):
-        for k, v in value.items():
-            if k not in ID_FIELDS:
-                yield from prose_evidence_ids(v)
+        for v in value.values():
+            yield from iter_records(v)
     elif isinstance(value, list | tuple | set | frozenset):
         for v in value:
-            yield from prose_evidence_ids(v)
+            yield from iter_records(v)
 
 
 def iter_dated_records(value: Any) -> Iterator[tuple[str, str]]:
@@ -109,13 +118,18 @@ class EvidenceLedger:
 
     def __init__(self) -> None:
         self._ids: set[str] = set()
-        self._months: dict[
-            str, str
-        ] = {}  # evidence ID -> the month v of its record, for records that carry one
+        # evidence ID -> the month v of its record, for records that carry one
+        self._months: dict[str, str] = {}
+        self._records: dict[str, Record] = {}  # evidence ID -> the record a tool returned
 
     def record(self, value: Any) -> None:
         self._ids.update(iter_evidence_ids(value))
         self._months.update(iter_dated_records(value))
+        self._records.update(iter_records(value))
+
+    def record_of(self, evidence_id: str) -> Record | None:
+        """The record a tool returned under ``evidence_id``, or None (an ID only listed in a nested answer)."""
+        return self._records.get(evidence_id)
 
     def month_of(self, evidence_id: str) -> str | None:
         """The month of the record behind ``evidence_id``, or None when it carries none (a passage, a nested

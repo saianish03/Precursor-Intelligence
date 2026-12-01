@@ -1,0 +1,65 @@
+# B8's language check (docs/AGENTS_PLAN.md B8). Loaded by agents/guardrails.py: load_language_rules, which refuses
+# unknown keys. run_agent checks every text field the model writes against it; quotes copied from a source, fields
+# copied from the input or a record, and the evidence IDs are skipped. A match goes back to the model with its `why`,
+# using the run's one retry. The same rules are told to the model up front: `prompt` below, then each rule's `why`,
+# in every system prompt (guardrails.language_rule).
+#
+# Each `pattern` is a case-insensitive regular expression, matched on whole words, against a copy of the text with
+# every hyphen and dash made "-", every run of white space one space, and invisible characters dropped. An optional
+# `agents:` list limits a rule to those agents (configs/agents_runtime.yaml names them); without it, a rule applies to
+# every agent. Word lists are a backstop: they can't catch every phrasing, so the prompt matters as much.
+version: 1
+
+prompt:
+  - Answer in English.
+  - "Don't add a disclaimer or a caveat about the score: the caveat is added to every answer for you."
+
+banned:
+  - pattern: '(?:will|shall|(?:is|are)\s+going\s+to)\s+(?:\w+ly\s+)?be\s+cited'
+    why: >-
+      The score is a probability, not a forecast that a citation will happen ("will be cited", "will likely be
+      cited", "is going to be cited").
+  - pattern: 'guarantee[sd]?|guaranteeing'
+    why: Nothing in a risk summary is guaranteed.
+  # Underwriting advice. Only advice wording: CMS's own text uses these words for other things ("food from approved
+  # sources", "a resident's decline", "payment denial", "approved by Medicare in 1985"), and those pass.
+  - pattern: >-
+      (?:approv(?:e|es|ed|ing)|declin(?:e|es|ed|ing)|reject(?:s|ed|ing)?|den(?:y|ies|ied|ying))\s+(?:(?:the|this|that|its|their|a|an|your)\s+)?(?:coverage|policy|policies|application|applications|account|accounts|renewal|renewals|facility|facilities|submission|insured)(?!['’]s)
+    why: &advice >-
+      This is a regulatory risk summary, not an underwriting decision: don't advise approving, declining, rejecting
+      or denying a facility, a policy or coverage. For a trend, say "fell" or "dropped".
+  - pattern: >-
+      (?:coverage|policy|application|account|renewal|facility|home|submission)\s+(?:(?:should|could|would|will|must|can|may|might)\s+(?:not\s+)?be|is|was|be|been|being|gets?|got)\s+(?:approved|declined|rejected|denied)(?!\s+by\b)
+    why: *advice
+  - pattern: >-
+      (?<!not\s)(?<!n't\s)(?<!n’t\s)(?:recommend(?:s|ed|ing)?|advis(?:e|es|ed|ing)|suggest(?:s|ed|ing)?)\s+(?:that\s+)?(?:(?:you|we|the\s+insurer|underwriters?)\s+)?(?:approv|declin|reject|deny|denial|denying)\w*|(?:approval|denial|rejection)\s+(?:is|would\s+be)\s+(?:advised|recommended|warranted|appropriate|suggested)
+    why: *advice
+  - pattern: 'adverse\s+outcomes?'
+    why: >-
+      The score is the chance of a serious (scope and severity G or higher) health citation within 12 months, not of
+      adverse outcomes for residents. Say it that way.
+
+# Risk bands are undecided (PRODUCT.md): until `bands` below is switched on, the facility-risk agents (1 and 4)
+# describe risk only by decile and percentile, and a band word fails ("moderate risk", "high-risk", "a moderate
+# level of risk", "risk is very high", "the highest risk facility"). Other agents' risk isn't a facility's ("leakage
+# risk is low"). A band word that describes people or things, not the facility, is ordinary clinical wording and
+# passes: CMS's quality measure "Percentage of high-risk long-stay residents with pressure ulcers", "residents at
+# high risk of falls", "high-risk medications", "a risk factor".
+band_words:
+  agents: [facility_investigation, portfolio_briefing]
+  pattern: >-
+    (?<!\bat\s)(?<!\bat\svery\s)(?:very\s+)?(?:low|lowest|moderate|medium|high|highest|elevated|severe|minimal)(?:\s+|-)(?:level\s+of\s+)?risk(?!\s+(?:(?:long|short)-stay\s+)?(?:residents?|patients?|populations?|medications?|drugs?|factors?)\b)|risk\s+(?:level\s+)?(?:is|level:|:)\s+(?:very\s+)?(?:low|lowest|moderate|medium|high|highest|elevated|severe|minimal)
+  why: >-
+    Describe risk only by decile and percentile, e.g. "in the riskiest tenth of facilities this month, at the 96th
+    percentile". Risk bands aren't defined yet.
+
+# A DRAFT band-to-action table: switched off until the band names are agreed with the frontend owner. The PR that
+# switches it on also updates PRODUCT.md. While it is on, the band names below are allowed in the text (other band
+# words still fail), and agents take a facility's band and action sentence from it (guardrails.BandTable), so the
+# model never writes the action wording itself.
+bands:
+  enabled: false
+  rules:
+    - {deciles: [1], name: Highest risk, action: Prioritize for review this month.}
+    - {deciles: [2, 3], name: Elevated risk, action: Review at the next scheduled check.}
+    - {deciles: [4, 5, 6, 7, 8, 9, 10], name: Typical risk, action: Routine monitoring.}

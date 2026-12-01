@@ -342,10 +342,10 @@ None of these blocks the DAG. They are outside the DAG wiring (gold code, Terraf
   - That includes manual runs with nothing new; `check_release` (spec §2.0) starts a run only when there is work.
   - Each run also leaves `gold/_staging/run=<id>/`.
   - The prod bucket has object versioning, so each overwrite of `gold/*` keeps the old version.
-  - The only lifecycle rule is for `quarantine/` (`infra/terraform/modules/gcs/main.tf`).
+  - Lifecycle rules (`infra/terraform/envs/prod/main.tf`, 2026-11-29): `gold/_staging/`, `quarantine/` and `tmp/` (and the same under `ml-dev/`) are deleted 30 days after they were written, old versions included; everywhere else old versions are kept, so an overwrite or delete stays recoverable.
 - **Why it matters:** about 0.3–0.4 GB of extra storage per run. At one run per CMS release that is cents; it mattered under the old daily-run plan (≈ 10 GB a month). It still grows for as long as the pipeline runs.
 - **Fix:**
-  1. Lifecycle rules: delete `gold/_staging/` after 14 days, and keep at most 3 noncurrent versions (or 30 days) under `gold/`.
+  1. ~~Lifecycle rules~~ **Done** (above): `gold/_staging/` after 30 days; old versions elsewhere are not expired (they cost cents and keep every overwrite recoverable).
   2. In gold, skip the publish when the staged sha256s equal those in `gold/_current.json`. A rerun with nothing new then writes nothing, as in bronze and silver.
   3. `check_release` (spec §2.0) stops most of these runs before they start.
 - **Owner:** gold + Terraform.

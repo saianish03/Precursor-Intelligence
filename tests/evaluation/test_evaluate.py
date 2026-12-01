@@ -68,8 +68,11 @@ def test_evaluate_writes_the_report_and_its_files(evaluated):
         "pr_curve.png",
         "reliability.png",
         "bias_slices.png",
+        "state_shrinkage.csv",
     ):
         assert store.exists(f"{report_prefix(p)}{name}"), name
+    shrinkage = report.state_shrinkage  # the toy chain's six reliable states (#123)
+    assert shrinkage is not None and shrinkage.k == 6 and len(shrinkage.states) == 6
 
 
 def test_the_selected_candidates_metrics_are_its_eval_fit_on_the_test_frame(evaluated):
@@ -315,6 +318,10 @@ def test_the_champions_eval_fit_is_compared_on_the_same_rows(trained):
     assert comparison_key("pr_auc", chosen, CHAMPION) in r.comparisons
     assert r.slices_vs_champion is not None
     assert all(s.abs_oe_diff.estimate == 0 for s in r.slices_vs_champion)
+    assert "state" in {s.slice for s in r.slices_vs_champion}  # G7(a) compares states (#123)
+    assert all(
+        s.p_abs_oe == s.p_pr_auc == 1.0 for s in r.slices_vs_champion
+    )  # identical: not worse
 
 
 def test_a_champion_without_the_eval_model_uri_tag_is_still_compared(trained):

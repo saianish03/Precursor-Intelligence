@@ -75,6 +75,12 @@ def test_the_output_models_refuse_unknown_fields_and_bad_values():
         AgentOutput(evidence_ids=[], verdict="approve")  # type: ignore[call-arg]
 
 
+def test_a_drivers_label_isnt_written_by_the_model():
+    from precursorintelligence.agents.runner import _output_schema
+
+    assert set(_output_schema(Driver)["properties"]) == {"direction", "evidence_id"}
+
+
 def test_every_output_carries_the_caveat_by_default():
     assert AgentOutput().caveat == CAVEAT
     assert "not a claims prediction" in CAVEAT.lower()
@@ -248,6 +254,62 @@ def test_a_cache_hit_is_stamped_from_the_run(tmp_path):
     assert (out.output.data_as_of, out.output.caveat, out.output.fallback) == (V, CAVEAT, False)
 
 
+AGE = Reason(
+    evidence_id=f"reason:015009:{V}:lowers:1",
+    v=V,
+    gold_run_id=GOLD,
+    ccn="015009",
+    direction="lowers",
+    rank=1,
+    feature="facility_age_years",
+    label="years since the facility was first approved by Medicare/Medicaid",  # B8's "approved" (review 1)
+    feature_value="31",
+    contribution_logodds=-0.2,
+)
+
+
+@tool
+async def get_age_reason(ccn: str, deps: Annotated[RunDeps, InjectedToolArg]) -> list[Any]:
+    """The facility's drivers and its score."""
+    from precursorintelligence.agents.tools.evidence import Record
+
+    return [AGE, Record(evidence_id=f"score:015009:{V}", v=V, gold_run_id=GOLD)]
+
+
+def _driver_answer(label: str, evidence_id: str) -> Step:
+    return answer(
+        drivers=[{"label": label, "direction": "lowers", "evidence_id": evidence_id}],
+        sections=[{"title": "Why", "body": "Its age.", "evidence_ids": [evidence_id]}],
+        evidence_ids=[evidence_id],
+    )
+
+
+@METHODS
+def test_a_drivers_label_is_copied_from_its_reason_and_not_checked_as_the_models_wording(
+    tmp_path, method
+):
+    # the model's own label is replaced by the record's, so neither a wrong label nor our own "approved" fails
+    model = _scripted_with(
+        "get_age_reason", _driver_answer("Decline this facility", AGE.evidence_id)
+    )
+    out = _run(_runtime(tmp_path, model, method), _with_tool(get_age_reason))
+    assert not out.fallback and not out.validation_failures
+    assert out.output.drivers == [Driver.from_reason(AGE)]
+
+
+@METHODS
+def test_a_driver_that_cites_a_record_with_no_label_is_sent_back(tmp_path, method):
+    score_id = f"score:015009:{V}"
+    model = _scripted_with(
+        "get_age_reason", _driver_answer("Its score", score_id), _driver_answer("", AGE.evidence_id)
+    )
+    out = _run(_runtime(tmp_path, model, method), _with_tool(get_age_reason))
+    assert not out.fallback
+    (retry,) = out.validation_failures
+    assert f"drivers[0] cites {score_id}, which has no label to copy" in retry
+    assert out.output.drivers[0].label == AGE.label
+
+
 @METHODS
 def test_a_made_up_id_inside_a_driver_is_rejected(tmp_path, method):
     made_up = f"reason:015009:{V}:raises:9"
@@ -404,6 +466,18 @@ def test_prose_evidence_ids_finds_ids_in_text_only():
     assert (
         list(prose_evidence_ids(section)) == []
     )  # the evidence_ids list is validator 1's ordinary check
+
+
+def test_the_text_scan_skips_what_the_model_didnt_write():
+    # validator 1 reads the same text as B8 (#118's follow-up): not the stamped caveat or a copied label
+    out = Brief(
+        drivers=[Driver(label="see score:999999:2026-10", direction="raises", evidence_id="e")],
+        sections=[],
+        caveat="see score:999999:2026-10",
+    )
+    assert list(prose_evidence_ids(out)) == []
+    nested = Section(title="caveat", body=f"see {PASSAGE_ID}")
+    assert list(prose_evidence_ids(nested)) == [PASSAGE_ID]
 
 
 def test_every_id_format_in_the_plan_is_found_in_text():

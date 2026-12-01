@@ -201,8 +201,8 @@ def mirror_metadata_command(
 ) -> None:
     """Copy the metadata store to BigQuery (spec §0.6, §15.3): every table but run_lock, each replaced whole and on
     its own. Only an env with a bigquery block mirrors (the VM); elsewhere it does nothing. Exit 1 when BigQuery
-    failed for a table (the DAG retries: a full replace is idempotent), 2 when it holds other rows than the store.
-    Last stdout line: the rows per table as JSON."""
+    failed for a table (the DAG retries: a full replace is idempotent), 2 when it holds other rows than the store or
+    a row holds a value JSON can't encode. Last stdout line: the rows per table as JSON."""
     from ..common.io.metadata_mirror import MirrorError, mirror_metadata
     from ..serving.bigquery import make_client
 

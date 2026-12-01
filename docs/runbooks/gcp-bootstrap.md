@@ -85,6 +85,12 @@ drops the colon.
    ```
    Granted by hand because the same apply then uses it, and a role created inside that apply would not have
    propagated yet. Run it before the first `plan` of that PR: the import fails while the binding is missing.
+7. **Custom role for `sa-release`** (2026-11-30, before the PR that grants it on the VM; `infra/README.md`,
+   "sa-release's role on the VM")
+   ```bash
+   gcloud iam roles create piReleasePointer --project=$PROJECT --title="pi-airflow release pointer" --description="Read pi-airflow and set its metadata: the Deploy workflow (sa-release) sets pi-release. Granted on that one instance." --permissions=compute.instances.get,compute.instances.setMetadata --stage=GA
+   ```
+   By hand because no CI account has `iam.roles.create`. Terraform only grants it, so it must exist before that apply.
 
 ### Two corrections to step 4, after the first review
 
