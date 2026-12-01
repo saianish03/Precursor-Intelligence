@@ -250,17 +250,6 @@ resource "google_compute_instance_iam_member" "release_pointer" {
   member        = "serviceAccount:${google_service_account.release.email}"
 }
 
-# The old grant, compute.instanceAdmin.v1 on the VM, can also stop or delete it and change its IAM. Terraform forgets it
-# without deleting it (CI refuses deletes); an Owner removes it by hand once this apply has granted piReleasePointer
-# (infra/README.md, "sa-release's role on the VM"). Putting it back by hand never conflicts with Terraform.
-removed {
-  from = google_compute_instance_iam_member.release_sets_pointer
-
-  lifecycle {
-    destroy = false
-  }
-}
-
 # Changing the metadata of a VM that runs as sa-pipeline needs actAs on sa-pipeline (no token: that is TokenCreator).
 resource "google_service_account_iam_member" "release_acts_as_pipeline" {
   service_account_id = google_service_account.pipeline.name
