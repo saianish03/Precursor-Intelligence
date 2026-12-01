@@ -692,6 +692,8 @@ resource "google_cloud_run_v2_service" "api" {
       # gcloud records itself here on each deploy.
       client,
       client_version,
+      # deploy-api.yml names each revision (precursor-api-<sha>-<run>); an apply must not try to take the name back.
+      template[0].revision,
     ]
 
     precondition {
@@ -709,4 +711,54 @@ resource "google_cloud_run_v2_service_iam_member" "api_public" {
   name     = google_cloud_run_v2_service.api[0].name
   role     = "roles/run.invoker"
   member   = "allUsers"
+}
+
+# The Deploy API workflow (L9, .github/workflows/deploy-api.yml) deploys a sha to precursor-api with no traffic,
+# smoke-tests it and then moves the traffic, as this account. Only runs on apply_branches can act as it, like
+# sa-release, and api_deployer_from_workflow ties it to deploy-api.yml alone. A separate account, so a leaked
+# sa-deployer or sa-release token can't change the service, and this one can't push images or touch the VM.
+resource "google_service_account" "api_deployer" {
+  account_id   = "sa-api-deployer"
+  display_name = "Cloud Run precursor-api deploys (Deploy API workflow, merged branches only)"
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "google_service_account_iam_member" "api_deployer_from_workflow" {
+  for_each = toset(var.apply_branches)
+
+  service_account_id = google_service_account.api_deployer.name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "${module.wif.workflow_principal_set}/${var.github_subject}:ref:refs/heads/${each.key}:${var.github_repository}/.github/workflows/deploy-api.yml@refs/heads/${each.key}"
+}
+
+# run.developer on the one service, not the project: deploy a revision, tag it and move the traffic. It can't change
+# the service's IAM (run.admin can), so it can't take allUsers away or let anyone else deploy. Like api_public, it
+# exists only once the service does.
+resource "google_cloud_run_v2_service_iam_member" "api_deployer" {
+  count = length(google_cloud_run_v2_service.api)
+
+  location = google_cloud_run_v2_service.api[0].location
+  name     = google_cloud_run_v2_service.api[0].name
+  role     = "roles/run.developer"
+  member   = "serviceAccount:${google_service_account.api_deployer.email}"
+}
+
+# A new revision runs as sa-api, so deploying one needs actAs on sa-api (no token: that is TokenCreator), and on no
+# other account.
+resource "google_service_account_iam_member" "api_deployer_acts_as_api" {
+  service_account_id = google_service_account.api.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.api_deployer.email}"
+}
+
+# The workflow checks that a sha's api image exists, and picks main-<sha> over <sha> on main (the cleanup keeps only
+# the former), before it deploys. Read only, on the one repository; Cloud Run's own service agent pulls the image.
+resource "google_artifact_registry_repository_iam_member" "api_deployer_reads" {
+  location   = module.artifact_registry.location
+  repository = module.artifact_registry.name
+  role       = "roles/artifactregistry.reader"
+  member     = "serviceAccount:${google_service_account.api_deployer.email}"
 }
