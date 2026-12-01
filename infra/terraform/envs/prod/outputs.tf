@@ -61,3 +61,23 @@ output "vm_data_disk" {
   description = "Postgres's data disk; it outlives the VM."
   value       = google_compute_disk.pgdata.name
 }
+
+output "api_service_account" {
+  description = "What precursor-api runs as (L1)."
+  value       = google_service_account.api.email
+}
+
+output "agents_cache_bucket" {
+  description = "The agents' answer cache and daily counter: PI_AGENTS_CACHE_BUCKET."
+  value       = module.agents_cache_bucket.name
+}
+
+output "api_allowlist_secret" {
+  description = "The sign-in allowlist; its value is added by hand (gcp-bootstrap.md)."
+  value       = google_secret_manager_secret.api_allowlist.secret_id
+}
+
+output "api_url" {
+  description = "precursor-api's URL; null until var.api_image_tag is set."
+  value       = one(google_cloud_run_v2_service.api[*].uri)
+}
