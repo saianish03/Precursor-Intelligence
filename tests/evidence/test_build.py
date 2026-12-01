@@ -178,6 +178,14 @@ def test_a_repeated_ccn_in_the_vintages_files_is_refused(month, key):
 
 
 @pytest.mark.parametrize("key", [IDENTITY, PROVIDER])
+def test_an_empty_provider_file_is_refused(month, key):
+    rewrite(month, key, lambda df: df.head(0))
+    with pytest.raises(MlInputError, match="is empty"):
+        build(month)
+    assert not month.store.exists(POINTER)
+
+
+@pytest.mark.parametrize("key", [IDENTITY, PROVIDER])
 def test_a_provider_file_of_another_cutoff_is_refused(month, key):
     rewrite(month, key, lambda df: df.with_columns(cutoff_date=pl.lit(date(2026, 9, 1))))
     with pytest.raises(MlInputError, match="cutoff_date other than"):

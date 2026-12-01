@@ -177,7 +177,9 @@ def _facilities(silver: SilverReader, v: str, scored: pl.Series) -> pl.DataFrame
     identity = silver.read("provider_identity_by_vintage", v, [*columns[:-1], "cutoff_date"])
     beds = silver.read("provider_by_vintage", v, ["ccn", "certified_beds", "cutoff_date"])
     for name, df in (("provider_identity_by_vintage", identity), ("provider_by_vintage", beds)):
-        if df.height and set(df["cutoff_date"].unique().to_list()) != {cutoff}:
+        if df.height == 0:  # every facility would show without a name, and nothing would fail
+            raise MlInputError(f"silver/{name} vintage {v} is empty")
+        if set(df["cutoff_date"].unique().to_list()) != {cutoff}:
             raise MlInputError(f"silver/{name} vintage {v} has a cutoff_date other than {cutoff}")
         if df["ccn"].n_unique() != df.height:
             raise MlInputError(f"silver/{name} vintage {v} has more than one row for a CCN")
