@@ -1,0 +1,60 @@
+"""cms_nh_agents (AGENTS_PLAN L10): scheduled on cms_nh_scores, created paused; build_evidence, then build_corpus, each
+one `agents` command in the pipeline image. Runs in the airflow image (conftest.py)."""
+
+from datetime import timedelta
+
+import pytest
+from airflow.models.dagbag import DagBag
+from utils.alerts import on_dag_failure
+from utils.pipeline_operator import HEAVY_POOL, PipelineDockerOperator
+
+DAG_ID = "cms_nh_agents"
+
+
+@pytest.fixture(scope="module")
+def dag(dags_dir):
+    mp = pytest.MonkeyPatch()
+    mp.setenv("PI_PIPELINE_ENV", "dev")
+    bag = DagBag(dag_folder=str(dags_dir), include_examples=False)
+    mp.undo()
+    assert bag.import_errors == {}
+    return bag.dags[DAG_ID]
+
+
+def test_schedule_and_params(dag):
+    # started by cms_nh_ml's publish through the asset, or by hand; never on a clock
+    assert [a.name for _, a in dag.timetable.asset_condition.iter_assets()] == ["cms_nh_scores"]
+    assert dag.catchup is False and dag.max_active_runs == 1
+    assert dag.is_paused_upon_creation is True
+    assert dag.default_args["retries"] == 2
+    callbacks = dag.on_failure_callback
+    assert on_dag_failure in (callbacks if isinstance(callbacks, list) else [callbacks])
+    assert set(dag.params) == {"v"}
+    assert dag.params["v"] is None  # the newest published month
+    assert "agents" in dag.tags
+
+
+def test_the_tasks_are_the_agents_commands_in_order(dag):
+    tasks = {t.task_id: t for t in dag.tasks}
+    assert set(tasks) == {"build_evidence", "build_corpus"}
+    for task in tasks.values():
+        assert isinstance(task, PipelineDockerOperator), task.task_id
+        assert task.pool != HEAVY_POOL  # MBs, not GBs: it never waits for gold or a fit
+    evidence = tasks["build_evidence"].command
+    assert evidence.startswith("precursor-pipeline agents build-evidence ")
+    assert "{{ '--v ' ~ params.v if params.v else '' }}" in evidence
+    assert evidence.endswith("--env dev --run-id {{ run_id }}")
+    # build-corpus publishes a new version only when its passages change; it takes no run id
+    assert tasks["build_corpus"].command == "precursor-pipeline agents build-corpus --env dev"
+    assert tasks["build_corpus"].upstream_task_ids == {"build_evidence"}
+    assert tasks["build_evidence"].upstream_task_ids == set()
+
+
+def test_every_task_and_the_run_have_a_time_limit(dag):
+    # a hung task fails (and retries) instead of keeping the VM up; the run's backstop outlasts both hanging
+    assert {t.execution_timeout for t in dag.tasks} == {timedelta(minutes=30)}
+    worst = sum(
+        ((t.retries + 1) * t.execution_timeout + t.retries * t.retry_delay for t in dag.tasks),
+        timedelta(),
+    )
+    assert dag.dagrun_timeout == timedelta(hours=4) and dag.dagrun_timeout > worst

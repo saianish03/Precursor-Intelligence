@@ -103,8 +103,8 @@ MLflow runs on the VM since ML Phase 2's item 2 (section 11), and `cms_nh_ml` si
 
     It also starts Dependabot, which reads `.github/dependabot.yml` only from `main`, and gives the Deploy workflow
     its Run button in the Actions tab.
-- **A deploy waits for runs:** it doesn't replace the stack while a run of `cms_nh_pipeline`, `cms_nh_ml` or
-  `cms_nh_release_check` is running or queued, and emails after 6 hours of waiting.
+- **A deploy waits for runs:** it doesn't replace the stack while a run of `cms_nh_pipeline`, `cms_nh_ml`,
+  `cms_nh_agents` or `cms_nh_release_check` is running or queued, and emails after 6 hours of waiting.
 - **When it fails,** it emails `[pi-airflow VM] deploy of … failed …`, puts back the last good release if it got
   that far, and doesn't retry until `pi-release` changes or someone runs `sudo pi-deploy now`. Look at
   `sudo pi-deploy status` and `journalctl -u pi-deploy -n 50`.

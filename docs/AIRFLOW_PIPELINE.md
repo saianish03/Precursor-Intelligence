@@ -296,6 +296,7 @@ It would work on a demo day. The table lists what this implementation does inste
 |---|---|
 | `dags/cms_nh_pipeline.py` | the DAG |
 | `dags/cms_nh_ml.py` | the ML DAG (`precursor-pipeline ml decide` … `monitor`, then the `notify` email; ML spec §15) |
+| `dags/cms_nh_agents.py` | the agents' batch step on `cms_nh_scores` (`precursor-pipeline agents build-evidence`, then `build-corpus`; AGENTS_PLAN L10) |
 | `dags/utils/pipeline_operator.py` | `PipelineDockerOperator`, `docker_kwargs()`, the JSON result parser |
 | `docker/pipeline.Dockerfile`, `docker/airflow.Dockerfile`, `docker/mlflow.Dockerfile`, `.dockerignore` | the three images: the pipeline tasks, the Airflow services and the MLflow server (CI builds all three; CD pushes the first two, since MLflow runs only on laptop stacks until Phase 2) |
 | `docker/airflow-local/docker-compose.yaml`, `init-db.sh`, `.env.example` | the stack (the first two are also baked into the Airflow image for the VM) |
@@ -366,6 +367,7 @@ None of these blocks the DAG. They are outside the DAG wiring (gold code, Terraf
 - **Only `build_gold` had a time limit.** **Fixed (L5, 2026-11-21):** every other task stops after 60 min (T25's slowest, `load_bronze`, took 9.6 min on the VM and 18.6 min on the laptop) and `release_lock` after 10 min. A timeout is retried like exit 1, and the failure alert names the task. The run itself stops after 8 h (`dagrun_timeout`): longer than gold hanging on all 3 tries plus the rest of a full backfill, so a hang fails as its own task first. (Raising `PI_GOLD_TIMEOUT_MINUTES` above about 140 min would let the run's limit fire first.)
   - **A timed-out run keeps the lock.** On `dagrun_timeout`, Airflow 3.1.8 marks the run failed and skips every unfinished task, the `release_lock` teardown too, then calls the failure callback: the email says `run failed: see the run` and `Reason: timed_out`. The next run takes the lock over after 12 h; to start one sooner, free it with `precursor-ingest lock release --run-id <the timed-out run's id> --force` (in a pipeline container on the task network).
   - **`cms_nh_ml`:** 60 min for every task except `train`, `tune` and `evaluate` (45, 90 and 60 min), and 4 h for the run. It takes no run lock.
+  - **`cms_nh_agents`:** 30 min for each of its two tasks, and 4 h for the run. It takes no run lock.
 - **`cms_nh_gold` means published, not verified.**
   - **What:** the asset is emitted on every successful gold run, even when nothing changed. Gold stays `verified: false` until the spec §11 verification gate exists.
   - **Fix:** any DAG triggered by this asset (training) must check `gold/_current.json` (`verified`, `dataset_version`) first.
