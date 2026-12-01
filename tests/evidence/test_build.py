@@ -1,6 +1,7 @@
 """E2: build-evidence writes a month the agents' reader accepts, from published scores and the month's silver only,
 and moves the pointer last."""
 
+import hashlib
 import json
 from datetime import date
 
@@ -66,6 +67,7 @@ def test_builds_a_month_the_reader_accepts(month):
             "chain_scores",
             "citations",
             "penalties",
+            "facilities",
             "ops_gates",
             "ops_evaluation",
             "ops_status",
@@ -129,8 +131,98 @@ def test_changed_scores_are_refused(month):
         build(month)
 
 
-def test_a_missing_silver_partition_is_refused(month):
-    month.store.local_path(f"silver/penalties_by_vintage/vintage={V}/part-0.parquet").unlink()
+def test_facilities_hold_each_scored_facilitys_name_and_beds_from_the_vintage(month):
+    build(month)
+    source = ParquetEvidenceSource.open(month.store, PREFIX)
+    rows = source.rows("facilities", "ccn", [*CCNS, "ZZ9999"]).sort("ccn")
+    assert rows["ccn"].to_list() == sorted(CCNS)  # the unscored facility is left out
+    first = rows.filter(pl.col("ccn") == CCNS[0]).row(0, named=True)
+    assert (first["provider_name"], first["certified_beds"]) == (f"Home {CCNS[0]}", 100.0)
+
+
+IDENTITY = f"silver/provider_identity_by_vintage/vintage={V}/part-0.parquet"
+PROVIDER = f"silver/provider_by_vintage/vintage={V}/part-0.parquet"
+
+
+def rewrite(month, key, change):
+    month.store.put_bytes(
+        key, parquet(change(pl.read_parquet(month.store.local_path(key)))), overwrite=True
+    )
+
+
+@pytest.mark.parametrize(
+    ("dropped", "name", "beds"),
+    [
+        ([IDENTITY], None, 101.0),
+        ([PROVIDER], f"Home {CCNS[1]}", None),
+        ([IDENTITY, PROVIDER], None, None),
+    ],
+)
+def test_a_scored_facility_missing_from_the_vintages_files_gets_nulls(month, dropped, name, beds):
+    for key in dropped:
+        rewrite(month, key, lambda df: df.filter(pl.col("ccn") != CCNS[1]))
+    build(month)
+    row = ParquetEvidenceSource.open(month.store, PREFIX).rows("facilities", "ccn", [CCNS[1]])
+    assert (row.row(0, named=True)["provider_name"], row.row(0, named=True)["certified_beds"]) == (
+        name,
+        beds,
+    )
+
+
+@pytest.mark.parametrize("key", [IDENTITY, PROVIDER])
+def test_a_repeated_ccn_in_the_vintages_files_is_refused(month, key):
+    rewrite(month, key, lambda df: pl.concat([df, df.head(1)]))
+    with pytest.raises(MlInputError, match="more than one row"):
+        build(month)
+    assert not month.store.exists(POINTER)
+
+
+@pytest.mark.parametrize("key", [IDENTITY, PROVIDER])
+def test_an_empty_provider_file_is_refused(month, key):
+    rewrite(month, key, lambda df: df.head(0))
+    with pytest.raises(MlInputError, match="is empty"):
+        build(month)
+    assert not month.store.exists(POINTER)
+
+
+@pytest.mark.parametrize("key", [IDENTITY, PROVIDER])
+def test_a_provider_file_of_another_cutoff_is_refused(month, key):
+    rewrite(month, key, lambda df: df.with_columns(cutoff_date=pl.lit(date(2026, 9, 1))))
+    with pytest.raises(MlInputError, match="cutoff_date other than"):
+        build(month)
+
+
+def test_the_manifest_carries_the_scores_model_fields(month):
+    build(month)
+    m = ParquetEvidenceSource.open(month.store, PREFIX).manifest
+    assert (m.model_name, m.candidate, m.scored_at, m.stale_refresh) == (
+        "precursor_y_g12",
+        "ensemble",
+        "2026-10-16T00:00:00Z",
+        False,
+    )
+
+
+def test_a_build_replaces_one_written_before_the_model_fields_existed(month):
+    build(month)
+    pointer = json.loads(month.store.open_read(POINTER).read())
+    key = f"{served(month.store)}evidence_manifest.json"
+    old = json.loads(month.store.open_read(key).read())
+    for field in ("model_name", "candidate", "scored_at", "stale_refresh"):
+        del old[field]
+    raw = json.dumps(old).encode()
+    month.store.put_bytes(key, raw, overwrite=True)
+    pointer["evidence_manifest_sha256"] = hashlib.sha256(raw).hexdigest()
+    month.store.put_bytes(POINTER, json.dumps(pointer).encode(), overwrite=True)
+    build(month, built_at="t2")
+    assert json.loads(month.store.open_read(POINTER).read())["build"] != pointer["build"]
+
+
+@pytest.mark.parametrize(
+    "table", ["penalties_by_vintage", "provider_identity_by_vintage", "provider_by_vintage"]
+)
+def test_a_missing_silver_partition_is_refused(month, table):
+    month.store.local_path(f"silver/{table}/vintage={V}/part-0.parquet").unlink()
     with pytest.raises(MlInputError, match="no partition for vintage"):
         build(month)
 
