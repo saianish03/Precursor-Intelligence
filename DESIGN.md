@@ -280,6 +280,21 @@ focus to what made it. Hovering or focusing a chip outside its record previews t
 cites the records it counts (its surveys, citations or fine) as chips, the first three shown, only when they add up to
 its value. The colour change takes 200ms and is disabled when reduced motion is set.
 
+### Case in Brief
+The facility's case in up to four sentences, counted in code from the page's own records: the top three raising
+drivers, the 36-month citation history (G to L count, immediate jeopardy versus actual harm, surveys, the latest),
+the fines and payment denials, and the chain. Every clause ends in its chips, the first three then "n more"; a
+sentence with nothing to cite (an independent facility's chain) is left out, never stated uncited. Its note says
+"from this month's records, no AI", and it is set in Public Sans: it is the record, and Merriweather stays for the AI's
+reading of it, which sits below when it ships. It heads the right column on wide screens and comes straight after the
+header on phones and on paper. A text button under it prints the page.
+
+### On Paper
+Printing (the button or Ctrl+P) draws every citation and every record a driver counts, hides the rail, the mark bar
+and the controls, keeps the colour that carries meaning (severity tiles, bars, the decile meter), prints chips as plain
+mono IDs, keeps a table row or a driver whole on one page, and writes the facility, CCN, data month, model version and
+caveat in every page's bottom margin. A marked record is kept in the URL (`#mark=<id>`), so a link opens with it marked.
+
 ### Fixed-Scale Marks
 - **Decile meter:** ten 6px by 12px cells, 1px apart. The facility's tenth is filled from the decile ramp, the rest are soft rule, and risk grows to the right. The text label is always present (visually from 640px, otherwise for screen readers only).
 - **Bar:** an 8px track in soft rule with a fill on a fixed 0-to-max scale. The value is always shown as text too; a driver's is its signed contribution beside the bar, with a true minus sign.

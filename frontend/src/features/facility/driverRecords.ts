@@ -1,6 +1,7 @@
 import type { Schemas } from "@/api/client"
 import { shortId as tail } from "@/components/evidence"
 import { fmtMoney, isHarm } from "@/lib/format"
+import { stateName } from "@/lib/states"
 import { citationSummary, penaltySummary } from "./Citations"
 
 type Citation = Schemas["Citation"]
@@ -9,6 +10,9 @@ type Citation = Schemas["Citation"]
  * carried here because the record's row may not be drawn yet (past the table's first 15).
  */
 export type Cited = { id: string; label: string; summary: string }
+
+/** A driver or a sentence shows this many of its records, then "n more": one driver can count 19 surveys. */
+export const FIRST_CITED = 3
 
 const ABUSE = "Freedom from Abuse, Neglect, and Exploitation Deficiencies"
 const DAY_MS = 86_400_000
@@ -72,4 +76,11 @@ export function driverRecords(r: Schemas["Reason"], p: Schemas["FacilityProfile"
     }
   })()
   return cited.length > 0 && value === r.feature_value ? cited : []
+}
+
+/** A driver in the reader's words: "Located in Illinois", not "state IL"; no "(%)" where the value carries the unit. */
+export function driverText(r: Schemas["Reason"]) {
+  if (r.feature === "state" && r.feature_value) return { label: "Located in", value: stateName(r.feature_value) }
+  const label = r.label.replace(/ \((%|\$)\)$/, "")
+  return { label: label.charAt(0).toUpperCase() + label.slice(1), value: r.feature_value ?? "not reported" }
 }

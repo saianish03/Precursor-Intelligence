@@ -1,21 +1,23 @@
-import { useState } from "react"
+import { useContext, useMemo, useState } from "react"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import { Link, useLocation, useParams } from "react-router"
 import { ApiError, type Schemas } from "@/api/client"
 import { useFacility, useStatus } from "@/api/queries"
 import { EvidenceChip, EvidenceProvider, MarkBar, useRecord } from "@/components/evidence"
 import { Empty, ErrorPanel, Skeleton, TableSkeleton } from "@/components/states"
-import { Bar, DecileMeter, Section, td, useDocumentTitle } from "@/components/ui"
+import { Bar, DecileMeter, ExpandAll, Section, td, useDocumentTitle, usePrinting } from "@/components/ui"
 import { chanceInWords, decileLabel, displayName, fmtInt, fmtMonth, fmtP, fmtPct, fmtSigned, titleCase } from "@/lib/format"
-import { stateName } from "@/lib/states"
 import type { FromList } from "../facilities/FacilityTable"
 import { CitationStrip, CitationTable, PenaltyTable, SeverityGrid } from "./Citations"
-import { driverRecords, type Cited } from "./driverRecords"
+import { CaseBrief } from "./CaseBrief"
+import { driverRecords, driverText, FIRST_CITED, type Cited } from "./driverRecords"
 
 export function FacilityPage() {
   const { ccn = "" } = useParams()
   const valid = /^[0-9A-Z]{6}$/.test(ccn)
   const profile = useFacility(ccn, valid)
+  const printing = usePrinting()
+  const records = useMemo(() => profile.data && recordIds(profile.data), [profile.data])
   if (!valid) return <Empty title={`"${ccn}" isn't a CCN`}>A CCN is 6 characters, digits and capital letters.</Empty>
   if (profile.error instanceof ApiError && profile.error.status === 404)
     return (
@@ -27,12 +29,24 @@ export function FacilityPage() {
   if (!profile.data) return <ProfileSkeleton />
   return (
     // keyed by facility: stepping to the next one starts with no mark
-    <EvidenceProvider key={ccn}>
-      <Profile p={profile.data} />
+    <EvidenceProvider key={ccn} records={records}>
+      <ExpandAll.Provider value={printing}>
+        <Profile p={profile.data} />
+      </ExpandAll.Provider>
       <MarkBar />
     </EvidenceProvider>
   )
 }
+
+/** Every evidence id the profile holds: a #mark= link to any other one says it isn't on this page. */
+const recordIds = (p: Schemas["FacilityProfile"]) =>
+  new Set([
+    p.score.evidence_id,
+    ...p.reasons.map((r) => r.evidence_id),
+    ...p.citations.map((c) => c.evidence_id),
+    ...p.penalties.map((x) => x.evidence_id),
+    ...(p.chain ? [p.chain.evidence_id ?? `chain:${p.chain.chain_id}`] : []),
+  ])
 
 function Profile({ p }: { p: Schemas["FacilityProfile"] }) {
   const f = p.facility
@@ -81,8 +95,10 @@ function Profile({ p }: { p: Schemas["FacilityProfile"] }) {
       </header>
       {from && <Steps from={from} ccn={f.ccn} />}
 
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_400px]">
-        <div className="grid min-w-0 content-start gap-8">
+      {/* the case first in reading order (and on phones and paper); on wide screens it heads the right column */}
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-[auto_1fr]">
+        <CaseBrief p={p} className="lg:col-start-2 lg:row-start-1" />
+        <div className="grid min-w-0 content-start gap-8 lg:col-start-1 lg:row-span-2 lg:row-start-1">
           <Section title="What moves the score" note="contribution to the model's log-odds">
             <p className="mb-3 max-w-prose text-sm text-muted">
               Associations, not causes: the model learned them from past CMS data, so a factor can lower the estimate
@@ -99,7 +115,7 @@ function Profile({ p }: { p: Schemas["FacilityProfile"] }) {
             <PenaltyTable penalties={p.penalties} />
           </Section>
         </div>
-        <aside className="grid content-start gap-8 lg:sticky lg:top-4 lg:self-start">
+        <aside className="grid content-start gap-8 lg:sticky lg:top-4 lg:col-start-2 lg:row-start-2 lg:self-start">
           <Section title="About this score">
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
               <dt className="text-muted">Month</dt>
@@ -126,6 +142,13 @@ function Profile({ p }: { p: Schemas["FacilityProfile"] }) {
           {p.chain && <ChainPanel chain={p.chain} ccn={f.ccn} name={f.chain_name} />}
         </aside>
       </div>
+      {/* on paper, in every page's bottom margin (CSS page margin boxes): what this is, and from when. The colour is
+          --color-muted written out: a page margin box doesn't see the page's custom properties. */}
+      <style media="print">
+        {`@page { @bottom-left { content: ${JSON.stringify(
+          `${displayName(f.name) || `CCN ${f.ccn}`} · CCN ${f.ccn} · data as of ${month} · model v${p.data_as_of.model_version} · A model estimate from CMS data, not a prediction that a citation will occur.`,
+        )}; font: 8pt "Public Sans Variable", sans-serif; color: #55606e } }`}
+      </style>
     </>
   )
 }
@@ -175,20 +198,12 @@ function DriverList({ title, rows, max, color }: { title: string; rows: Driver[]
   )
 }
 
-const FIRST_CITED = 3 // a driver can count 19 surveys; the rest wait behind "n more"
-
-/** A driver in the reader's words: "Located in Illinois", not "state IL"; no "(%)" where the value carries the unit. */
-function driverText(r: Schemas["Reason"]) {
-  if (r.feature === "state" && r.feature_value) return { label: "Located in", value: stateName(r.feature_value) }
-  const label = r.label.replace(/ \((%|\$)\)$/, "")
-  return { label: label.charAt(0).toUpperCase() + label.slice(1), value: r.feature_value ?? "not reported" }
-}
-
 function DriverRow({ r, max, color }: { r: Driver; max: number; color: string }) {
   const { label, value } = driverText(r)
   const rec = useRecord(r.evidence_id, `${label} ${value}`)
   const [all, setAll] = useState(false)
-  const cited = all ? r.cited : r.cited.slice(0, FIRST_CITED)
+  const expand = useContext(ExpandAll)
+  const cited = all || expand ? r.cited : r.cited.slice(0, FIRST_CITED)
   return (
     <li
       {...rec}
@@ -289,7 +304,7 @@ function Steps({ from, ccn }: { from: FromList; ccn: string }) {
       <span />
     )
   return (
-    <nav aria-label="Facilities in this list" className="-mt-3 mb-6 flex items-baseline justify-between gap-4 text-sm">
+    <nav aria-label="Facilities in this list" className="-mt-3 mb-6 flex print:hidden items-baseline justify-between gap-4 text-sm">
       {step(from.list[at - 1], "Previous", "prev")}
       <span className="text-muted">
         {at + 1} of {from.list.length}
