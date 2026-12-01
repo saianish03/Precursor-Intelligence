@@ -1,0 +1,343 @@
+# C4 (docs/AGENTS_PLAN.md): the agents' metrics, alerts and dashboard, from the JSON lines C2 writes to stdout
+# (src/precursorintelligence/agents/logline.py). On Cloud Run each line is a log entry with the fields under
+# jsonPayload: one `llm_call` line per model call and one `agent_run` line per agent run.
+#
+# The service is matched by name only, so this file needs nothing from the resource that creates it: the metrics exist
+# from the first apply and start counting when precursor-api writes its first line. A log-based metric counts only
+# entries written after it was created. tests/agents/test_observability_tf.py checks that every field used here is a
+# field of CallLine or RunLine, and that the budget below matches configs/agents_runtime.yaml.
+#
+# This file's variables live here, not in variables.tf, so the two can change apart.
+
+variable "agents_daily_budget_usd" {
+  description = "The agents' daily spend stop: must equal cost_control.daily_spend_stop_usd in configs/agents_runtime.yaml (a test checks)."
+  type        = number
+  default     = 2.0
+}
+
+variable "spend_alert_fraction" {
+  description = "The spend alert fires at this fraction of agents_daily_budget_usd, before D3's spend stop refuses runs at the full budget."
+  type        = number
+  default     = 0.75
+}
+
+variable "fallback_alert_rate" {
+  description = "The fallback alert fires when more than this share of the last hour's runs that reached the model fell back."
+  type        = number
+  default     = 0.05
+}
+
+variable "fallback_alert_min_runs" {
+  description = "The fallback alert needs at least this many runs that reached the model in the last hour; with fewer, one fallback reads as a large rate (infra/README.md)."
+  type        = number
+  default     = 20
+}
+
+variable "alert_notification_channels" {
+  description = "Notification channel IDs (projects/<p>/notificationChannels/<id>) for the agents' alerts. Empty: an alert opens an incident in the console and notifies no one. Channels are made by hand, since email addresses stay out of this repository."
+  type        = list(string)
+  default     = []
+}
+
+locals {
+  agents_service = "precursor-api"
+
+  # Every metric reads only this service's lines.
+  agents_log_filter = join(" AND ", [
+    "resource.type=\"cloud_run_revision\"",
+    "resource.labels.service_name=\"${local.agents_service}\"",
+  ])
+
+  # The PromQL names of the metrics below: logging.googleapis.com/user/<name>, with "/" and "." as "_".
+  promql = {
+    calls  = "logging_googleapis_com:user_agents_llm_calls"
+    errors = "logging_googleapis_com:user_agents_llm_call_errors"
+    runs   = "logging_googleapis_com:user_agents_runs"
+    cost   = "logging_googleapis_com:user_agents_cost_usd_sum" # the distribution's running sum
+  }
+
+  # Runs that reached the model, the fallback rate's denominator. A cache hit or a capped run made no call.
+  model_runs = "sum(increase(${local.promql.runs}{outcome=~\"answered|fallback|error\"}[1h]))"
+
+  # The spend alert's threshold, and the alerts' wording ("$1.50", "75%"). format() because "$${" is HCL's escape
+  # for a literal "${".
+  spend_alert_usd = var.agents_daily_budget_usd * var.spend_alert_fraction
+  text = {
+    budget       = format("$%.2f", var.agents_daily_budget_usd)
+    spend_at     = format("$%.2f", var.agents_daily_budget_usd * var.spend_alert_fraction)
+    spend_pct    = format("%g%%", var.spend_alert_fraction * 100)
+    fallback_pct = format("%g%%", var.fallback_alert_rate * 100)
+  }
+}
+
+# One count per model call, by agent and model.
+resource "google_logging_metric" "agents_llm_calls" {
+  name        = "agents/llm_calls"
+  description = "Agent model calls (C2 llm_call lines from ${local.agents_service})"
+  filter      = "${local.agents_log_filter} AND jsonPayload.event=\"llm_call\""
+
+  metric_descriptor {
+    metric_kind = "DELTA"
+    value_type  = "INT64"
+    labels {
+      key = "agent"
+    }
+    labels {
+      key = "model"
+    }
+  }
+
+  label_extractors = {
+    agent = "EXTRACT(jsonPayload.agent)"
+    model = "EXTRACT(jsonPayload.model)"
+  }
+}
+
+# The calls that failed. A call line has severity WARNING exactly when it carries an error (logline.call_line), which is
+# simpler to match than a field that is null on every other line.
+resource "google_logging_metric" "agents_llm_call_errors" {
+  name        = "agents/llm_call_errors"
+  description = "Agent model calls that failed (C2 llm_call lines with an error, from ${local.agents_service})"
+  filter      = "${local.agents_log_filter} AND jsonPayload.event=\"llm_call\" AND severity=\"WARNING\""
+
+  metric_descriptor {
+    metric_kind = "DELTA"
+    value_type  = "INT64"
+    labels {
+      key = "agent"
+    }
+    labels {
+      key = "model"
+    }
+  }
+
+  label_extractors = {
+    agent = "EXTRACT(jsonPayload.agent)"
+    model = "EXTRACT(jsonPayload.model)"
+  }
+}
+
+# One count per agent run, by agent and outcome (answered, cache_hit, fallback, capped, error). Fallbacks are the
+# runs with outcome="fallback", so this one metric gives both sides of the fallback rate.
+resource "google_logging_metric" "agents_runs" {
+  name        = "agents/runs"
+  description = "Agent runs by outcome (C2 agent_run lines from ${local.agents_service})"
+  filter      = "${local.agents_log_filter} AND jsonPayload.event=\"agent_run\""
+
+  metric_descriptor {
+    metric_kind = "DELTA"
+    value_type  = "INT64"
+    labels {
+      key = "agent"
+    }
+    labels {
+      key = "outcome"
+    }
+  }
+
+  label_extractors = {
+    agent   = "EXTRACT(jsonPayload.agent)"
+    outcome = "EXTRACT(jsonPayload.outcome)"
+  }
+}
+
+# Each call's cost estimate, as a distribution: its sum is the spend. From the call lines, not the run lines, so a nested
+# run's calls are counted once. The buckets only shape the histogram; the sum is exact.
+resource "google_logging_metric" "agents_cost_usd" {
+  name            = "agents/cost_usd"
+  description     = "Agent model call cost estimate in USD (C2 llm_call cost_usd, from ${local.agents_service})"
+  filter          = "${local.agents_log_filter} AND jsonPayload.event=\"llm_call\""
+  value_extractor = "EXTRACT(jsonPayload.cost_usd)"
+
+  metric_descriptor {
+    metric_kind = "DELTA"
+    value_type  = "DISTRIBUTION"
+    labels {
+      key = "agent"
+    }
+    labels {
+      key = "model"
+    }
+  }
+
+  label_extractors = {
+    agent = "EXTRACT(jsonPayload.agent)"
+    model = "EXTRACT(jsonPayload.model)"
+  }
+
+  bucket_options {
+    exponential_buckets {
+      num_finite_buckets = 32
+      growth_factor      = 2
+      scale              = 0.00001 # $0.00001 up to about $43 a call
+    }
+  }
+}
+
+# The fallback rate over the last hour, only once that hour has enough runs (fallback_alert_min_runs): with a handful
+# of runs, one fallback is already 20% or more. No fallback at all gives no numerator and so no alert.
+resource "google_monitoring_alert_policy" "agents_fallback_rate" {
+  display_name          = "Agents: fallback rate over ${local.text.fallback_pct}"
+  combiner              = "OR"
+  severity              = "WARNING"
+  notification_channels = var.alert_notification_channels
+
+  conditions {
+    display_name = "Fallback runs / runs that reached the model, last hour"
+    condition_prometheus_query_language {
+      query               = <<-EOT
+        (
+          sum(increase(${local.promql.runs}{outcome="fallback"}[1h])) / ${local.model_runs}
+          > ${var.fallback_alert_rate}
+        )
+        and
+        (${local.model_runs} >= ${var.fallback_alert_min_runs})
+      EOT
+      duration            = "0s"
+      evaluation_interval = "60s"
+    }
+  }
+
+  alert_strategy {
+    auto_close = "3600s"
+  }
+
+  documentation {
+    mime_type = "text/markdown"
+    content   = <<-EOT
+      More than ${local.text.fallback_pct} of the last hour's agent runs (at least ${var.fallback_alert_min_runs}
+      that reached the model) ended in the fallback template: the model failed, timed out, broke its budget or its
+      answers failed validation (docs/AGENTS_PLAN.md D4). Look at the `agent_run` lines with `outcome="fallback"` on
+      Cloud Run service `${local.agents_service}`, and the `llm_call` lines with an `error`, on the "Agents" dashboard.
+    EOT
+  }
+
+  depends_on = [google_logging_metric.agents_runs]
+}
+
+# Spend over the last 24 hours, at spend_alert_fraction of the daily budget: D3's spend stop already refuses runs at
+# the full budget, so the alert warns before that. The window rolls (any 24 hours), while D3's counter resets at
+# midnight UTC, so the two don't line up exactly: the alert can fire on spend split across two UTC days, and stays open
+# until the spend drops out of the window.
+resource "google_monitoring_alert_policy" "agents_daily_spend" {
+  display_name          = "Agents: spend over ${local.text.spend_pct} of the ${local.text.budget} daily budget"
+  combiner              = "OR"
+  severity              = "WARNING"
+  notification_channels = var.alert_notification_channels
+
+  conditions {
+    display_name = "Model call cost estimate, last 24 hours"
+    condition_prometheus_query_language {
+      query               = "sum(increase(${local.promql.cost}[24h])) > ${local.spend_alert_usd}"
+      duration            = "0s"
+      evaluation_interval = "300s"
+    }
+  }
+
+  alert_strategy {
+    auto_close = "86400s"
+  }
+
+  documentation {
+    mime_type = "text/markdown"
+    content   = <<-EOT
+      The agents' estimated model spend over the last 24 hours is over ${local.text.spend_at}
+      (${local.text.spend_pct} of the ${local.text.budget} daily spend stop in
+      `configs/agents_runtime.yaml`). At the full budget D3 answers 429 until midnight UTC. See cost by agent on the
+      "Agents" dashboard; the per-call lines are the `llm_call` lines on Cloud Run service `${local.agents_service}`.
+    EOT
+  }
+
+  depends_on = [google_logging_metric.agents_cost_usd]
+}
+
+locals {
+  # One dashboard chart: PromQL series, one point per step (min_alignment).
+  agents_charts = [
+    {
+      title = "Model calls per day, by model"
+      query = "sum by (model) (increase(${local.promql.calls}[1d]))"
+      step  = "86400s"
+      plot  = "STACKED_BAR"
+      label = "calls"
+    },
+    {
+      title = "Failed model calls per day, by model"
+      query = "sum by (model) (increase(${local.promql.errors}[1d]))"
+      step  = "86400s"
+      plot  = "STACKED_BAR"
+      label = "calls"
+    },
+    {
+      title = "Agent runs per day, by outcome"
+      query = "sum by (outcome) (increase(${local.promql.runs}[1d]))"
+      step  = "86400s"
+      plot  = "STACKED_BAR"
+      label = "runs"
+    },
+    {
+      title     = "Fallback rate, last hour (runs that reached the model)"
+      query     = "sum(increase(${local.promql.runs}{outcome=\"fallback\"}[1h])) / ${local.model_runs}"
+      step      = "3600s"
+      plot      = "LINE"
+      label     = "share"
+      threshold = var.fallback_alert_rate
+    },
+    {
+      title     = "Cost per day (USD)"
+      query     = "sum(increase(${local.promql.cost}[1d]))"
+      step      = "86400s"
+      plot      = "STACKED_BAR"
+      label     = "USD"
+      threshold = local.spend_alert_usd
+    },
+    {
+      title = "Cost per day by agent (USD)"
+      query = "sum by (agent) (increase(${local.promql.cost}[1d]))"
+      step  = "86400s"
+      plot  = "STACKED_BAR"
+      label = "USD"
+    },
+  ]
+}
+
+resource "google_monitoring_dashboard" "agents" {
+  dashboard_json = jsonencode({
+    displayName = "Agents"
+    mosaicLayout = {
+      columns = 48
+      tiles = [
+        for i, c in local.agents_charts : {
+          xPos   = (i % 2) * 24
+          yPos   = floor(i / 2) * 16
+          width  = 24
+          height = 16
+          widget = {
+            title = c.title
+            xyChart = {
+              dataSets = [{
+                timeSeriesQuery    = { prometheusQuery = c.query }
+                plotType           = c.plot
+                minAlignmentPeriod = c.step
+              }]
+              yAxis      = { label = c.label, scale = "LINEAR" }
+              thresholds = can(c.threshold) ? [{ value = c.threshold }] : []
+            }
+          }
+        }
+      ]
+    }
+  })
+
+  depends_on = [
+    google_logging_metric.agents_llm_calls,
+    google_logging_metric.agents_llm_call_errors,
+    google_logging_metric.agents_runs,
+    google_logging_metric.agents_cost_usd,
+  ]
+}
+
+output "agents_dashboard" {
+  description = "The C4 dashboard: console.cloud.google.com/monitoring/dashboards/builder/<the id after dashboards/>."
+  value       = google_monitoring_dashboard.agents.id
+}
