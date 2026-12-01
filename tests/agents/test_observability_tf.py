@@ -12,7 +12,8 @@ from pathlib import Path
 
 import yaml
 
-from precursorintelligence.agents.logline import CallLine, RunLine
+from precursorintelligence.agents.logline import CallLine, RunLine, call_line
+from precursorintelligence.agents.runner import CallLog
 
 ROOT = Path(__file__).resolve().parents[2]
 TF = (ROOT / "infra/terraform/envs/prod/observability.tf").read_text(encoding="utf-8")
@@ -69,3 +70,13 @@ def test_alert_defaults() -> None:
     assert int(_default("fallback_alert_min_runs")) == 20
     assert float(_default("spend_alert_fraction")) == 0.75
     assert _default("alert_notification_channels") == "[]"
+
+
+def test_a_call_line_is_warning_exactly_when_it_has_an_error() -> None:
+    # The errors metric counts WARNING llm_call lines, so call_line itself must set WARNING iff there is an error.
+    base = dict(
+        agent="demo", prompt_version=1, model="m", request_id="r", parent=None, call=1, phase="answer",
+        input_tokens=10, output_tokens=5, cost_usd=0.001, latency_ms=12.0, estimated=False, tool_calls=0,
+    )  # fmt: skip
+    assert call_line(CallLog(**base, error=None)).severity == "INFO"
+    assert call_line(CallLog(**base, error="ModelCallFailed: timeout")).severity == "WARNING"
