@@ -2,8 +2,8 @@
  "data_as_of": {
   "v": "2026-10",
   "score_month": "2026-10-01",
-  "model_version": 1,
-  "gold_run_id": "20261112T020010Z-543cdc"
+  "model_version": 2,
+  "gold_run_id": "t25-gold-2"
  },
  "facility": {
   "ccn": "445331",
@@ -33,7 +33,7 @@
    "feature": "certified_beds",
    "label": "certified beds",
    "feature_value": "240",
-   "contribution_logodds": 0.32828135264935737
+   "contribution_logodds": 0.3282813526493574
   },
   {
    "evidence_id": "reason:445331:2026-10:raises:2",
@@ -42,7 +42,7 @@
    "feature": "n_gplus_surveys_36m",
    "label": "surveys with harm-level (G–L) citations in the last 36 months",
    "feature_value": "2",
-   "contribution_logodds": 0.07578639051200083
+   "contribution_logodds": 0.07578639051200085
   },
   {
    "evidence_id": "reason:445331:2026-10:raises:3",
@@ -51,7 +51,7 @@
    "feature": "days_since_last_gplus",
    "label": "days since the last harm-level (G–L) citation",
    "feature_value": "506",
-   "contribution_logodds": 0.04524829355078166
+   "contribution_logodds": 0.04524829355078165
   },
   {
    "evidence_id": "reason:445331:2026-10:raises:4",
@@ -60,7 +60,7 @@
    "feature": "sev_points_24m",
    "label": "citation severity points in the last 24 months",
    "feature_value": "106",
-   "contribution_logodds": 0.04243482959977717
+   "contribution_logodds": 0.04243482959977718
   },
   {
    "evidence_id": "reason:445331:2026-10:raises:5",
@@ -78,7 +78,7 @@
    "feature": "state",
    "label": "state",
    "feature_value": "TN",
-   "contribution_logodds": -0.4660513481543014
+   "contribution_logodds": -0.4660513481543015
   },
   {
    "evidence_id": "reason:445331:2026-10:lowers:2",
@@ -87,7 +87,7 @@
    "feature": "state_gplus_rate_12m",
    "label": "share of the state's facilities with harm-level citations in the last 12 months",
    "feature_value": "10%",
-   "contribution_logodds": -0.10649023710026524
+   "contribution_logodds": -0.10649023710026526
   },
   {
    "evidence_id": "reason:445331:2026-10:lowers:3",

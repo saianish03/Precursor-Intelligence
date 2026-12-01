@@ -225,9 +225,9 @@ stages:
       nfiles: 16
     - path: src/precursorintelligence/evidence
       hash: md5
-      md5: 09df61d07b3e3ab240c283329d333954.dir
-      size: 16583
-      nfiles: 3
+      md5: 83c69fd42f5c3df1eb04626228703c12.dir
+      size: 19638
+      nfiles: 4
     - path: src/precursorintelligence/gold
       hash: md5
       md5: a4f8c22c93f268253d7abafe455cbbe7.dir
@@ -274,7 +274,7 @@ stages:
     outs:
     - path: metrics/toy_ml.json
       hash: md5
-      md5: 9ebbfd0ce44d3e8de876b6a0d79c0671
+      md5: 5aa3caf67bfa6cb56ac38bbd561a6d33
       size: 2759
   toy_evidence:
     cmd: python scripts/dvc_toy_evidence.py data/toy_ml 
@@ -294,7 +294,7 @@ stages:
       size: 6790
     - path: metrics/toy_ml.json
       hash: md5
-      md5: 9ebbfd0ce44d3e8de876b6a0d79c0671
+      md5: 5aa3caf67bfa6cb56ac38bbd561a6d33
       size: 2759
     - path: scripts/dvc_toy_evidence.py
       hash: md5
@@ -322,9 +322,9 @@ stages:
       nfiles: 16
     - path: src/precursorintelligence/evidence
       hash: md5
-      md5: 09df61d07b3e3ab240c283329d333954.dir
-      size: 16583
-      nfiles: 3
+      md5: 83c69fd42f5c3df1eb04626228703c12.dir
+      size: 19638
+      nfiles: 4
     - path: src/precursorintelligence/gold
       hash: md5
       md5: a4f8c22c93f268253d7abafe455cbbe7.dir
