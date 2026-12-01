@@ -1,7 +1,7 @@
-import { useRef, useState, type KeyboardEvent } from "react"
+import { useContext, useRef, useState, type KeyboardEvent } from "react"
 import type { Schemas } from "@/api/client"
 import { EvidenceChip, shortId, useEvidenceMark, useRecord } from "@/components/evidence"
-import { Severity, severityLevel, td, th } from "@/components/ui"
+import { ExpandAll, Severity, severityLevel, td, th } from "@/components/ui"
 import { cn, fmtDate, fmtMoney, isHarm } from "@/lib/format"
 
 type Citation = Schemas["Citation"]
@@ -156,16 +156,17 @@ export function CitationTable({ citations }: { citations: Citation[] }) {
   const { marked } = useEvidenceMark()
   const [harmOnly, setHarmOnly] = useState(false)
   const [all, setAll] = useState(false)
+  const expand = useContext(ExpandAll)
   // A marked citation is always rendered, past the first 15 or outside the filter, so a mark never lands on nothing.
   const rows = citations.filter((c) => !harmOnly || isHarm(c.scope_severity) || c.evidence_id === marked)
   const markedOutsideFilter = harmOnly && rows.some((c) => c.evidence_id === marked && !isHarm(c.scope_severity))
   const markedAt = rows.findIndex((c) => c.evidence_id === marked)
   // Once a mark has drawn the older rows they stay drawn, so clearing it doesn't pull away the row being read.
   if (markedAt >= 15 && !all) setAll(true)
-  const shown = all || markedAt >= 15 ? rows : rows.slice(0, 15)
+  const shown = all || expand || markedAt >= 15 ? rows : rows.slice(0, 15)
   return (
     <>
-      <label className="mb-2 inline-flex items-center gap-2 text-sm">
+      <label className="mb-2 inline-flex items-center gap-2 text-sm print:hidden">
         <input type="checkbox" checked={harmOnly} onChange={(e) => setHarmOnly(e.target.checked)} />
         Only G to L citations
       </label>
@@ -191,7 +192,7 @@ export function CitationTable({ citations }: { citations: Citation[] }) {
         </table>
       </div>
       {rows.length > shown.length && (
-        <button type="button" onClick={() => setAll(true)} className="mt-2 font-semibold text-link hover:underline">
+        <button type="button" onClick={() => setAll(true)} className="mt-2 font-semibold text-link hover:underline print:hidden">
           Show all {rows.length} citations
         </button>
       )}
