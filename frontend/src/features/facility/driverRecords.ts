@@ -16,7 +16,9 @@ const DAY_MS = 86_400_000
 /**
  * The records on the page that a driver counts (formulas in configs/feature_registry.yaml), so the driver can cite
  * them. Only when they add up to the driver's own value: a feature computed from data the page doesn't show (history
- * older than 36 months, the surveys file) cites nothing rather than records that disagree with its number.
+ * older than 36 months) cites nothing rather than records that disagree with its number. The complaint-survey counts
+ * come from the surveys file; they're counted here from complaint citations, which match because CMS lists a
+ * complaint survey only when it's cited.
  */
 export function driverRecords(r: Schemas["Reason"], p: Schemas["FacilityProfile"]): Cited[] {
   const cutoff = p.data_as_of.score_month.slice(0, 10)
@@ -24,7 +26,8 @@ export function driverRecords(r: Schemas["Reason"], p: Schemas["FacilityProfile"
     const d = new Date(`${cutoff}T00:00:00Z`)
     d.setUTCMonth(d.getUTCMonth() - months)
     const from = d.toISOString().slice(0, 10)
-    return (date: string) => date >= from && date < cutoff
+    // the features' window (gold/features/common.py within()): after its first day, up to and including the cutoff
+    return (date: string) => date > from && date <= cutoff
   }
   // One record per survey date, its worst citation: the one the citation strip marks too.
   const surveys = (cs: Citation[]): Cited[] => {

@@ -35,4 +35,14 @@ describe("the records a driver counts", () => {
     expect(driverRecords({ ...reason(p, "n_cat_abuse_24m"), feature_value: "3" }, p)).toEqual([])
     expect(records(p, "state")).toEqual([])
   })
+
+  it("counts a window the way the features do: after its first day, up to and including the cutoff", () => {
+    // gold/features/common.py within(): cutoff - m < date <= cutoff. 555806's cutoff is 2026-10-01.
+    const p = p555806 as Profile
+    const abuse = (date: string) => ({ ...p.citations[0]!, deficiency_category: "Freedom from Abuse, Neglect, and Exploitation Deficiencies", survey_date: date, evidence_id: `citation:555806:${date}:F0600` })
+    const withEdges = { ...p, citations: [abuse("2026-10-01"), ...p.citations, abuse("2024-10-01")] }
+    // the cutoff day counts and the window's first day doesn't: 2 abuse citations, not 2 others
+    const cited = driverRecords({ ...reason(p, "n_cat_abuse_24m"), feature_value: "2" }, withEdges)
+    expect(cited.map((c) => c.id)).toEqual(["citation:555806:2026-10-01:F0600", "citation:555806:2025-09-19:F0605"])
+  })
 })

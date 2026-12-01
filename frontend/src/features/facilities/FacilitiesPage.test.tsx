@@ -21,6 +21,16 @@ describe("facilities: a book, chains, keys, sort and export", () => {
     expect(router.state.location.search).toBe("")
   })
 
+  it("reads a 5-digit CCN that lost its leading zero in a spreadsheet, and says so", async () => {
+    const user = userEvent.setup()
+    const { router } = renderAt("/facilities")
+    await user.click(await screen.findByRole("button", { name: "Paste a book of CCNs" }))
+    await user.type(screen.getByLabelText("CCNs, one per line or separated by commas"), "15009, 145584")
+    await user.click(screen.getByRole("button", { name: "Show these facilities" }))
+    expect(router.state.location.search).toBe("?ccns=015009%2C145584")
+    expect(screen.getByText("Read 15009 as 015009.")).toBeInTheDocument()
+  })
+
   it("filters by a chain from its link, and clears it", async () => {
     const user = userEvent.setup()
     const { router } = renderAt("/facilities")
@@ -85,6 +95,9 @@ describe("facilities: a book, chains, keys, sort and export", () => {
     await vi.waitFor(() => expect(blob).toBeDefined())
     const lines = (await blob!.text()).trim().split("\n")
     expect(lines[0]).toBe("ccn,name,city,state,chain_id,chain_name,beds,p,risk_percentile,risk_decile,score_month,model_version")
+    // the CCN as a text formula, so Excel keeps a leading zero and never reads 04E262 as a number
+    const first = facilities.items.find((r) => r.state === "IL")!.ccn
+    expect(lines[1]!.startsWith(`"=""${first}""",`)).toBe(true)
     expect(lines).toHaveLength(facilities.items.filter((r) => r.state === "IL").length + 1)
   })
 })

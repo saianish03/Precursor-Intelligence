@@ -6,7 +6,7 @@ import { useFacilities, useOverview, type FacilityQuery } from "@/api/queries"
 import { useSession } from "@/app/auth"
 import { Empty, ErrorPanel, TableSkeleton } from "@/components/states"
 import { PageTitle } from "@/components/ui"
-import { toCsv, download } from "@/lib/csv"
+import { asText, toCsv, download } from "@/lib/csv"
 import { decileLabel, displayName, fmtInt } from "@/lib/format"
 import { isShortcut } from "@/lib/keys"
 import { FacilityTable, type Sort } from "./FacilityTable"
@@ -189,14 +189,17 @@ function SearchForm({
   )
 }
 
-/** Splits pasted text into CCNs (any separator, any case), in order and without repeats, and what isn't one. */
+/**
+ * Splits pasted text into CCNs (any separator, any case), in order and without repeats, and what isn't one. A 5-digit
+ * number is a CCN a spreadsheet stored as a number, so it lost its leading zero (015009 became 15009): no CCN starts
+ * with 00 (state codes start at 01), so padding it is unambiguous. A CCN Excel turned into 4E+262 can't be recovered.
+ */
 export function parseBook(text: string) {
+  const isCcn = (t: string) => /^[0-9A-Z]{6}$/.test(t)
   const tokens = text.split(/[^0-9A-Za-z]+/).filter(Boolean)
-  const ccns = [...new Set(tokens.map((t) => t.toUpperCase()).filter((t) => /^[0-9A-Z]{6}$/.test(t)))]
-  return {
-    ccns,
-    rejected: tokens.filter((t) => !/^[0-9A-Z]{6}$/.test(t.toUpperCase())),
-  }
+  const padded = tokens.filter((t) => /^\d{5}$/.test(t))
+  const read = tokens.map((t) => (/^\d{5}$/.test(t) ? `0${t}` : t.toUpperCase()))
+  return { ccns: [...new Set(read.filter(isCcn))], rejected: tokens.filter((_, i) => !isCcn(read[i]!)), padded }
 }
 
 /** A book of facilities: paste CCNs, and the list shows only those, saying which aren't scored this month. */
@@ -233,8 +236,9 @@ function Book({ ccns, missing, onBook }: { ccns?: string; missing?: string[]; on
           className="mt-1 grid max-w-md gap-2"
           onSubmit={(e) => {
             e.preventDefault()
-            const { ccns: list, rejected } = parseBook(String(new FormData(e.currentTarget).get("book") ?? ""))
+            const { ccns: list, rejected, padded } = parseBook(String(new FormData(e.currentTarget).get("book") ?? ""))
             setNote([
+              ...(padded.length ? [`Read ${padded.map((t) => `${t} as 0${t}`).join(", ")}.`] : []),
               ...(rejected.length ? [`Not CCNs, left out: ${rejected.join(", ")}.`] : []),
               ...(list.length > BOOK_MAX ? [`Only the first ${BOOK_MAX} are used.`] : []),
             ])
@@ -299,7 +303,7 @@ function CsvButton({ query, total }: { query: FacilityQuery; total: number }) {
         "model_version",
       ]
       const body = rows.map((r) => [
-        r.ccn,
+        asText(r.ccn),
         r.name,
         r.city,
         r.state,
@@ -322,6 +326,7 @@ function CsvButton({ query, total }: { query: FacilityQuery; total: number }) {
   return (
     <span className="flex items-baseline gap-3">
       {error && <span className="font-semibold text-attn">{error}</span>}
+      <span className="hidden text-muted lg:inline">CCNs are written as ="015009", so Excel keeps their zeros.</span>
       <button
         type="button"
         onClick={run}
