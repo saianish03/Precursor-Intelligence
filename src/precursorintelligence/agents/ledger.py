@@ -21,46 +21,28 @@ cites (``Driver.label``) rather than trust the model's copy.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Iterator, Mapping
 from typing import Any
 
 from pydantic import BaseModel
 
 from .errors import ModelRetry
-from .guardrails import model_written_text
-from .tools.evidence import Record
-
-EVIDENCE_ID_PREFIXES = (
-    "score",
-    "reason",
-    "citation",
-    "penalty",
-    "chain",
-    "portfolio",
-    "brief",
-    "passage",
-    "ops",
-)
-"""The evidence ID formats (docs/AGENTS_PLAN.md, the evidence ID table): each is ``<prefix>:<part>:<part>...``."""
-
-_PROSE_ID = re.compile(rf"\b(?:{'|'.join(EVIDENCE_ID_PREFIXES)})(?::[A-Za-z0-9_.-]*[A-Za-z0-9_-])+")
-"""An evidence ID written in free text: a known prefix and at least one ``:part`` with no spaces (so "score: 0.31"
-isn't one). A trailing full stop is left out."""
+from .guardrails import PROSE_ID, model_written_text
+from .tools.evidence import Record, TextRecord
 
 
 def prose_evidence_ids(value: Any) -> Iterator[str]:
     """Every evidence ID written in the text the model wrote in ``value`` (``model_written_text``: not the ID fields,
     the stamped fields, the echoed input or the text copied from a record)."""
     for _, text in model_written_text(value):
-        yield from _PROSE_ID.findall(text)
+        yield from PROSE_ID.findall(text)
 
 
-def iter_records(value: Any) -> Iterator[tuple[str, Record]]:
-    """``(evidence_id, record)`` for every evidence ``Record`` in ``value``, at any depth (not an answer's
-    ``Driver``, which only cites one)."""
+def iter_records(value: Any) -> Iterator[tuple[str, Record | TextRecord]]:
+    """``(evidence_id, record)`` for every evidence ``Record`` and quotable ``TextRecord`` in ``value``, at any depth
+    (not an answer's ``Driver``, which only cites one)."""
     if isinstance(value, BaseModel):
-        if isinstance(value, Record):
+        if isinstance(value, Record | TextRecord):
             yield value.evidence_id, value
         for name in type(value).model_fields:
             yield from iter_records(getattr(value, name))
@@ -120,14 +102,16 @@ class EvidenceLedger:
         self._ids: set[str] = set()
         # evidence ID -> the month v of its record, for records that carry one
         self._months: dict[str, str] = {}
-        self._records: dict[str, Record] = {}  # evidence ID -> the record a tool returned
+        self._records: dict[
+            str, Record | TextRecord
+        ] = {}  # evidence ID -> the record a tool returned
 
     def record(self, value: Any) -> None:
         self._ids.update(iter_evidence_ids(value))
         self._months.update(iter_dated_records(value))
         self._records.update(iter_records(value))
 
-    def record_of(self, evidence_id: str) -> Record | None:
+    def record_of(self, evidence_id: str) -> Record | TextRecord | None:
         """The record a tool returned under ``evidence_id``, or None (an ID only listed in a nested answer)."""
         return self._records.get(evidence_id)
 

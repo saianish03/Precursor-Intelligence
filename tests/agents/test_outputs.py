@@ -13,7 +13,8 @@ from pydantic.json_schema import SkipJsonSchema
 
 from precursorintelligence.agents.cache import InMemoryAnswerCache
 from precursorintelligence.agents.counter import InMemoryDailyCounter
-from precursorintelligence.agents.ledger import EVIDENCE_ID_PREFIXES, prose_evidence_ids
+from precursorintelligence.agents.guardrails import EVIDENCE_ID_PREFIXES
+from precursorintelligence.agents.ledger import prose_evidence_ids
 from precursorintelligence.agents.model import ModelPair
 from precursorintelligence.agents.outputs import (
     CAVEAT,
