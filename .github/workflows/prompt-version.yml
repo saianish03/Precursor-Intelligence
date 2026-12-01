@@ -1,0 +1,31 @@
+name: Prompt version
+
+# J4 (docs/AGENTS_PLAN.md): a PR that raises a prompt's `version` in configs/prompts/ must link a passing llm-eval run
+# in its description (scripts/check_prompt_versions.py). It reads git and GitHub's API only, never a model. It runs
+# again when the description is edited, so adding the link turns it green.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+    paths:
+      - "configs/prompts/**"
+
+permissions:
+  contents: read
+  actions: read # read the linked llm-eval run
+
+jobs:
+  check:
+    name: prompt version has a passing llm-eval run
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Check the version rule
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/check_prompt_versions.py --base "$BASE" --repo "$GITHUB_REPOSITORY"
