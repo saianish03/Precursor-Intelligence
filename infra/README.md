@@ -159,19 +159,25 @@ minutes to apply a removal). After each wait, a check logged in through the new 
 
 ## sa-release's role on the VM
 The Deploy workflow needs only `compute.instances.setMetadata` on `pi-airflow` (plus actAs `sa-pipeline`, the image
-repository and `compute.viewer`). Its old grant there, `compute.instanceAdmin.v1`, could also stop or delete the VM and
-change its IAM. So an Owner created the custom role `piReleasePointer` (`compute.instances.get` +
-`compute.instances.setMetadata`; `docs/runbooks/gcp-bootstrap.md`, step 7), Terraform grants it on the VM
-(`release_pointer`) and forgets the old grant without deleting it (CI refuses deletes). After that apply, an Owner:
-1. removes the old grant:
-   `gcloud compute instances remove-iam-policy-binding pi-airflow --zone=us-central1-a --project=precursor-intel-mlops --member=serviceAccount:sa-release@precursor-intel-mlops.iam.gserviceaccount.com --role=roles/compute.instanceAdmin.v1`
-2. waits 10 minutes (IAM takes minutes to apply a removal), then runs a Deploy that **changes** the pointer
-   (`gh workflow run deploy.yml --ref dev`, with `pi-release` behind dev's tip; a stopped VM is fine): its step "Point
-   the VM at it" passing proves the custom role alone is enough. A Deploy that finds the pointer already set proves
-   nothing here;
-3. if that step fails with a permission error, puts the old grant back with the same command, `add-iam-policy-binding`.
+repository and `compute.viewer`). Its only grant there is the custom role `piReleasePointer` (`compute.instances.get` +
+`compute.instances.setMetadata`), which Terraform grants on that one instance (`release_pointer`).
+- **An Owner creates the role** (`docs/runbooks/gcp-bootstrap.md`, step 7): no CI account has `iam.roles.create`. On a
+  new project it must exist before the first apply, or the apply fails on `release_pointer`.
+- **Changing its permissions** is also an Owner step (`gcloud iam roles update`); Terraform only grants the role.
 
-Changing the role's permissions later is also an Owner step (`gcloud iam roles update`).
+**How it got here (#127, 2026-12-01).** Before, `sa-release` had `roles/compute.instanceAdmin.v1` on the VM, which can
+also stop or delete it and change its IAM.
+1. An Owner created `piReleasePointer`.
+2. #127 granted it and made Terraform forget the old grant without deleting it (CI refuses deletes): its apply added
+   the binding (1 added, 0 destroyed).
+3. An Owner removed the old grant by hand:
+   `gcloud compute instances remove-iam-policy-binding pi-airflow --zone=us-central1-a --project=precursor-intel-mlops --member=serviceAccount:sa-release@precursor-intel-mlops.iam.gserviceaccount.com --role=roles/compute.instanceAdmin.v1`
+4. 12 minutes later (IAM takes minutes to apply a removal), a Deploy that moved `pi-release` from `eda8ada` to
+   `5504c6b` passed its step "Point the VM at it". The audit log shows `sa-release`'s `setMetadata` succeeding with only
+   the custom role. (A Deploy that finds the pointer already set wouldn't have proved it.)
+
+Had it failed, the same command with `add-iam-policy-binding` would have put the old grant back. The spent `removed`
+block was dropped afterwards.
 
 ## Running `plan` locally (read-only)
 
