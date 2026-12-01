@@ -9,7 +9,7 @@
    "chain_id": "776",
    "chain_name": "POINTE MANAGEMENT",
    "beds": 178.0,
-   "p": 0.9100457203063013,
+   "p": 0.9100457203063014,
    "risk_percentile": 100.0,
    "risk_decile": 1
   },
@@ -69,7 +69,7 @@
    "chain_id": "157",
    "chain_name": "COMPLETE CARE",
    "beds": 310.0,
-   "p": 0.8982919287340458,
+   "p": 0.8982919287340461,
    "risk_percentile": 99.96595396976713,
    "risk_decile": 1
   },
@@ -189,7 +189,7 @@
    "chain_id": "875",
    "chain_name": "JENMAX GROUP",
    "beds": 150.0,
-   "p": 0.8787677008638828,
+   "p": 0.8787677008638829,
    "risk_percentile": 99.89786190930137,
    "risk_decile": 1
   },
@@ -225,7 +225,7 @@
    "chain_id": null,
    "chain_name": null,
    "beds": 172.0,
-   "p": 0.878133787920846,
+   "p": 0.8781337879208461,
    "risk_percentile": 99.87743429116165,
    "risk_decile": 1
   },
@@ -273,7 +273,7 @@
    "chain_id": "699",
    "chain_name": "GOLDWATER CARE",
    "beds": 134.0,
-   "p": 0.8749868163462987,
+   "p": 0.8749868163462989,
    "risk_percentile": 99.85019746697535,
    "risk_decile": 1
   },
@@ -285,7 +285,7 @@
    "chain_id": "870",
    "chain_name": "GENERATIONS HEALTHCARE NETWORK",
    "beds": 126.0,
-   "p": 0.8739590802739328,
+   "p": 0.873959080273933,
    "risk_percentile": 99.84338826092878,
    "risk_decile": 1
   },
@@ -345,7 +345,7 @@
    "chain_id": null,
    "chain_name": null,
    "beds": 231.0,
-   "p": 0.8628628304916738,
+   "p": 0.8628628304916739,
    "risk_percentile": 99.8093422306959,
    "risk_decile": 1
   },
@@ -369,7 +369,7 @@
    "chain_id": "761",
    "chain_name": "HAVEN HEALTHCARE",
    "beds": 128.0,
-   "p": 0.8597847310009018,
+   "p": 0.859784731000902,
    "risk_percentile": 99.79572381860275,
    "risk_decile": 1
   },
@@ -381,7 +381,7 @@
    "chain_id": "42",
    "chain_name": "ARCADIA CARE",
    "beds": 123.0,
-   "p": 0.8597528562220321,
+   "p": 0.8597528562220323,
    "risk_percentile": 99.78891461255617,
    "risk_decile": 1
   },
@@ -429,7 +429,7 @@
    "chain_id": null,
    "chain_name": null,
    "beds": 154.0,
-   "p": 0.8575081913571603,
+   "p": 0.8575081913571604,
    "risk_percentile": 99.76167778836988,
    "risk_decile": 1
   },
@@ -585,7 +585,7 @@
    "chain_id": "777",
    "chain_name": "SABA HEALTHCARE",
    "beds": 213.0,
-   "p": 0.8394083551463464,
+   "p": 0.8394083551463466,
    "risk_percentile": 99.6731581097644,
    "risk_decile": 1
   },
@@ -597,7 +597,7 @@
    "chain_id": "762",
    "chain_name": "ICARE CONSULTING SERVICES",
    "beds": 203.0,
-   "p": 0.8390945701279157,
+   "p": 0.8390945701279159,
    "risk_percentile": 99.66634890371783,
    "risk_decile": 1
   },
@@ -645,7 +645,7 @@
    "chain_id": "651",
    "chain_name": "HERITAGE OPERATIONS GROUP",
    "beds": 99.0,
-   "p": 0.838234841465589,
+   "p": 0.8382348414655891,
    "risk_percentile": 99.63911207953153,
    "risk_decile": 1
   },
@@ -669,7 +669,7 @@
    "chain_id": "38",
    "chain_name": "APERION CARE",
    "beds": 134.0,
-   "p": 0.8356357725297122,
+   "p": 0.8356357725297123,
    "risk_percentile": 99.62549366743838,
    "risk_decile": 1
   },
@@ -705,7 +705,7 @@
    "chain_id": "197",
    "chain_name": "ELEVATE CARE",
    "beds": 171.0,
-   "p": 0.834047407362558,
+   "p": 0.8340474073625581,
    "risk_percentile": 99.60506604929866,
    "risk_decile": 1
   },
@@ -729,7 +729,7 @@
    "chain_id": "38",
    "chain_name": "APERION CARE",
    "beds": 213.0,
-   "p": 0.8328459494409431,
+   "p": 0.8328459494409433,
    "risk_percentile": 99.5914476372055,
    "risk_decile": 1
   },
@@ -765,7 +765,7 @@
    "chain_id": "652",
    "chain_name": "INTEGRITY HEALTHCARE COMMUNITIES",
    "beds": 125.0,
-   "p": 0.8309996070106495,
+   "p": 0.8309996070106496,
    "risk_percentile": 99.57102001906577,
    "risk_decile": 1
   },
@@ -801,7 +801,7 @@
    "chain_id": "531",
    "chain_name": "TUTERA SENIOR LIVING & HEALTH CARE",
    "beds": 101.0,
-   "p": 0.8280615619577565,
+   "p": 0.8280615619577566,
    "risk_percentile": 99.55059240092605,
    "risk_decile": 1
   },
@@ -813,7 +813,7 @@
    "chain_id": "88",
    "chain_name": "BRIA HEALTH SERVICES",
    "beds": 215.0,
-   "p": 0.8263814144901164,
+   "p": 0.8263814144901165,
    "risk_percentile": 99.54378319487948,
    "risk_decile": 1
   },
@@ -837,7 +837,7 @@
    "chain_id": "157",
    "chain_name": "COMPLETE CARE",
    "beds": 156.0,
-   "p": 0.8245747676236158,
+   "p": 0.8245747676236159,
    "risk_percentile": 99.53016478278633,
    "risk_decile": 1
   },
@@ -969,7 +969,7 @@
    "chain_id": "763",
    "chain_name": "INFINITY HEALTHCARE CONSULTING",
    "beds": 485.0,
-   "p": 0.8202257593249884,
+   "p": 0.8202257593249885,
    "risk_percentile": 99.455263516274,
    "risk_decile": 1
   },
@@ -1017,7 +1017,7 @@
    "chain_id": null,
    "chain_name": null,
    "beds": 145.0,
-   "p": 0.8185504186572118,
+   "p": 0.818550418657212,
    "risk_percentile": 99.4280266920877,
    "risk_decile": 1
   },
@@ -1029,7 +1029,7 @@
    "chain_id": "263",
    "chain_name": "HELIA HEALTHCARE",
    "beds": 98.0,
-   "p": 0.817374675922242,
+   "p": 0.8173746759222421,
    "risk_percentile": 99.42121748604113,
    "risk_decile": 1
   },
@@ -1125,7 +1125,7 @@
    "chain_id": "446",
    "chain_name": "RELIANT CARE MANAGEMENT",
    "beds": 183.0,
-   "p": 0.8154300445163226,
+   "p": 0.8154300445163227,
    "risk_percentile": 99.36674383766852,
    "risk_decile": 1
   },
@@ -1185,7 +1185,7 @@
    "chain_id": "763",
    "chain_name": "INFINITY HEALTHCARE CONSULTING",
    "beds": 245.0,
-   "p": 0.8117134935875355,
+   "p": 0.8117134935875356,
    "risk_percentile": 99.33269780743565,
    "risk_decile": 1
   },
@@ -1209,7 +1209,7 @@
    "chain_id": "661",
    "chain_name": "STERN CONSULTANTS",
    "beds": 139.0,
-   "p": 0.8090584002243376,
+   "p": 0.8090584002243377,
    "risk_percentile": 99.3190793953425,
    "risk_decile": 1
   },
@@ -1221,7 +1221,7 @@
    "chain_id": "777",
    "chain_name": "SABA HEALTHCARE",
    "beds": 109.0,
-   "p": 0.8088740956826641,
+   "p": 0.8088740956826643,
    "risk_percentile": 99.31227018929593,
    "risk_decile": 1
   },
@@ -1245,7 +1245,7 @@
    "chain_id": "263",
    "chain_name": "HELIA HEALTHCARE",
    "beds": 156.0,
-   "p": 0.8071549374820847,
+   "p": 0.8071549374820849,
    "risk_percentile": 99.29865177720278,
    "risk_decile": 1
   },
@@ -1341,7 +1341,7 @@
    "chain_id": "536",
    "chain_name": "UNLIMITED DEVELOPMENT, INC.",
    "beds": 109.0,
-   "p": 0.8040359542005951,
+   "p": 0.8040359542005953,
    "risk_percentile": 99.24417812883019,
    "risk_decile": 1
   },
@@ -1437,7 +1437,7 @@
    "chain_id": "761",
    "chain_name": "HAVEN HEALTHCARE",
    "beds": 66.0,
-   "p": 0.798377679262421,
+   "p": 0.7983776792624211,
    "risk_percentile": 99.18970448045758,
    "risk_decile": 1
   },
@@ -1533,7 +1533,7 @@
    "chain_id": "263",
    "chain_name": "HELIA HEALTHCARE",
    "beds": 111.0,
-   "p": 0.7920150168908886,
+   "p": 0.7920150168908887,
    "risk_percentile": 99.13523083208499,
    "risk_decile": 1
   },
@@ -1773,7 +1773,7 @@
    "chain_id": "322",
    "chain_name": "THE LOFT REHABILITATION AND NURSING",
    "beds": 195.0,
-   "p": 0.7812501664126424,
+   "p": 0.7812501664126426,
    "risk_percentile": 98.99904671115348,
    "risk_decile": 1
   },
@@ -1953,7 +1953,7 @@
    "chain_id": "53",
    "chain_name": "ATIED ASSOCIATES",
    "beds": 149.0,
-   "p": 0.7733895226711398,
+   "p": 0.7733895226711399,
    "risk_percentile": 98.89690862045485,
    "risk_decile": 1
   },
@@ -1977,7 +1977,7 @@
    "chain_id": null,
    "chain_name": null,
    "beds": 159.0,
-   "p": 0.7725362597977283,
+   "p": 0.7725362597977284,
    "risk_percentile": 98.8832902083617,
    "risk_decile": 1
   },
@@ -2037,7 +2037,7 @@
    "chain_id": "169",
    "chain_name": "CREATIVE SOLUTIONS IN HEALTHCARE",
    "beds": 222.0,
-   "p": 0.76356640624987,
+   "p": 0.7635664062498702,
    "risk_percentile": 98.84924417812883,
    "risk_decile": 1
   },
@@ -2097,7 +2097,7 @@
    "chain_id": "42",
    "chain_name": "ARCADIA CARE",
    "beds": 110.0,
-   "p": 0.7623456906799774,
+   "p": 0.7623456906799776,
    "risk_percentile": 98.81519814789596,
    "risk_decile": 1
   },
@@ -2205,7 +2205,7 @@
    "chain_id": "531",
    "chain_name": "TUTERA SENIOR LIVING & HEALTH CARE",
    "beds": 110.0,
-   "p": 0.7577095284255764,
+   "p": 0.7577095284255765,
    "risk_percentile": 98.75391529347678,
    "risk_decile": 1
   },
@@ -2373,7 +2373,7 @@
    "chain_id": "322",
    "chain_name": "THE LOFT REHABILITATION AND NURSING",
    "beds": 92.0,
-   "p": 0.7509272492813464,
+   "p": 0.7509272492813465,
    "risk_percentile": 98.65858640882473,
    "risk_decile": 1
   },
@@ -2469,7 +2469,7 @@
    "chain_id": "844",
    "chain_name": "DALLAS COUNTY HOSPITAL DISTRICT",
    "beds": 242.0,
-   "p": 0.7462012847671083,
+   "p": 0.7462012847671085,
    "risk_percentile": 98.60411276045213,
    "risk_decile": 1
   },
@@ -2517,7 +2517,7 @@
    "chain_id": "699",
    "chain_name": "GOLDWATER CARE",
    "beds": 60.0,
-   "p": 0.7441962306955541,
+   "p": 0.7441962306955543,
    "risk_percentile": 98.57687593626584,
    "risk_decile": 1
   },
@@ -2601,7 +2601,7 @@
    "chain_id": null,
    "chain_name": null,
    "beds": 123.0,
-   "p": 0.7394721181946978,
+   "p": 0.7394721181946979,
    "risk_percentile": 98.52921149393981,
    "risk_decile": 1
   },
@@ -2649,7 +2649,7 @@
    "chain_id": "306",
    "chain_name": "LEGACY HEALTHCARE",
    "beds": 248.0,
-   "p": 0.7374154719235764,
+   "p": 0.7374154719235765,
    "risk_percentile": 98.50197466975351,
    "risk_decile": 1
   },
@@ -2673,7 +2673,7 @@
    "chain_id": "763",
    "chain_name": "INFINITY HEALTHCARE CONSULTING",
    "beds": 259.0,
-   "p": 0.7348003057725613,
+   "p": 0.7348003057725614,
    "risk_percentile": 98.48835625766036,
    "risk_decile": 1
   },
@@ -2697,7 +2697,7 @@
    "chain_id": "197",
    "chain_name": "ELEVATE CARE",
    "beds": 254.0,
-   "p": 0.733782000125494,
+   "p": 0.7337820001254941,
    "risk_percentile": 98.4747378455672,
    "risk_decile": 1
   },
@@ -2757,7 +2757,7 @@
    "chain_id": "663",
    "chain_name": "ALIYA HEALTHCARE",
    "beds": 204.0,
-   "p": 0.7319101951637784,
+   "p": 0.7319101951637785,
    "risk_percentile": 98.44069181533433,
    "risk_decile": 1
   },
@@ -2877,7 +2877,7 @@
    "chain_id": "543",
    "chain_name": "VANGUARD HEALTHCARE",
    "beds": 120.0,
-   "p": 0.7277513483492849,
+   "p": 0.727751348349285,
    "risk_percentile": 98.37259975486859,
    "risk_decile": 1
   },
@@ -2925,7 +2925,7 @@
    "chain_id": null,
    "chain_name": null,
    "beds": 55.0,
-   "p": 0.7251377401972262,
+   "p": 0.7251377401972263,
    "risk_percentile": 98.34536293068228,
    "risk_decile": 1
   },
@@ -2961,7 +2961,7 @@
    "chain_id": "38",
    "chain_name": "APERION CARE",
    "beds": 108.0,
-   "p": 0.7225365175000491,
+   "p": 0.7225365175000492,
    "risk_percentile": 98.32493531254256,
    "risk_decile": 1
   },
@@ -2985,7 +2985,7 @@
    "chain_id": "25",
    "chain_name": "ALLURE HEALTHCARE SERVICES",
    "beds": 84.0,
-   "p": 0.722211470034822,
+   "p": 0.7222114700348221,
    "risk_percentile": 98.31131690044941,
    "risk_decile": 1
   },
@@ -3069,7 +3069,7 @@
    "chain_id": "169",
    "chain_name": "CREATIVE SOLUTIONS IN HEALTHCARE",
    "beds": 172.0,
-   "p": 0.7152859212600102,
+   "p": 0.7152859212600103,
    "risk_percentile": 98.26365245812339,
    "risk_decile": 1
   },
@@ -3081,7 +3081,7 @@
    "chain_id": null,
    "chain_name": null,
    "beds": 110.0,
-   "p": 0.7148941001238229,
+   "p": 0.714894100123823,
    "risk_percentile": 98.2568432520768,
    "risk_decile": 1
   },
@@ -3153,7 +3153,7 @@
    "chain_id": "651",
    "chain_name": "HERITAGE OPERATIONS GROUP",
    "beds": 99.0,
-   "p": 0.7121259956798797,
+   "p": 0.7121259956798798,
    "risk_percentile": 98.21598801579736,
    "risk_decile": 1
   },
@@ -3273,7 +3273,7 @@
    "chain_id": null,
    "chain_name": null,
    "beds": 202.0,
-   "p": 0.7064945141027763,
+   "p": 0.7064945141027764,
    "risk_percentile": 98.1478959553316,
    "risk_decile": 1
   },
@@ -3333,7 +3333,7 @@
    "chain_id": "197",
    "chain_name": "ELEVATE CARE",
    "beds": 212.0,
-   "p": 0.7034935620456152,
+   "p": 0.7034935620456153,
    "risk_percentile": 98.11384992509873,
    "risk_decile": 1
   },
@@ -3381,7 +3381,7 @@
    "chain_id": "263",
    "chain_name": "HELIA HEALTHCARE",
    "beds": 120.0,
-   "p": 0.7008774510764697,
+   "p": 0.7008774510764698,
    "risk_percentile": 98.08661310091243,
    "risk_decile": 1
   },
@@ -3405,7 +3405,7 @@
    "chain_id": "53",
    "chain_name": "ATIED ASSOCIATES",
    "beds": 84.0,
-   "p": 0.700586916176579,
+   "p": 0.7005869161765791,
    "risk_percentile": 98.07299468881928,
    "risk_decile": 1
   },
@@ -3477,7 +3477,7 @@
    "chain_id": "446",
    "chain_name": "RELIANT CARE MANAGEMENT",
    "beds": 150.0,
-   "p": 0.697907117884824,
+   "p": 0.6979071178848241,
    "risk_percentile": 98.03213945253984,
    "risk_decile": 1
   },
@@ -3501,7 +3501,7 @@
    "chain_id": "719",
    "chain_name": "AVIR HEALTH GROUP",
    "beds": 154.0,
-   "p": 0.6970664592829117,
+   "p": 0.6970664592829118,
    "risk_percentile": 98.01852104044669,
    "risk_decile": 1
   },
@@ -3525,7 +3525,7 @@
    "chain_id": null,
    "chain_name": null,
    "beds": 396.0,
-   "p": 0.6961707805629068,
+   "p": 0.6961707805629069,
    "risk_percentile": 98.00490262835353,
    "risk_decile": 1
   },
@@ -3597,7 +3597,7 @@
    "chain_id": null,
    "chain_name": null,
    "beds": 234.0,
-   "p": 0.6936106327160626,
+   "p": 0.6936106327160627,
    "risk_percentile": 97.96404739207408,
    "risk_decile": 1
   },
@@ -3645,7 +3645,7 @@
    "chain_id": "773",
    "chain_name": "OPCO SKILLED MANAGEMENT",
    "beds": 265.0,
-   "p": 0.6906678115194648,
+   "p": 0.6906678115194649,
    "risk_percentile": 97.93681056788779,
    "risk_decile": 1
   },
@@ -3681,7 +3681,7 @@
    "chain_id": "16",
    "chain_name": "ADVINIACARE",
    "beds": 166.0,
-   "p": 0.6899798313608467,
+   "p": 0.6899798313608468,
    "risk_percentile": 97.91638294974805,
    "risk_decile": 1
   },
@@ -3693,7 +3693,7 @@
    "chain_id": "740",
    "chain_name": "HARMONY CARE GROUP",
    "beds": 84.0,
-   "p": 0.6895632904618595,
+   "p": 0.6895632904618596,
    "risk_percentile": 97.90957374370149,
    "risk_decile": 1
   },
@@ -3789,7 +3789,7 @@
    "chain_id": null,
    "chain_name": null,
    "beds": 184.0,
-   "p": 0.6854730145363578,
+   "p": 0.6854730145363579,
    "risk_percentile": 97.85510009532888,
    "risk_decile": 1
   },
@@ -3825,7 +3825,7 @@
    "chain_id": "875",
    "chain_name": "JENMAX GROUP",
    "beds": 180.0,
-   "p": 0.6849228786288964,
+   "p": 0.6849228786288966,
    "risk_percentile": 97.83467247718916,
    "risk_decile": 1
   },
@@ -3837,7 +3837,7 @@
    "chain_id": null,
    "chain_name": null,
    "beds": 213.0,
-   "p": 0.6848618500482362,
+   "p": 0.6848618500482363,
    "risk_percentile": 97.82786327114259,
    "risk_decile": 1
   },
@@ -3909,7 +3909,7 @@
    "chain_id": "96",
    "chain_name": "CADIA HEALTHCARE",
    "beds": 120.0,
-   "p": 0.6830899049572654,
+   "p": 0.6830899049572655,
    "risk_percentile": 97.78700803486313,
    "risk_decile": 1
   },
@@ -4017,7 +4017,7 @@
    "chain_id": null,
    "chain_name": null,
    "beds": 240.0,
-   "p": 0.6798126946094015,
+   "p": 0.6798126946094016,
    "risk_percentile": 97.72572518044396,
    "risk_decile": 1
   },
@@ -4029,7 +4029,7 @@
    "chain_id": "418",
    "chain_name": "PRESTIGE HEALTHCARE ADMINISTRATIVE SERVICES",
    "beds": 151.0,
-   "p": 0.6793753219620796,
+   "p": 0.6793753219620797,
    "risk_percentile": 97.71891597439739,
    "risk_decile": 1
   },
@@ -4101,7 +4101,7 @@
    "chain_id": null,
    "chain_name": null,
    "beds": 40.0,
-   "p": 0.6760015080105569,
+   "p": 0.676001508010557,
    "risk_percentile": 97.67806073811794,
    "risk_decile": 1
   },
@@ -4293,7 +4293,7 @@
    "chain_id": "269",
    "chain_name": "HIGHBRIDGE HEALTHCARE",
    "beds": 271.0,
-   "p": 0.6698451659856464,
+   "p": 0.6698451659856465,
    "risk_percentile": 97.56911344137274,
    "risk_decile": 1
   },
@@ -4305,7 +4305,7 @@
    "chain_id": null,
    "chain_name": null,
    "beds": 180.0,
-   "p": 0.6698156155087354,
+   "p": 0.6698156155087355,
    "risk_percentile": 97.56230423532617,
    "risk_decile": 1
   },
@@ -4425,7 +4425,7 @@
    "chain_id": null,
    "chain_name": null,
    "beds": 90.0,
-   "p": 0.663825295209875,
+   "p": 0.6638252952098751,
    "risk_percentile": 97.49421217486041,
    "risk_decile": 1
   },
@@ -4965,7 +4965,7 @@
    "chain_id": "538",
    "chain_name": "UPSTATE SERVICES GROUP",
    "beds": 513.0,
-   "p": 0.6432400845145393,
+   "p": 0.6432400845145394,
    "risk_percentile": 97.18779790276454,
    "risk_decile": 1
   },
@@ -5013,7 +5013,7 @@
    "chain_id": "507",
    "chain_name": "THE ENSIGN GROUP",
    "beds": 150.0,
-   "p": 0.6425153517137276,
+   "p": 0.6425153517137278,
    "risk_percentile": 97.16056107857824,
    "risk_decile": 1
   },
@@ -5049,7 +5049,7 @@
    "chain_id": null,
    "chain_name": null,
    "beds": 221.0,
-   "p": 0.6412313388423773,
+   "p": 0.6412313388423774,
    "risk_percentile": 97.14013346043852,
    "risk_decile": 1
   },
@@ -5133,7 +5133,7 @@
    "chain_id": "241",
    "chain_name": "GREEN TREE HEALTHCARE MANAGEMENT",
    "beds": 220.0,
-   "p": 0.6401177795419916,
+   "p": 0.6401177795419917,
    "risk_percentile": 97.09246901811248,
    "risk_decile": 1
   },
@@ -5193,7 +5193,7 @@
    "chain_id": "263",
    "chain_name": "HELIA HEALTHCARE",
    "beds": 79.0,
-   "p": 0.6393461023039735,
+   "p": 0.6393461023039736,
    "risk_percentile": 97.05842298787961,
    "risk_decile": 1
   },
@@ -5229,7 +5229,7 @@
    "chain_id": "354",
    "chain_name": "MISSION HEALTH COMMUNITIES",
    "beds": 320.0,
-   "p": 0.6376700799259641,
+   "p": 0.6376700799259643,
    "risk_percentile": 97.03799536973989,
    "risk_decile": 1
   },
@@ -5649,7 +5649,7 @@
    "chain_id": "719",
    "chain_name": "AVIR HEALTH GROUP",
    "beds": 122.0,
-   "p": 0.6256033093478086,
+   "p": 0.6256033093478087,
    "risk_percentile": 96.79967315810977,
    "risk_decile": 1
   },
@@ -5805,7 +5805,7 @@
    "chain_id": "170",
    "chain_name": "CREST HEALTHCARE CONSULTING",
    "beds": 99.0,
-   "p": 0.622229955943751,
+   "p": 0.6222299559437511,
    "risk_percentile": 96.71115347950429,
    "risk_decile": 1
   },
@@ -5817,7 +5817,7 @@
    "chain_id": null,
    "chain_name": null,
    "beds": 40.0,
-   "p": 0.6219822058551452,
+   "p": 0.6219822058551453,
    "risk_percentile": 96.70434427345772,
    "risk_decile": 1
   },
@@ -5841,7 +5841,7 @@
    "chain_id": "569",
    "chain_name": "WISCONSIN ILLINOIS SENIOR HOUSING, INC.",
    "beds": 61.0,
-   "p": 0.621318294840348,
+   "p": 0.6213182948403481,
    "risk_percentile": 96.69072586136457,
    "risk_decile": 1
   },
@@ -5889,7 +5889,7 @@
    "chain_id": null,
    "chain_name": null,
    "beds": 170.0,
-   "p": 0.6203541713508501,
+   "p": 0.6203541713508502,
    "risk_percentile": 96.66348903717827,
    "risk_decile": 1
   },
@@ -5937,7 +5937,7 @@
    "chain_id": "316",
    "chain_name": "LIFESPARK",
    "beds": 190.0,
-   "p": 0.6178696630178073,
+   "p": 0.6178696630178074,
    "risk_percentile": 96.63625221299196,
    "risk_decile": 1
   },
@@ -5949,7 +5949,7 @@
    "chain_id": "348",
    "chain_name": "MGM HEALTHCARE",
    "beds": 120.0,
-   "p": 0.6176072161323717,
+   "p": 0.6176072161323718,
    "risk_percentile": 96.6294430069454,
    "risk_decile": 1
   },
@@ -5973,7 +5973,7 @@
    "chain_id": "169",
    "chain_name": "CREATIVE SOLUTIONS IN HEALTHCARE",
    "beds": 116.0,
-   "p": 0.6170536858334338,
+   "p": 0.6170536858334339,
    "risk_percentile": 96.61582459485224,
    "risk_decile": 1
   },
@@ -5985,7 +5985,7 @@
    "chain_id": "861",
    "chain_name": "WISSATI IRREVOCABLE TRUST",
    "beds": 144.0,
-   "p": 0.6167615942758905,
+   "p": 0.6167615942758906,
    "risk_percentile": 96.60901538880566,
    "risk_decile": 1
   },
@@ -5997,7 +5997,7 @@
    "chain_id": "21",
    "chain_name": "ALLAIRE HEALTH SERVICES",
    "beds": 271.0,
-   "p": 0.616134074196012,
+   "p": 0.6161340741960121,
    "risk_percentile": 96.60220618275909,
    "risk_decile": 1
   }

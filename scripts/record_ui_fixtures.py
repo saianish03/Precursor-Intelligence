@@ -1,10 +1,10 @@
 """Record the frontend's fixtures from real data: the API responses the React app reads (frontend/src/api/openapi.yaml),
 built from one scored month in GCS. Run on a laptop with read access to the data bucket:
 
-    uv run --extra pipeline python scripts/record_ui_fixtures.py --root precursor-intel-mlops-data/ml-dev --v 2026-10 \
-        --eval-run phase1-retrain-2
+    uv run --extra pipeline python scripts/record_ui_fixtures.py --root precursor-intel-mlops-data --v 2026-10
 
-It only reads GCS and writes frontend/fixtures/. The ids follow the evidence tools (agents/tools/evidence.py) so a
+It only reads GCS and writes frontend/fixtures/. The model page's data (status, evaluation, gates) comes from the
+agents' current evidence build (agents/evidence/_current.json, written by build-evidence), the files the API serves. The ids follow the evidence tools (agents/tools/evidence.py) so a
 fixture's evidence ids are the ones the live API returns. Agent responses are not recorded here: they come from the
 agents' fallback templates once those exist (docs/AGENTS_PLAN.md B9).
 """
@@ -12,6 +12,7 @@ agents' fallback templates once those exist (docs/AGENTS_PLAN.md B9).
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from datetime import date
 from pathlib import Path
@@ -19,6 +20,9 @@ from typing import Any
 
 import gcsfs
 import polars as pl
+
+from precursorintelligence.common.config import load_ml_config
+from precursorintelligence.evidence.ops_view import ops_view
 
 OUT = Path(__file__).resolve().parents[1] / "frontend" / "fixtures"
 LIST_ROWS = 500  # the facility list fixture keeps the riskiest rows only; the README says so
@@ -51,19 +55,33 @@ def main() -> None:
     ap.add_argument(
         "--root",
         required=True,
-        help="bucket/prefix that holds scores/, silver/, gold/, ml/, status/",
+        help="the bucket, which holds scores/, silver/, gold/ and agents/evidence/ (the evidence is always at the bucket "
+        "root, so a prefix such as ml-dev/ finds no pointer)",
     )
     ap.add_argument("--v", required=True)
-    # The run that trained the scoring model; build-evidence finds it in ml_runs instead (E2).
-    ap.add_argument("--eval-run", required=True)
     ap.add_argument(
         "--ccn", action="append", default=[], help="extra facilities to record a profile for"
     )
     a = ap.parse_args()
     fs, root, v = gcsfs.GCSFileSystem(), a.root.rstrip("/"), a.v
 
-    manifest = read_json(fs, f"{root}/scores/v={v}/scores_manifest.json")
-    status = read_json(fs, f"{root}/status/latest.json")
+    raw_manifest = fs.cat(f"{root}/scores/v={v}/scores_manifest.json")
+    manifest = json.loads(raw_manifest)
+    current = read_json(fs, f"{root}/agents/evidence/_current.json")
+    # The ops files must come from the evidence build of these exact scores: a re-scored month (a manual promote or
+    # a rollback before build-evidence reruns) or an ml-dev/ fallback build shares the month but not the manifest.
+    if (
+        current["v"] != v
+        or hashlib.sha256(raw_manifest).hexdigest() != current["scores_manifest_sha256"]
+    ):
+        raise SystemExit(
+            f"the current evidence build ({current['v']}, build {current['build']}) isn't for these scores of {v}: "
+            "run build-evidence first"
+        )
+    ops_dir = f"{root}/agents/evidence/v={v}/build={current['build']}"
+    status = read_json(fs, f"{ops_dir}/ops_status.json")
+    evaluation = read_json(fs, f"{ops_dir}/ops_evaluation.json")
+    gates = read_json(fs, f"{ops_dir}/ops_gates.json")
     label = manifest["label"]
     scores = read(fs, f"{root}/scores/v={v}/facility_scores.parquet").rename({f"p_{label}": "p"})
     reasons = read(fs, f"{root}/scores/v={v}/facility_reasons.parquet")
@@ -77,7 +95,6 @@ def main() -> None:
     pens = read(fs, f"{root}/silver/penalties_by_vintage/vintage={v}/part-0.parquet").filter(
         (pl.col("penalty_date") > start) & (pl.col("penalty_date") <= cutoff)
     )
-    evaluation = read_json(fs, f"{root}/ml/runs/{a.eval_run}/evaluation.json")
 
     rows = scores.join(
         ident.select("ccn", "provider_name", "provider_address", "city", "zip", "chain_name"),
@@ -162,7 +179,11 @@ def main() -> None:
             f"facility/{ccn}.json", profile(r, item(r), reasons, cites, pens, chains, data_as_of, v)
         )
 
-    write("ops.json", {"status": status, "evaluation": summarize(evaluation), "gates": None})
+    oe_abs_max = load_ml_config().bias.oe_abs_max
+    write(
+        "ops.json",
+        ops_view(status, evaluation, gates, oe_abs_max=oe_abs_max),
+    )
     print(f"wrote {OUT} for {v}: {len(listed)} list rows of {rows.height}")
 
 
@@ -267,40 +288,6 @@ def profile(
             if chain
             else None
         ),
-    }
-
-
-def summarize(e: dict[str, Any]) -> dict[str, Any]:
-    c = e["candidates"][e["selected"]]
-    return {
-        "ml_run_id": e["ml_run_id"],
-        "selected": e["selected"],
-        "test_months": e["test_months"],
-        "rows": e["rows"],
-        "positives": e["positives"],
-        "ranking": {
-            k: c["ranking"][k]
-            for k in (
-                "base_rate",
-                "pr_auc",
-                "pr_auc_lift",
-                "roc_auc",
-                "precision_at_5",
-                "precision_at_10",
-                "lift_at_10",
-            )
-        },
-        "probability": {
-            k: c["probability"][k] for k in ("brier", "brier_skill", "ece", "calibration_slope")
-        },
-        "intervals": c["intervals"],
-        "baselines": {k: v["ranking"]["pr_auc"] for k, v in e["baselines"].items()},
-        "reliability": e["reliability"]["calibrated"],
-        "sanity": {
-            "shuffled_label_roc": e["sanity"]["shuffled_label_roc"],
-            "uncleared_leakage_flags": e["sanity"]["uncleared_leakage_flags"],
-        },
-        "flags": e["flags"],
     }
 
 

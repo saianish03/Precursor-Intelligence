@@ -16,6 +16,13 @@ export const fmtMonth = (iso: string) =>
 export const fmtTimestamp = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
 
 export const fmtP = (p: number) => p.toFixed(3)
+export const fmtSigned = (x: number) => `${x > 0 ? "+" : ""}${x.toFixed(3)}`
+/** Seconds as "1 h 30 min" or "45 min" (at least 1 min). */
+export function fmtWait(seconds: number) {
+  const min = Math.max(1, Math.ceil(seconds / 60))
+  const h = Math.floor(min / 60)
+  return h ? `${h} h${min % 60 ? ` ${min % 60} min` : ""}` : `${min} min`
+}
 export const fmtPct = (x: number, digits = 1) => `${(x * 100).toFixed(digits)}%`
 export const fmtInt = (n: number) => Math.round(n).toLocaleString("en-US")
 export const fmtMoney = (n: number | null) =>

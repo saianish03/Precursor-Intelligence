@@ -1,6 +1,8 @@
 # ADR 0001: UI hosting, sign-in and the API path
 
-**Status:** proposed, 2026-11-21 (Nishanth, frontend owner). Part M1 of `docs/AGENTS_PLAN.md`.
+**Status:** accepted, 2026-12-01: #128 built the API as decided here (the paths under `/api/v1/`, Google sign-in
+with an allowlist, one origin, `/api/v1/health` the only open path). Proposed 2026-11-21 (Nishanth, frontend owner).
+Part M1 of `docs/AGENTS_PLAN.md`.
 
 ## Context
 The React app (`frontend/`) and the API (`backend/`, FastAPI with the agents) both run on GCP. The agents plan

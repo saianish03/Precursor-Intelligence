@@ -2,8 +2,8 @@
  "data_as_of": {
   "v": "2026-10",
   "score_month": "2026-10-01",
-  "model_version": 1,
-  "gold_run_id": "20261112T020010Z-543cdc"
+  "model_version": 2,
+  "gold_run_id": "t25-gold-2"
  },
  "facility": {
   "ccn": "555806",
@@ -33,7 +33,7 @@
    "feature": "days_since_last_gplus",
    "label": "days since the last harm-level (G–L) citation",
    "feature_value": "1134",
-   "contribution_logodds": 0.05736540560502977
+   "contribution_logodds": 0.05736540560502978
   },
   {
    "evidence_id": "reason:555806:2026-10:raises:2",
@@ -69,7 +69,7 @@
    "feature": "n_cat_abuse_24m",
    "label": "abuse, neglect and exploitation citations in the last 24 months",
    "feature_value": "1",
-   "contribution_logodds": 0.012281585201138761
+   "contribution_logodds": 0.01228158520113876
   },
   {
    "evidence_id": "reason:555806:2026-10:lowers:1",
@@ -78,7 +78,7 @@
    "feature": "state",
    "label": "state",
    "feature_value": "CA",
-   "contribution_logodds": -0.33349771370445286
+   "contribution_logodds": -0.3334977137044529
   },
   {
    "evidence_id": "reason:555806:2026-10:lowers:2",
@@ -87,7 +87,7 @@
    "feature": "n_complaint_surveys_cited_24m",
    "label": "complaint surveys with citations in the last 24 months",
    "feature_value": "1",
-   "contribution_logodds": -0.13532247269243453
+   "contribution_logodds": -0.1353224726924345
   },
   {
    "evidence_id": "reason:555806:2026-10:lowers:3",
@@ -159,8 +159,8 @@
   "beds": 408.0,
   "expected_facilities_with_event": 0.5220404536210571,
   "p_any_event": 0.4232892055469385,
-  "bed_weighted_mean_p": 0.09302173117341496,
-  "max_p": 0.15155060906355786,
+  "bed_weighted_mean_p": 0.09302173117341493,
+  "max_p": 0.15155060906355783,
   "worst_ccn": "555515",
   "share_top_decile": 0.0
  }

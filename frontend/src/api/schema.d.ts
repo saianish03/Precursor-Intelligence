@@ -372,13 +372,38 @@ export interface components {
                     [key: string]: unknown;
                 };
                 flags: string[];
+                /** @description per-state O-E shrunk by empirical Bayes (DerSimonian-Laird); reported, not gated; null when the run had none */
+                state_shrinkage: null | {
+                    /** @description states with a standard error */
+                    k: number;
+                    /** @description the pooled O-E */
+                    mu: number;
+                    /** @description between-state variance; its square root is the spread */
+                    tau2: number;
+                    /** @description bias.oe_abs_max: a shrunk |O-E| above it is worth a look */
+                    limit: number;
+                    states: {
+                        state: string;
+                        homes: number;
+                        oe: number;
+                        oe_shrunk: number;
+                    }[];
+                };
             };
             /** @description the gate results of the run that registered the model; null until build-evidence writes ops_gates */
             gates: null | {
+                ml_run_id: string;
+                model_version: number | null;
+                /** @description what the gate did with the version: promote or hold */
+                action: string;
                 gate_outcome: string | null;
-                gate_results: {
-                    [key: string]: unknown;
-                } | null;
+                results: {
+                    /** @description G1 to G7 */
+                    gate: string;
+                    /** @enum {string} */
+                    status: "pass" | "fail" | "skip";
+                    reason: string;
+                }[];
             };
         };
     };

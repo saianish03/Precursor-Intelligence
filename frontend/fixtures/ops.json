@@ -1,28 +1,47 @@
 {
  "status": {
   "candidate": "lgbm",
-  "decision": "SCORE",
+  "decision": "RETRAIN",
   "failed_gates": [],
   "flags": [
    "skew:state_gplus_rate_12m",
    "skew:staffing_rating_fn"
   ],
-  "gate_outcome": null,
-  "gold_run_id": "20261112T020010Z-543cdc",
+  "gate_outcome": "pass",
+  "gold_run_id": "t25-gold-2",
   "gold_verified": false,
-  "ml_run_id": "b2-check-score-only-1",
+  "ml_run_id": "vm-retrain-2",
   "model_name": "precursor_y_g12",
-  "model_version": 1,
+  "model_version": 2,
   "n_facilities": 14686,
   "note": null,
+  "performance_trend": {
+   "2025-02": {
+    "development": true,
+    "flagged": false,
+    "lift": 1.834297462000129,
+    "median_earlier": null,
+    "n_earlier": 0
+   }
+  },
   "retune_requested": false,
-  "scored_at": "2026-11-19T05:11:49Z",
+  "score_drift": {
+   "mean": 0.2478632659158826,
+   "mean_prev": 0.2500563359992072,
+   "mean_shift": -0.0021930700833245886,
+   "n": 14686,
+   "n_prev": 14690,
+   "prev_month": "2026-09",
+   "psi": 0.0005
+  },
+  "scored_at": "2026-12-01T05:33:57Z",
+  "skew_scope": "full",
   "stale_refresh": false,
   "v": "2026-10",
   "v_labels": "2026-10"
  },
  "evaluation": {
-  "ml_run_id": "phase1-retrain-2",
+  "ml_run_id": "vm-retrain-2",
   "selected": "lgbm",
   "test_months": [
    "2025-02"
@@ -41,8 +60,8 @@
   "probability": {
    "brier": 0.17050235459201343,
    "brier_skill": 0.10502328908196812,
-   "ece": 0.02764663387960794,
-   "calibration_slope": 0.8336365410839689
+   "ece": 0.027646633879607942,
+   "calibration_slope": 0.833636541083969
   },
   "intervals": {
    "pr_auc": {
@@ -121,7 +140,7 @@
     "bin": 6.0,
     "rows": 1464.0,
     "p_min": 0.22967912490029332,
-    "p_max": 0.2780413150490285,
+    "p_max": 0.27804131504902857,
     "mean_predicted": 0.25321152680140707,
     "observed_rate": 0.2527322404371585,
     "gap": -0.00047928636424859894
@@ -130,10 +149,10 @@
     "bin": 7.0,
     "rows": 1464.0,
     "p_min": 0.2780505921196448,
-    "p_max": 0.33913723703836934,
-    "mean_predicted": 0.3068782344806059,
+    "p_max": 0.3391372370383694,
+    "mean_predicted": 0.30687823448060597,
     "observed_rate": 0.2691256830601093,
-    "gap": -0.037752551420496605
+    "gap": -0.03775255142049666
    },
    {
     "bin": 8.0,
@@ -164,12 +183,356 @@
    }
   ],
   "sanity": {
-   "shuffled_label_roc": 0.49870918938768016,
+   "shuffled_label_roc": 0.5198784246763977,
    "uncleared_leakage_flags": []
   },
   "flags": [
    "psi:staffing_rating_fn"
-  ]
+  ],
+  "state_shrinkage": {
+   "k": 49,
+   "mu": -0.013078144358693684,
+   "tau2": 0.003328549449910253,
+   "limit": 0.05,
+   "states": [
+    {
+     "state": "AL",
+     "homes": 224,
+     "oe": -0.03192521445318493,
+     "oe_shrunk": -0.03076304472898817
+    },
+    {
+     "state": "AR",
+     "homes": 217,
+     "oe": 0.023462955108473106,
+     "oe_shrunk": 0.018514657304779067
+    },
+    {
+     "state": "AZ",
+     "homes": 140,
+     "oe": 0.02526633752024102,
+     "oe_shrunk": 0.015972035572825546
+    },
+    {
+     "state": "CA",
+     "homes": 1159,
+     "oe": -0.046881173109351075,
+     "oe_shrunk": -0.045530023628751
+    },
+    {
+     "state": "CO",
+     "homes": 209,
+     "oe": -0.06071451720321756,
+     "oe_shrunk": -0.0489463047270333
+    },
+    {
+     "state": "CT",
+     "homes": 192,
+     "oe": 0.0934756082244092,
+     "oe_shrunk": 0.0680207645335435
+    },
+    {
+     "state": "DE",
+     "homes": 44,
+     "oe": 0.1470973232671797,
+     "oe_shrunk": 0.04682692525426271
+    },
+    {
+     "state": "FL",
+     "homes": 693,
+     "oe": -0.035989802905876195,
+     "oe_shrunk": -0.03485694692985881
+    },
+    {
+     "state": "GA",
+     "homes": 356,
+     "oe": 0.008253253251699249,
+     "oe_shrunk": 0.006349741429574453
+    },
+    {
+     "state": "HI",
+     "homes": 42,
+     "oe": -0.1756956886914436,
+     "oe_shrunk": -0.09001686472518697
+    },
+    {
+     "state": "IA",
+     "homes": 390,
+     "oe": -0.10085722840507602,
+     "oe_shrunk": -0.09066061721093678
+    },
+    {
+     "state": "ID",
+     "homes": 80,
+     "oe": 0.032816133288742985,
+     "oe_shrunk": 0.018117187629972276
+    },
+    {
+     "state": "IL",
+     "homes": 667,
+     "oe": -0.03532508902518905,
+     "oe_shrunk": -0.0334664749446968
+    },
+    {
+     "state": "IN",
+     "homes": 508,
+     "oe": -0.0004707925581141242,
+     "oe_shrunk": -0.0013770308604258413
+    },
+    {
+     "state": "KS",
+     "homes": 296,
+     "oe": -0.12641985099012626,
+     "oe_shrunk": -0.10907488970482543
+    },
+    {
+     "state": "KY",
+     "homes": 265,
+     "oe": -0.007899636241179094,
+     "oe_shrunk": -0.008297696862513144
+    },
+    {
+     "state": "LA",
+     "homes": 264,
+     "oe": -0.1470882872882996,
+     "oe_shrunk": -0.12707873121726437
+    },
+    {
+     "state": "MA",
+     "homes": 340,
+     "oe": -0.1280253368150288,
+     "oe_shrunk": -0.1149347257360341
+    },
+    {
+     "state": "MD",
+     "homes": 220,
+     "oe": 0.0508136074667796,
+     "oe_shrunk": 0.0406826356695661
+    },
+    {
+     "state": "ME",
+     "homes": 78,
+     "oe": 0.009729356167813837,
+     "oe_shrunk": 0.001134197977346145
+    },
+    {
+     "state": "MI",
+     "homes": 421,
+     "oe": 0.003091307227719786,
+     "oe_shrunk": 0.0008458725945514542
+    },
+    {
+     "state": "MN",
+     "homes": 338,
+     "oe": 0.09021916719494964,
+     "oe_shrunk": 0.07363881332683414
+    },
+    {
+     "state": "MO",
+     "homes": 482,
+     "oe": -0.07132151813735564,
+     "oe_shrunk": -0.065493993426942
+    },
+    {
+     "state": "MS",
+     "homes": 200,
+     "oe": 0.16192536326110532,
+     "oe_shrunk": 0.11941705465328407
+    },
+    {
+     "state": "MT",
+     "homes": 59,
+     "oe": -0.06781962032568362,
+     "oe_shrunk": -0.03728342429818331
+    },
+    {
+     "state": "NC",
+     "homes": 417,
+     "oe": -0.05632963570665893,
+     "oe_shrunk": -0.05165265662008783
+    },
+    {
+     "state": "ND",
+     "homes": 72,
+     "oe": -0.0021794193310174727,
+     "oe_shrunk": -0.007131513965138643
+    },
+    {
+     "state": "NE",
+     "homes": 178,
+     "oe": 0.02110324474260112,
+     "oe_shrunk": 0.01573290486580662
+    },
+    {
+     "state": "NH",
+     "homes": 73,
+     "oe": -0.01588009780371667,
+     "oe_shrunk": -0.015217592807235584
+    },
+    {
+     "state": "NJ",
+     "homes": 346,
+     "oe": 0.01942990289923035,
+     "oe_shrunk": 0.015431976265838572
+    },
+    {
+     "state": "NM",
+     "homes": 68,
+     "oe": -0.15919227668242747,
+     "oe_shrunk": -0.09432811923839284
+    },
+    {
+     "state": "NV",
+     "homes": 66,
+     "oe": -0.06547355981658647,
+     "oe_shrunk": -0.04817478261881599
+    },
+    {
+     "state": "NY",
+     "homes": 593,
+     "oe": 0.06351206005056625,
+     "oe_shrunk": 0.05876125898125986
+    },
+    {
+     "state": "OH",
+     "homes": 917,
+     "oe": -0.002358862373380829,
+     "oe_shrunk": -0.002922261384117327
+    },
+    {
+     "state": "OK",
+     "homes": 283,
+     "oe": 0.1272877579768222,
+     "oe_shrunk": 0.10253216565608328
+    },
+    {
+     "state": "OR",
+     "homes": 127,
+     "oe": -0.18482790001379645,
+     "oe_shrunk": -0.13700135937973823
+    },
+    {
+     "state": "PA",
+     "homes": 656,
+     "oe": -0.023100481859598544,
+     "oe_shrunk": -0.02237559998655704
+    },
+    {
+     "state": "RI",
+     "homes": 72,
+     "oe": -0.060747042119458076,
+     "oe_shrunk": -0.037299725740252185
+    },
+    {
+     "state": "SC",
+     "homes": 187,
+     "oe": -0.022684435108145176,
+     "oe_shrunk": -0.02060120240171944
+    },
+    {
+     "state": "SD",
+     "homes": 94,
+     "oe": 0.1679189676838089,
+     "oe_shrunk": 0.09074135001514341
+    },
+    {
+     "state": "TN",
+     "homes": 303,
+     "oe": -0.048520152132188625,
+     "oe_shrunk": -0.04497000996143265
+    },
+    {
+     "state": "TX",
+     "homes": 1170,
+     "oe": -0.002462656918403587,
+     "oe_shrunk": -0.0030285193096549912
+    },
+    {
+     "state": "UT",
+     "homes": 98,
+     "oe": 0.03603044467488901,
+     "oe_shrunk": 0.016364723350620253
+    },
+    {
+     "state": "VA",
+     "homes": 289,
+     "oe": 0.013438158776170316,
+     "oe_shrunk": 0.010514656209541047
+    },
+    {
+     "state": "VT",
+     "homes": 34,
+     "oe": 0.12712425849046513,
+     "oe_shrunk": 0.03438756836627692
+    },
+    {
+     "state": "WA",
+     "homes": 191,
+     "oe": -0.15236764723341073,
+     "oe_shrunk": -0.11795593575133155
+    },
+    {
+     "state": "WI",
+     "homes": 323,
+     "oe": 0.049138952006803065,
+     "oe_shrunk": 0.03917078585713929
+    },
+    {
+     "state": "WV",
+     "homes": 123,
+     "oe": 0.02581616765400053,
+     "oe_shrunk": 0.014748758785758547
+    },
+    {
+     "state": "WY",
+     "homes": 35,
+     "oe": 0.0012682264720912542,
+     "oe_shrunk": -0.008295059709883557
+    }
+   ]
+  }
  },
- "gates": null
+ "gates": {
+  "ml_run_id": "vm-retrain-2",
+  "model_version": 2,
+  "action": "promote",
+  "gate_outcome": "pass",
+  "results": [
+   {
+    "gate": "G1",
+    "status": "pass",
+    "reason": "input checks passed; unverified gold allowed"
+   },
+   {
+    "gate": "G2",
+    "status": "pass",
+    "reason": "no leakage flag; sanity checks in range (shuffled-label ROC-AUC 0.5199 (mean of 10: 0.4987, 0.4764, 0.5430, 0.5106, 0.5681, 0.5335, 0.5411, 0.5316, 0.5201, 0.4757) in [0.44, 0.56])"
+   },
+   {
+    "gate": "G3",
+    "status": "pass",
+    "reason": "beats the prior-G+ rule by +0.1592 PR-AUC"
+   },
+   {
+    "gate": "G4",
+    "status": "pass",
+    "reason": "ECE 0.0276, slope 0.834"
+   },
+   {
+    "gate": "G5",
+    "status": "pass",
+    "reason": "not worse than the champion"
+   },
+   {
+    "gate": "G6",
+    "status": "pass",
+    "reason": "lift ratio 0.936, mean score 0.248, Spearman 0.920"
+   },
+   {
+    "gate": "G7",
+    "status": "pass",
+    "reason": "no slice clearly miscalibrated; vs champion: 34 slice values compared, 68 tests, 0 rejected by BH at 5%"
+   }
+  ]
+ }
 }
