@@ -1,0 +1,138 @@
+"""The FastAPI app (docs/AGENTS_PLAN.md K1 and K2; docs/adr/0001-ui-hosting-and-auth.md).
+
+Run locally::
+
+    PI_API_OAUTH_CLIENT_ID=... PI_API_EMAIL_ALLOWLIST=you@example.com \\
+        uv run --extra api --extra agents uvicorn backend.app.main:app --factory
+
+Every endpoint is under ``/api/v1/``, so it can't collide with the React app's own routes. ``/api/v1/health`` is
+open; every other endpoint needs a signed-in user (``auth.require_user``). Errors all have one shape
+(``errors.ErrorBody``), and every response carries an ``X-Request-ID``. There is no CORS middleware: the app and the
+API are served from one origin.
+
+**Adding an endpoint:** write an ``APIRouter`` in ``routers/`` with paths relative to ``/api/v1`` and add it to one
+of the two lists below. ``main`` adds the prefix, the sign-in and the documented error responses.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from datetime import datetime
+from typing import Any
+
+from fastapi import APIRouter, Depends, FastAPI
+from fastapi.openapi.utils import get_openapi
+
+from .auth import GoogleVerifier, TokenVerifier, require_user
+from .errors import ErrorBody, install_error_handlers
+from .frontend import install_frontend
+from .llm import RuntimeFactory, build_runtime, install_runtime
+from .request_id import RequestIdMiddleware
+from .routers import health
+from .settings import ApiSettings
+
+API_PREFIX = "/api/v1"
+
+# Data endpoints: sign-in only, no LLM call.
+DATA_ROUTERS: list[APIRouter] = [
+    # K6 (Riya): GET /facilities/{ccn}, GET /status (and the ADR's /overview, /facilities)
+    # K5 (Tanoj): GET /ops/report
+]
+
+# LLM endpoints: sign-in, plus a 429 when the daily cap is reached. Each endpoint calls llm.run_llm, which logs one
+# JSON line per model call and per run (C2).
+LLM_ROUTERS: list[APIRouter] = [
+    # K3 (Riya): POST /facilities/{ccn}/brief, POST /portfolio/brief
+    # K4 (Aakash): POST /evidence/search
+]
+
+
+def _error(description: str) -> dict[str, Any]:
+    return {"model": ErrorBody, "description": description}
+
+
+SIGNED_IN_RESPONSES: dict[int | str, dict[str, Any]] = {
+    400: _error("The request failed its checks"),
+    401: _error("No sign-in, or an invalid or expired Google ID token"),
+    403: _error("The account isn't on the allowlist, or its email isn't verified"),
+    500: _error("An unexpected error; quote the request id"),
+    503: _error("Sign-in can't be checked right now"),
+}
+LLM_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **SIGNED_IN_RESPONSES,
+    429: _error("The daily cap of AI answers or the daily spend stop is reached; see Retry-After"),
+}
+
+
+def create_app(
+    settings: ApiSettings | None = None,
+    *,
+    verifier: TokenVerifier | None = None,
+    runtime_factory: RuntimeFactory = build_runtime,
+    data_routers: Sequence[APIRouter] | None = None,
+    llm_routers: Sequence[APIRouter] | None = None,
+    now: Callable[[], datetime] | None = None,
+) -> FastAPI:
+    """The app. With no ``settings``, they come from the environment (``ApiSettings``), and a missing client ID
+    or allowlist stops the app here. Tests pass a fake ``verifier``, a scripted ``runtime_factory`` and their own
+    routers."""
+    settings = settings if settings is not None else ApiSettings()  # type: ignore[call-arg]
+    app = FastAPI(
+        title="Precursor Intelligence API",
+        version="1",
+        # Off unless PI_API_DOCS is set: FastAPI's own routes skip require_user, so open docs would be a
+        # second unauthenticated path next to /health (ADR 0001).
+        docs_url=f"{API_PREFIX}/docs" if settings.docs else None,
+        redoc_url=None,
+        openapi_url=f"{API_PREFIX}/openapi.json" if settings.docs else None,
+    )
+    app.state.verifier = (
+        verifier if verifier is not None else GoogleVerifier(settings.oauth_client_id)
+    )
+    app.state.allowed_emails = settings.allowed_emails
+    install_runtime(app, runtime_factory)
+    install_error_handlers(app, now=now)
+    app.add_middleware(RequestIdMiddleware)
+
+    app.include_router(health.router, prefix=API_PREFIX, responses={500: SIGNED_IN_RESPONSES[500]})
+    signed_in = [Depends(require_user)]
+    for router in DATA_ROUTERS if data_routers is None else data_routers:
+        app.include_router(
+            router, prefix=API_PREFIX, dependencies=signed_in, responses=SIGNED_IN_RESPONSES
+        )
+    for router in LLM_ROUTERS if llm_routers is None else llm_routers:
+        app.include_router(
+            router, prefix=API_PREFIX, dependencies=signed_in, responses=LLM_RESPONSES
+        )
+
+    # last: its catch-all route must come after the API's
+    install_frontend(app, settings.frontend_dist)
+    app.openapi = lambda: _openapi(app)  # type: ignore[method-assign]
+    return app
+
+
+def _openapi(app: FastAPI) -> dict[str, Any]:
+    """FastAPI's document, with its 422 replaced: a request that fails its checks is a 400 in the error shape."""
+    if app.openapi_schema:
+        return app.openapi_schema
+    doc = get_openapi(title=app.title, version=app.version, routes=app.routes)
+    for path in doc.get("paths", {}).values():
+        for operation in path.values():
+            responses = operation.get("responses", {})
+            if responses.pop("422", None) is not None and "400" not in responses:
+                responses["400"] = {
+                    "description": "The request failed its checks",
+                    "content": {
+                        "application/json": {"schema": {"$ref": "#/components/schemas/ErrorBody"}}
+                    },
+                }
+    schemas = doc.get("components", {}).get("schemas", {})
+    for unused in ("HTTPValidationError", "ValidationError"):
+        schemas.pop(unused, None)
+    app.openapi_schema = doc
+    return doc
+
+
+def app() -> FastAPI:
+    """For ``uvicorn backend.app.main:app --factory``: settings from the environment."""
+    return create_app()

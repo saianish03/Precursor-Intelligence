@@ -118,7 +118,7 @@ Python packages go in the `pyproject.toml` extras named here. The API image inst
 | `google-cloud-storage` | `agents` (add) | the cache and the daily counter: the generation-match write needs the storage client, not gcsfs | D1, D3 |
 | `opentelemetry-sdk`, `opentelemetry-exporter-gcp-trace` | `agents` (add) | spans per run and per tool call, sent to Cloud Trace in production | C1 |
 | `fastapi`, `uvicorn[standard]` | `api` (already there) | the API, and serving the React `dist/` | K |
-| `google-cloud-secret-manager` | `api` (already there) | reading the sign-in allowlist | K1 |
+| `google-cloud-secret-manager` | `api` (already there) | not needed for the sign-in allowlist: Cloud Run passes the secret to the app as the environment variable `PI_API_EMAIL_ALLOWLIST` (L3), so the app never calls Secret Manager itself | K1 |
 | `mlflow` | `ml` (already there; not in the API image) | evaluation runs: traces and metrics per prompt version | J1, J3 |
 | `pytest` | dev group | every test; no test calls a paid model | all |
 
@@ -165,7 +165,7 @@ Not needed: LangGraph and LangChain's `create_agent` (the runner's own small loo
 | ID | Task | Done when |
 |---|---|---|
 | C1 | OpenTelemetry setup: one span per agent run (the runner's hook) plus one per model call and tool call. The exporter goes to **Cloud Trace** in production and to **MLflow** in evaluation runs. Spans carry agent, prompt version, model and request id, never secrets | one request shows as one trace with the tool calls under it |
-| C2 | **One JSON log line per LLM call:** agent, prompt version, model, input and output tokens, latency, cost estimate, cache hit, fallback, validator failures and request id | the line matches a schema test |
+| C2 | **One JSON log line per LLM call:** agent, prompt version, model, input and output tokens, latency, cost estimate and request id. A run can make several calls (the tool loop, the format call, the retry), so each run also writes **one run line** with the totals, cache hit, fallback and validator failures. `agents/logline.py`: `JsonLogHooks` writes both to stdout (`llm_call` and `agent_run` events, with Cloud Logging's `severity` and `message`); `CallLine` and `RunLine` are the schema. A call that failed on both models has its own line with the error | the line matches a schema test |
 | C3 | Cost estimate per call from a price table in `configs/agents_runtime.yaml` (per million tokens, input and output) | the cost matches a hand calculation in a test |
 | C4 | **Dashboards:** a Cloud Monitoring log-based metric for calls, errors, fallbacks and cost per day, and an alert when the fallback rate is over 5% or spend is over the daily budget | the alert fires on a test log line |
 
@@ -237,8 +237,8 @@ Not needed: LangGraph and LangChain's `create_agent` (the runner's own small loo
 
 | ID | Task | Done when |
 |---|---|---|
-| K1 | **(Tanoj)** The FastAPI app, `/health`, the error shape (no stack traces), request ids, and **Google sign-in**: every endpoint except `/health` verifies the Google ID token (`google.oauth2.id_token`; `google-auth` is already in the `agents` extra) against the OAuth client ID and an email allowlist in Secret Manager. FastAPI also serves the React `dist/` | the OpenAPI document is complete; no token or a bad token gets 401, an email off the list gets 403 |
-| K2 | **(Tanoj)** The daily-cap middleware (D3) and the log line (C2) on every LLM endpoint | the cap is tested |
+| K1 | **(Tanoj)** The FastAPI app (`backend/app/main.py`, under `/api/v1/` as ADR 0001 says), `/api/v1/health`, the error shape (frontend `ErrorBody`; no stack traces, and a 400 names the failing fields without echoing their values), request ids (fresh per request, never the caller's; in `X-Request-ID` and every error body), and **Google sign-in**: every endpoint except `/health` verifies the Google ID token (`google.oauth2.id_token`; `google-auth` is already in the `agents` extra) against the OAuth client ID, with 10 s of clock skew and Google's signing certificates cached between requests (for their `max-age`), then checks `email_verified` and an email allowlist. Both come in as environment variables, `PI_API_OAUTH_CLIENT_ID` and `PI_API_EMAIL_ALLOWLIST`; in prod Cloud Run sets the allowlist from Secret Manager (L3). Without either the app doesn't start. FastAPI also serves the React `dist/` (the app's routes fall back to `index.html`; hashed assets cached for a year). No CORS: one origin. The API docs are off unless `PI_API_DOCS` is set, so `/api/v1/health` is the only open path | the OpenAPI document is complete; no token or a bad token gets 401, an email off the list gets 403 |
+| K2 | **(Tanoj)** The daily-cap middleware (D3) and the log line (C2) on every LLM endpoint: an LLM endpoint goes on a router in `main.LLM_ROUTERS` and calls `llm.run_llm`, which runs the agent on the app's one runtime (its hooks are C2's `JsonLogHooks`) with the request id. Over the cap or the spend stop is a 429 with `retry_after_s` and a `Retry-After` header (the seconds to the counter's UTC midnight). Until D1 and D3, the cache and the counter are in memory, one per instance and reset on every cold start, so **D1 and D3 are required before real traffic** (or run at `max_instances=1` and accept the resets) | the cap is tested |
 | K3 | **(Riya)** `POST /facilities/{ccn}/brief` (body: `question_type` from F3's fixed list), `POST /portfolio/brief` | contract tests pass, including a 400 for an unknown `question_type` |
 | K4 | **(Aakash)** `POST /evidence/search` | contract tests pass |
 | K5 | **(Tanoj)** `GET /ops/report` | contract tests pass |

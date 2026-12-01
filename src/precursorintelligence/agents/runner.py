@@ -47,8 +47,9 @@ In order:
 6. **Fallback**: when the run fails (a second invalid answer, both models failing a call, a usage limit, a tool
    timeout), the agent's template answers from the tool data alone, stamped with ``fallback=True``. It is never cached,
    and its run is given back to the daily cap (its cost stays).
-7. **Cache store** of a validated answer that the primary model wrote, the **log line** and the **trace span**
-   (hooks; C1 and C2 make them real).
+7. **Cache store** of a validated answer that the primary model wrote, the **log lines** and the **trace span**
+   (hooks; C1 and C2 make them real): one ``CallLog`` per model call as it returns (a run can make several: the
+   tool loop, the format call, the retry), and one ``RunLog`` per run with its totals.
 """
 
 from __future__ import annotations
@@ -78,7 +79,7 @@ from precursorintelligence.common.config import ConfigError
 
 from .cache import AnswerCache, CacheKey
 from .counter import DailyCapReached, DailyCounter
-from .errors import AgentRunError, ModelRetry, OutputRejected, UsageLimitExceeded
+from .errors import AgentRunError, ModelCallFailed, ModelRetry, OutputRejected, UsageLimitExceeded
 from .guardrails import (
     DATA_RULE,
     ECHOES_INPUT,
@@ -205,8 +206,30 @@ def _tool_timeout(tool: BaseTool, settings: AgentsSettings) -> float:
 
 
 @dataclass(frozen=True)
+class CallLog:
+    """One line per model call in a run (C2 turns this into a JSON log line). ``call`` counts from 1 within the run;
+    ``phase`` is ``tools`` for a call offered the agent's tools in ``json_schema``'s tool phase, else ``answer``. A
+    call that failed on both models has its ``error`` and no tokens."""
+
+    agent: str
+    prompt_version: int | None
+    model: str
+    request_id: str
+    parent: str | None
+    call: int
+    phase: Literal["tools", "answer"]
+    input_tokens: int
+    output_tokens: int
+    cost_usd: float
+    latency_ms: float
+    estimated: bool  # no token counts came back: priced at an upper bound (RunUsage.add)
+    tool_calls: int  # the tools the reply asked for
+    error: str | None
+
+
+@dataclass(frozen=True)
 class RunLog:
-    """One line per agent run (C2 turns this into the JSON log line)."""
+    """One line per agent run, with its totals (C2 turns this into a JSON log line)."""
 
     agent: str
     prompt_version: int | None
@@ -226,14 +249,30 @@ class RunLog:
 
 
 class RunHooks:
-    """The log and trace hooks; both do nothing here (C1 and C2 subclass this)."""
+    """The log and trace hooks; all do nothing here (C1 and C2 subclass this)."""
 
     def log(self, line: RunLog) -> None:
+        return None
+
+    def call(self, line: CallLog) -> None:
         return None
 
     @contextmanager
     def span(self, name: str, attributes: dict[str, Any]) -> Iterator[None]:
         yield
+
+
+_hook_warned: set[str] = set()
+
+
+def _safe_hook(name: str, hook: Callable[[Any], None], line: Any) -> None:
+    """Call a log hook; if it raises, warn once per hook and carry on, so logging never costs the user an answer."""
+    try:
+        hook(line)
+    except Exception:
+        if name not in _hook_warned:
+            _hook_warned.add(name)
+            log.warning("the %s hook failed; the run goes on without it", name, exc_info=True)
 
 
 def _utc_today() -> date:
@@ -288,12 +327,13 @@ class RunUsage:
         *,
         sent: Sequence[BaseMessage] = (),
         max_tokens: int | None = None,
-    ) -> None:
-        """Counts one reply. A reply with no token counts (no ``usage_metadata``, or a count missing from it) is
+    ) -> CallUsage:
+        """Counts one reply, and returns what it alone used. A reply with no token counts (no ``usage_metadata``, or a count missing from it) is
         priced at an upper bound, never at $0, so it can't slip past the spend stop: the output at the call's
         ``max_tokens`` and the input at ``_input_upper_bound(sent)``."""
         meta: dict[str, Any] = dict(answer.message.usage_metadata or {})
         tokens_in, tokens_out = meta.get("input_tokens"), meta.get("output_tokens")
+        tokens_in_missing, tokens_out_missing = tokens_in is None, tokens_out is None
         if tokens_in is None or tokens_out is None:
             self.estimated += 1
             if tokens_in is None:
@@ -312,8 +352,22 @@ class RunUsage:
         self.requests += 1
         self.input_tokens += tokens_in
         self.output_tokens += tokens_out
-        self.cost_usd += settings.cost_usd(answer.configured_id, tokens_in, tokens_out)
+        cost = settings.cost_usd(answer.configured_id, tokens_in, tokens_out)
+        self.cost_usd += cost
         self.answered_by.append(answer.configured_id)
+        return CallUsage(
+            tokens_in, tokens_out, cost, estimated=tokens_in_missing or tokens_out_missing
+        )
+
+
+@dataclass(frozen=True)
+class CallUsage:
+    """What one model reply used (``RunUsage.add``)."""
+
+    input_tokens: int
+    output_tokens: int
+    cost_usd: float
+    estimated: bool
 
 
 CHARS_PER_TOKEN_BOUND = 2
@@ -343,6 +397,7 @@ class RunDeps:
     data: DataVersion
     request_id: str
     tools: Any = None
+    parent: str | None = None  # the agent whose tool started this run (a nested run)
     ledger: EvidenceLedger = field(default_factory=EvidenceLedger)
     validation_failures: list[str] = field(default_factory=list)
     subagent_calls: int = 0
@@ -664,10 +719,51 @@ async def _converse(
     while True:
         if usage.requests >= settings.limits.request_limit:
             raise UsageLimitExceeded(f"more than {settings.limits.request_limit} model requests")
-        bind = binders.tools if in_tool_phase and binders.tools is not None else binders.answer
-        answer = await runtime.model.ainvoke(messages, bind)
-        usage.add(
+        tool_phase = in_tool_phase and binders.tools is not None
+        bind = binders.tools if tool_phase and binders.tools is not None else binders.answer
+        call_started = runtime.clock()
+
+        def call_log(
+            model: str,
+            used: CallUsage | None,
+            tool_calls: int,
+            error: str | None,
+            tool_phase: bool = tool_phase,
+            call_started: float = call_started,
+        ) -> CallLog:
+            return CallLog(
+                agent=definition.name,
+                prompt_version=prompt.version,
+                model=model,
+                request_id=deps.request_id,
+                parent=deps.parent,
+                call=usage.requests if used is not None else usage.requests + 1,
+                phase="tools" if tool_phase else "answer",
+                input_tokens=used.input_tokens if used else 0,
+                output_tokens=used.output_tokens if used else 0,
+                cost_usd=used.cost_usd if used else 0.0,
+                latency_ms=(runtime.clock() - call_started) * 1000,
+                estimated=used.estimated if used else False,
+                tool_calls=tool_calls,
+                error=error,
+            )
+
+        try:
+            answer = await runtime.model.ainvoke(messages, bind)
+        except ModelCallFailed as exc:
+            _safe_hook(
+                "call",
+                runtime.hooks.call,
+                call_log(settings.model.primary, None, 0, f"{type(exc).__name__}: {exc}"),
+            )
+            raise
+        used = usage.add(
             answer, settings, sent=messages, max_tokens=settings.agent(definition.name).max_tokens
+        )
+        _safe_hook(
+            "call",
+            runtime.hooks.call,
+            call_log(answer.configured_id, used, len(answer.message.tool_calls), None),
         )
         _check_limits(usage, settings)
         reply = answer.message
@@ -770,7 +866,9 @@ async def run_agent(
         *,
         error: str | None = None,
     ) -> None:
-        runtime.hooks.log(
+        _safe_hook(
+            "log",
+            runtime.hooks.log,
             RunLog(
                 agent=definition.name,
                 prompt_version=prompt_version,
@@ -787,7 +885,7 @@ async def run_agent(
                 latency_ms=(runtime.clock() - started) * 1000,
                 validation_failures=tuple(failures),
                 error=error,
-            )
+            ),
         )
 
     span_attrs = {"agent": definition.name, "request_id": request_id, "parent": parent or ""}
@@ -836,6 +934,7 @@ async def run_agent(
             data=data,
             request_id=request_id,
             tools=tools,
+            parent=parent,
             validation_failures=failures,
         )
         error: str | None = None
