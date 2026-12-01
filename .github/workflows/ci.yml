@@ -1,7 +1,7 @@
 name: CI
 
 # Runs on every pull request into dev (feature work) and main (releases): lint and tests when the PR touches code,
-# configs or tests (only the ML tests when it touches only ML code), plus the three images and the DAG tests, the
+# configs or tests (only the ML tests when it touches only ML code), plus the four images and the DAG tests, the
 # frontend, and the VM's own scripts (infra/vm/) when the PR touches them.
 # Make the "ci-ok" check required in the branch rulesets: a PR can then merge only when every job passes.
 on:
@@ -140,7 +140,7 @@ jobs:
           fi
 
   # cd.yml repeats this job's checks on the images it pushes: change both together.
-  # Builds the three images and runs tests/dags inside the Airflow image (Airflow is not a repo dependency, so the
+  # Builds the four images and runs tests/dags inside the Airflow image (Airflow is not a repo dependency, so the
   # tests job skips them). Nothing is pushed: the images stay on the runner. The job always runs, because
   # ci-ok needs it; its first step skips the rest when the PR changes nothing that goes into an image or a DAG.
   images:
@@ -160,7 +160,7 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" != "pull_request" ]; then
             echo "build=true" >> "$GITHUB_OUTPUT"
           elif git diff --name-only HEAD^1 HEAD \
-              | grep -qE '^(docker/|dags/|tests/dags/|src/|configs/|\.dockerignore$|pyproject\.toml$|uv\.lock$|\.github/workflows/ci\.yml$)'; then
+              | grep -qE '^(docker/|dags/|tests/dags/|src/|configs/|backend/|frontend/|\.dockerignore$|pyproject\.toml$|uv\.lock$|\.github/workflows/ci\.yml$)'; then
             echo "build=true" >> "$GITHUB_OUTPUT"
           else
             echo "build=false" >> "$GITHUB_OUTPUT"
@@ -178,6 +178,12 @@ jobs:
       - name: Build the MLflow image
         if: steps.changes.outputs.build == 'true'
         run: docker build -f docker/mlflow.Dockerfile --build-arg PI_GIT_SHA="$GITHUB_SHA" -t precursor-mlflow:ci .
+
+      # The React build and the API in one image, as Cloud Run runs it (L7). No VITE_GOOGLE_CLIENT_ID: the app
+      # builds and serves without one; only sign-in can't start.
+      - name: Build the API image
+        if: steps.changes.outputs.build == 'true'
+        run: docker build -f docker/backend.Dockerfile --build-arg PI_GIT_SHA="$GITHUB_SHA" -t precursor-api:ci .
 
       # precursor-pipeline --help imports every node's CLI, so a dependency missing from the pipeline extra fails here.
       - name: The pipeline image runs its CLIs and records the commit
@@ -197,6 +203,50 @@ jobs:
             grep -q -- "$flag" <<< "$help" || { echo "::error::mlflow server has no $flag"; exit 1; }
           done
           docker run --rm precursor-mlflow:ci python -c "import google.cloud.storage, psycopg2"
+
+      # The web layer and the agents import with the extras the image installs (`agents` and `api` only); the
+      # pipeline's, ML's and DVC's libraries are absent; the React build is there; it runs as the non-root user and
+      # records its commit. Importing backend.app.main does not build the app, so no PI_API_* variables are needed.
+      - name: The API image has its dependencies, the app's build and no pipeline libraries
+        if: steps.changes.outputs.build == 'true'
+        run: |
+          docker run --rm precursor-api:ci python -c "
+          import importlib.util
+          import backend.app.main, fastapi, uvicorn, gcsfs
+          import opentelemetry.sdk.trace, opentelemetry.exporter.cloud_trace
+          import precursorintelligence.agents.runner, precursorintelligence.agents.tools.source
+          import precursorintelligence.evidence.contract
+          leaked = [m for m in ('duckdb', 'pandas', 'pandera', 'psycopg', 'mlflow', 'dvc', 'lightgbm', 'pyarrow')
+                    if importlib.util.find_spec(m)]
+          assert not leaked, f'pipeline libraries in the API image: {leaked}'
+          "
+          docker run --rm precursor-api:ci test -f /app/frontend/dist/index.html
+          test "$(docker run --rm precursor-api:ci id -u)" = 10001
+          test "$(docker run --rm precursor-api:ci printenv PI_GIT_SHA)" = "$GITHUB_SHA"
+
+      # The service as Cloud Run runs it: its own CMD, PORT 8080, no Google credentials, and the two sign-in variables
+      # it refuses to start without (any non-empty values do). /api/v1/health must answer 200 and / must serve the
+      # React app. Then SIGTERM, as Cloud Run stops it: uvicorn is PID 1 and must exit 0.
+      - name: The API starts, /api/v1/health answers, / serves the app, and it stops cleanly
+        if: steps.changes.outputs.build == 'true'
+        run: |
+          docker run -d --name api -e PI_API_OAUTH_CLIENT_ID=ci -e PI_API_EMAIL_ALLOWLIST=ci@example.com \
+            -p 8080:8080 precursor-api:ci
+          trap 'docker logs --tail 100 api; docker rm -f api > /dev/null' EXIT
+          for _ in $(seq 60); do
+            curl -fs -o /dev/null http://localhost:8080/api/v1/health && break
+            [ "$(docker inspect -f '{{.State.Running}}' api)" = true ] || { echo "::error::the API container exited"; exit 1; }
+            sleep 1
+          done
+          test "$(curl -sS -o /dev/null -w '%{http_code}' http://localhost:8080/api/v1/health)" = 200 \
+            || { echo "::error::/api/v1/health did not answer 200 within 60 s"; exit 1; }
+          curl -fsS http://localhost:8080/ | grep -q '<div id="root">' \
+            || { echo "::error::/ does not serve the app's index.html"; exit 1; }
+          docker stop -t 10 api > /dev/null
+          code=$(docker inspect -f '{{.State.ExitCode}}' api)
+          test "$code" = 0 || { echo "::error::the API exited $code on SIGTERM"; exit 1; }
+          docker logs api 2>&1 | grep -q 'Application shutdown complete' \
+            || { echo "::error::uvicorn did not shut down cleanly"; exit 1; }
 
       # Against the DAGs baked into the image, as it ships: only tests/dags is mounted (it is not part of the image).
       - name: DAG tests inside the Airflow image
