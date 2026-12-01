@@ -1,0 +1,199 @@
+# Runbook: the API and the agents on Cloud Run
+
+How to operate `precursor-api` day to day: deploy and roll back, let a new user sign in, raise the daily cap, read
+the logs and traces, and check what it costs. The reference details stay where they are: `docs/AGENTS_PLAN.md`
+(the plan; L1-L12 for production), `infra/README.md` ("The API: first apply", "Which workflow can act as which
+account"), `backend/README.md` (the app and its settings), `vertex-l4.md` (Vertex AI and the gpt-oss model) and
+`gcp-bootstrap.md` ("Secret values").
+
+The commands run on a laptop with `gcloud` signed in as yourself (teammates are project Editors) and `gh` signed in
+to GitHub. They assume:
+```bash
+export PROJECT=precursor-intel-mlops REGION=us-central1 SERVICE=precursor-api
+```
+
+## 0. At a glance
+| | |
+|---|---|
+| Service | Cloud Run `precursor-api`, `us-central1`; FastAPI, the agents and the React app in one image (`docker/backend.Dockerfile`) |
+| Image | `us-central1-docker.pkg.dev/precursor-intel-mlops/precursor/api:<sha>` (and `main-<sha>` for `main`'s releases), pushed by CD (`cd.yml`, L8) |
+| Runs as | `sa-api` (its grants: `infra/README.md`, "The API: first apply") |
+| Scaling | 0 to 2 instances, 1 vCPU and 1 GiB each, 10 requests at a time per instance, 120 s request timeout (L3) |
+| Sign-in | Google ID token + the email allowlist (secret `api-email-allowlist`); `/api/v1/health` is the only path open without it |
+| Model | Vertex AI `openai/gpt-oss-120b-maas`, `us-central1`, no fallback model (`configs/agents_runtime.yaml`) |
+| Cache and counter | `gs://precursor-intel-mlops-agents-cache`: `answers/<key>.json` (D1) and `counter/<YYYY-MM-DD>.json` (D3, UTC days); every object deleted after 45 days |
+| Limits | 100 runs and $2.00 of estimated model cost a day, shared by both instances; over either, 429 |
+| Who changes what | Terraform owns the service's settings; `deploy-api.yml` owns which image runs and where the traffic goes |
+
+What's running, from a laptop:
+```bash
+gcloud run services describe $SERVICE --project $PROJECT --region $REGION \
+  --format='value(status.url,status.latestReadyRevisionName,spec.template.spec.containers[0].image)'
+gcloud run revisions list --service $SERVICE --project $PROJECT --region $REGION --limit 5
+curl -s "$(gcloud run services describe $SERVICE --project $PROJECT --region $REGION --format='value(status.url)')/api/v1/health"   # {"status":"ok"}
+```
+Revision names are `precursor-api-<7-char sha>-<run id>-<attempt>`, so the revision names the commit and the
+workflow run that deployed it.
+
+## 1. Deploy
+The Deploy API workflow (`.github/workflows/deploy-api.yml`, L9) logs in as `sa-api-deployer`, which only that file's
+runs on `dev` and `main` can act as. It:
+1. picks the commit: the `sha` input, or by default the branch's newest commit with images (its last green CD run).
+   It refuses a commit that isn't on the branch, or that is older than L8 (#132), whose CD built no API image;
+2. finds its image: on `main` `api:main-<sha>` if it exists, else `api:<sha>`;
+3. deploys it as a new revision with **no traffic**, tagged `sha-<first 12 of the sha>`. gcloud waits until the
+   revision is ready, so one whose startup probe (`/api/v1/health`) fails stops the run here;
+4. smoke-tests the revision's own tagged URL: `/api/v1/health` must answer 200 `{"status":"ok"}` and `/` must serve
+   the React app;
+5. checks that this revision is still the service's newest one (nothing else changed the service meanwhile), then
+   moves 100% of the traffic with `gcloud run services update-traffic --to-latest`, checks the service URL's health,
+   and removes older revisions' tags.
+
+```bash
+gh workflow run deploy-api.yml --ref dev                  # dev's newest commit with images
+gh workflow run deploy-api.yml --ref dev -f sha=<sha>     # a given commit of dev
+gh run watch "$(gh run list --workflow deploy-api.yml --limit 1 --json databaseId -q '.[0].databaseId')"
+```
+From `main` the same way (`--ref main`), once `main` has the workflow. The run's summary names the commit, the image,
+the revision and its URL.
+
+- **Before the first deploy:** the service must exist (`infra/README.md`, "The API: first apply": `api_image_tag`
+  set), and the apply of this workflow's Terraform (`sa-api-deployer` and its grants) must have run. The `run.developer`
+  grant is on the service itself, so it only exists once the service does.
+- **A failed smoke test leaves the traffic where it was.** The new revision stays at 0%, reachable at the tagged URL in
+  the run's summary for debugging (its logs: section 5). Nothing needs undoing; deploy a fixed commit.
+- **"the newest revisions are ..., not ...":** something made a newer revision during the run, most likely a
+  Terraform apply that changed the service (an environment variable, scaling). The traffic wasn't moved. Run the
+  workflow again once the apply has finished.
+- **One deploy at a time.** A second dispatch waits for the first; a third replaces a second that is still waiting.
+- **A Terraform change to the service** (scaling, resources, environment variables, the probe) makes a new revision
+  with the image that's running, and since the traffic follows "latest" it gets the traffic straight away, untested by
+  this workflow (the startup probe still guards it). Check the health URL after such an apply.
+
+## 2. Roll back
+A rollback is a deploy of an older commit: a new revision of the old image, through the same smoke test.
+```bash
+gcloud run revisions list --service $SERVICE --project $PROJECT --region $REGION --limit 10   # the sha is in each name
+gh workflow run deploy-api.yml --ref dev -f sha=<the previous good sha>
+```
+- **The registry keeps** each image's 5 newest versions, and deletes any other version once it is older than 7 days.
+  `main`'s releases (`api:main-<sha>`) are kept whatever their age, which is why a deploy on `main` prefers that tag.
+  The workflow stops with "no api image for ..." when the version is gone.
+- **In an emergency** (the workflow itself is broken), an Editor can move the traffic back to an old revision that
+  still exists, by hand:
+  ```bash
+  gcloud run services update-traffic $SERVICE --project $PROJECT --region $REGION --to-revisions <old revision>=100
+  ```
+  That pins the traffic to a named revision, so the service no longer follows "latest": a later Terraform change
+  would make a revision with no traffic. The next run of the workflow puts it back on "latest" (its last step).
+
+## 3. Let a new user sign in (the allowlist)
+The emails that may sign in are one comma-separated value in the secret `api-email-allowlist` (K1). Cloud Run passes
+it to the app as `PI_API_EMAIL_ALLOWLIST` when an instance starts, so a change needs a new secret version **and** a new
+revision. Email addresses stay out of this public repository, so the list lives only in the secret.
+1. **Read the current list.** Editors can add a version but not read one back (`gcp-bootstrap.md`, "Secret values"),
+   so a project Owner reads it:
+   ```bash
+   gcloud secrets versions access latest --secret=api-email-allowlist --project=$PROJECT
+   ```
+2. **Add the whole list again** with the new email (comma-separated, no spaces, no trailing newline). Anyone with
+   Editor can do this:
+   ```bash
+   printf %s "<email1>,<email2>,<new email>" | gcloud secrets versions add api-email-allowlist --data-file=- --project=$PROJECT
+   ```
+3. **Deploy the running commit again**, which makes a new revision that reads the new version:
+   ```bash
+   gcloud run services describe $SERVICE --project $PROJECT --region $REGION --format='value(spec.template.spec.containers[0].image)'   # .../api:<sha>
+   gh workflow run deploy-api.yml --ref dev -f sha=<that sha>
+   ```
+4. **Check:** the user signs in. A 403 "not on the allowlist" means the old revision still served the request
+   (check the run moved the traffic) or the email differs (case doesn't matter; a Google Workspace alias does).
+
+Removing a user is the same with the email left out. A value that fails to parse stops every new instance from
+starting (the app refuses to start without an allowlist): the new revision then fails its startup probe and gets no
+traffic, so fix the value and deploy again.
+
+## 4. Raise the daily cap
+The cap is shared by every instance and counts per UTC day (D3): `cost_control` in `configs/agents_runtime.yaml`,
+`daily_run_cap` (runs, nested Agent 2 runs included; a cache hit or a fallback doesn't count) and
+`daily_spend_stop_usd` (the day's estimated model cost, which in-flight runs can overshoot, `AGENTS_PLAN.md` D3). Both
+are plain values, not `${VAR:-default}` placeholders, so there is no environment variable to set on the service: the
+change goes through a pull request and an image.
+1. Change the value in `configs/agents_runtime.yaml` and open a PR into `dev`. Keep the two in step: at about $0.04 a run
+   (D4's limits; up to $0.12 for an Agent 1 run with k = 2), 100 runs fit in $2.00 only for the cheaper agents. Raise the
+   Vertex budget with it (`AGENTS_PLAN.md` §7, L6).
+2. After the merge, CD pushes `api:<sha>` (`configs/**` is one of its inputs). Deploy that sha (section 1).
+3. **Check:** the day's counter object (section 6) keeps counting past the old cap, and the API stops answering 429.
+
+There is no switch that stops the model calls without a deploy: lowering the cap goes through the same steps. In an
+emergency a project Owner can close the whole service (the app too) by removing the public invoker binding, then
+tell the team; Terraform's next apply puts it back:
+```bash
+gcloud run services remove-iam-policy-binding $SERVICE --project $PROJECT --region $REGION --member=allUsers --role=roles/run.invoker
+```
+
+## 5. Read the logs and traces
+Every agent run writes one JSON line (`event: agent_run`, with its outcome, tokens, cost, cache hit, fallback and
+validator failures) and one per model call (`event: llm_call`) to stdout, which Cloud Logging stores as `jsonPayload`
+(C2, `src/precursorintelligence/agents/logline.py`). A cache hit or a capped run makes no `llm_call` line. Every
+response carries an `X-Request-ID` header (also in every error body), and the same id is the lines' `request_id`.
+```bash
+base='resource.type="cloud_run_revision" AND resource.labels.service_name="precursor-api"'
+# the last runs: outcome and cost
+gcloud logging read "$base AND jsonPayload.event=\"agent_run\"" --project $PROJECT --freshness 1d --limit 20 \
+  --format='table(timestamp,jsonPayload.agent,jsonPayload.outcome,jsonPayload.requests,jsonPayload.cost_usd,jsonPayload.request_id)'
+# everything for one request (the id a user quotes from an error)
+gcloud logging read "$base AND jsonPayload.request_id=\"<id>\"" --project $PROJECT --freshness 7d --format=json
+# fallbacks and failures only (they are WARNING)
+gcloud logging read "$base AND jsonPayload.event=\"agent_run\" AND severity>=WARNING" --project $PROJECT --freshness 1d \
+  --format='table(timestamp,jsonPayload.agent,jsonPayload.outcome,jsonPayload.validation_failures,jsonPayload.error)'
+# errors of the app itself (a 500, a revision that didn't start)
+gcloud logging read "$base AND severity>=ERROR" --project $PROJECT --freshness 1d --limit 20
+# one revision's logs (e.g. one that failed its smoke test)
+gcloud logging read "$base AND resource.labels.revision_name=\"<revision>\"" --project $PROJECT --freshness 1d --limit 50
+```
+The same queries work in the console's Logs Explorer. The fallback rate (§5 of the plan: under 5%) is the share of
+`agent_run` lines with `outcome="fallback"`.
+
+**Traces:** Cloud Run sends a sampled trace of its requests to Cloud Trace by itself:
+https://console.cloud.google.com/traces/list?project=precursor-intel-mlops (filter on the service). The agents' own
+spans (one per run, model call and tool call, C1) appear there only once C1's OpenTelemetry setup is in the image; until
+then, the log lines above are the record of a run, matched by `request_id`. `sa-api` already has `cloudtrace.agent`
+(L1). LangSmith tracing is always forced off (`agents/model.py`), so no prompt or evidence goes to a third party.
+
+**BigQuery:** the `llm_call` lines are copied to BigQuery's `llm_calls` only once L5's log sink exists; until then they
+stay in Cloud Logging (30 days by default).
+
+## 6. Check what it costs
+- **Today's counter**, the same numbers the cap uses (estimated cost from `prices` in `configs/agents_runtime.yaml`):
+  ```bash
+  gcloud storage cat "gs://precursor-intel-mlops-agents-cache/counter/$(date -u +%F).json"   # {"day", "runs", "cost_usd", "ops"}
+  gcloud storage ls gs://precursor-intel-mlops-agents-cache/counter/                         # the last 45 days
+  ```
+- **From the logs**, the model cost of the last day (each model call's estimate; `$base` as in section 5):
+  ```bash
+  gcloud logging read "$base AND jsonPayload.event=\"llm_call\"" --project $PROJECT --freshness 1d \
+    --format='value(jsonPayload.cost_usd)' | awk '{s += $1} END {printf "%d calls, $%.4f\n", NR, s}'
+  ```
+- **What Google bills:** Billing > Reports in the console, grouped by service ("Vertex AI", "Cloud Run") and filtered on
+  the project. The bill lags by about a day. The project budget `pi-trial-credit` (`gcp-bootstrap.md`) and the
+  Vertex-only budget (L6, once it's recorded there) only send emails; neither stops spending. The daily cap and spend
+  stop (section 4) are what bound a day's model spend.
+- **What to expect** (`AGENTS_PLAN.md` §7): cents a day of Vertex AI at demo traffic (about $0.0003 to $0.04 a run,
+  $2 a day at most through the spend stop); Cloud Run bills only while a request runs (`cpu_idle`, min 0 instances),
+  so an idle service costs nothing; the cache bucket is a few MB.
+- **A day's estimate that looks wrong:** compare the counter's `cost_usd` with the summed `llm_call` lines. The counter
+  adds a run's cost after the run, and a failed add is only logged ("a run's cost ... couldn't be added to the
+  counter"), so the logs are the fuller record.
+
+## 7. Troubleshooting
+| Symptom | Cause | Do |
+|---|---|---|
+| Every signed-in call is 401 | the OAuth client ID on the service isn't the one the React build uses | compare `PI_API_OAUTH_CLIENT_ID` (`variables.tf`, `api_oauth_client_id`) with the build's `VITE_GOOGLE_CLIENT_ID` |
+| A user gets 403 | not on the allowlist, or the revision predates the new value | section 3 |
+| 429 for everyone | the day's run cap or spend stop is reached (UTC day) | section 6 for the counter; section 4 to raise it, or wait for 00:00 UTC |
+| 503 on LLM calls | the daily counter can't be reached or kept losing the race (D3), or Google's sign-in certificates can't be fetched | the `severity>=ERROR` logs (section 5); a burst is throttled by GCS's one write a second per object |
+| A deploy stops at "Deploy with no traffic" | the image is missing, or the revision didn't pass its startup probe | the run's log; the revision's logs (section 5) |
+| A deploy fails at "Pick and check the commit" | the sha isn't on the branch, or is older than L8 | deploy a commit of that branch that CD built |
+| `PERMISSION_DENIED` in the workflow | the login isn't from `deploy-api.yml` on `dev` or `main`, or a grant is missing | `infra/README.md`, "Which workflow can act as which account"; the grants on `sa-api-deployer` in `infra/terraform/envs/prod/main.tf` |
+| Vertex errors (403, 404, 429) in `llm_call` lines | see `vertex-l4.md`, "Troubleshooting" | |
