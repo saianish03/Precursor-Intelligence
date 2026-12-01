@@ -5,7 +5,8 @@ called, and refused when the day is at the run cap or the spend stop. Nested run
 their own run. A cache hit reserves nothing; a run that ends in the fallback answer gives its run back (its cost
 stays, because its model calls were made). The cost can overshoot the stop by the runs already in flight.
 
-The GCS version (D3) implements the same interface with a generation-match write, so two instances can't race.
+The GCS version (``agents/gcs.py``: ``GcsDailyCounter``) implements the same interface with a generation-match
+write, so two instances can't race.
 """
 
 from __future__ import annotations
@@ -37,9 +38,15 @@ class DailyCapReached(Exception):
         super().__init__(f"{what}; try again tomorrow (UTC)")
 
 
+class CounterUnavailable(RuntimeError):
+    """The day's counter couldn't be read or updated (D3's GCS counter), so a run can't be counted and is refused:
+    the API answers 503. Never raised for a run already made: giving it back or adding its cost only logs."""
+
+
 class DailyCounter(Protocol):
     async def reserve_run(self, day: date) -> DailyUsage:
-        """Count one run for ``day``, or raise ``DailyCapReached`` (and count nothing) when the day is full."""
+        """Count one run for ``day``, or raise ``DailyCapReached`` (and count nothing) when the day is full, or
+        ``CounterUnavailable`` when it can't be counted."""
         ...
 
     async def release_run(self, day: date) -> DailyUsage:

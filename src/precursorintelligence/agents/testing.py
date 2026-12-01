@@ -12,6 +12,8 @@ the tool phase) plays the queue of the call before it.
 from __future__ import annotations
 
 import json
+import threading
+import time
 from collections.abc import Callable, Sequence
 from typing import Any
 
@@ -22,6 +24,8 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.runnables import Runnable
 from langchain_core.utils.function_calling import convert_to_openai_tool
 from pydantic import Field
+
+from .gcs import Blob, BlobUnavailable, GenerationMismatch
 
 Step = Callable[[list[BaseMessage], dict[str, Any]], AIMessage]
 """One scripted reply: given the messages and the call's settings, the AIMessage the model sends."""
@@ -139,3 +143,52 @@ class ScriptedChatModel(BaseChatModel):
         **kwargs: Any,
     ) -> ChatResult:
         return self._generate(messages, stop, None, **kwargs)
+
+
+class FakeBlobs:
+    """``gcs.Blobs`` in a dict, with GCS's generation rules: every write gives the object a new generation, and a
+    write with ``if_generation_match`` succeeds only when the object's generation is that one (0: when it doesn't
+    exist). Thread-safe (the real calls run in worker threads). ``down`` makes every call fail; ``before_write``
+    runs once just before the next conditional write lands (another instance slipping in); ``read_delay_s``
+    widens the window between a read and its write."""
+
+    def __init__(self, *, read_delay_s: float = 0.0) -> None:
+        self.objects: dict[str, Blob] = {}
+        self.writes: list[
+            tuple[str, int | None]
+        ] = []  # (name, if_generation_match) of each write tried
+        self.mismatches = 0
+        self.down = False
+        self.read_delay_s = read_delay_s
+        # called once, just before the next conditional write lands: another instance slipping in
+        self.before_write: Callable[[], None] | None = None
+        self._next_generation = 1
+        self._lock = threading.Lock()
+
+    def read(self, name: str) -> Blob | None:
+        if self.down:
+            raise BlobUnavailable("gs://fake: unreachable")
+        with self._lock:
+            blob = self.objects.get(name)
+        if self.read_delay_s:
+            time.sleep(self.read_delay_s)  # widens the window between a read and its write
+        return blob
+
+    def write(self, name: str, data: bytes, *, if_generation_match: int | None = None) -> int:
+        if self.down:
+            raise BlobUnavailable("gs://fake: unreachable")
+        if if_generation_match is not None and self.before_write is not None:
+            hook, self.before_write = self.before_write, None
+            hook()
+        with self._lock:
+            self.writes.append((name, if_generation_match))
+            current = self.objects.get(name)
+            if if_generation_match is not None and if_generation_match != (
+                current.generation if current else 0
+            ):
+                self.mismatches += 1
+                raise GenerationMismatch(name)
+            generation = self._next_generation
+            self._next_generation += 1
+            self.objects[name] = Blob(data=data, generation=generation)
+            return generation

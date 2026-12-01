@@ -5,7 +5,8 @@ In order:
 1. **Input checks** (B1): the raw input is validated against the agent's input model, built from the shared field
    types in ``agents/guardrails.py`` with the limits in ``inputs`` (``AgentInputError``, a 400).
 2. **Cache lookup** (D1): a hit returns at once, stamped again from this run's ``DataVersion``. It is free, so the daily cap never blocks or counts it.
-3. **Daily cap** (D3): one run is reserved, or ``DailyCapReached`` (a 429). Nested runs reserve their own.
+3. **Daily cap** (D3): one run is reserved, or ``DailyCapReached`` (a 429), or ``CounterUnavailable`` when the
+   shared counter can't count it (a 503: a run is never made uncounted). Nested runs reserve their own.
 4. **The conversation**, with a fresh evidence ledger and the D4 limits. An agent gets its evidence one of two ways,
    or both:
 
@@ -78,7 +79,7 @@ from pydantic_core import CoreSchema, core_schema, to_json
 from precursorintelligence.common.config import ConfigError
 
 from .cache import AnswerCache, CacheKey
-from .counter import DailyCapReached, DailyCounter
+from .counter import CounterUnavailable, DailyCapReached, DailyCounter
 from .errors import AgentRunError, ModelCallFailed, ModelRetry, OutputRejected, UsageLimitExceeded
 from .guardrails import (
     DATA_RULE,
@@ -436,7 +437,8 @@ class RunDeps:
         except AgentInputError as exc:
             # the model wrote the nested input, not the user: tell the model, don't fail this run with a 400
             raise ModelRetry(f"{definition.name} refused that input: {exc}") from exc
-        except DailyCapReached as exc:
+        except (DailyCapReached, CounterUnavailable) as exc:
+            # the nested run couldn't be counted: the model answers without it, and the answer isn't cached
             self.not_cacheable = f"{definition.name} was refused by the daily cap"
             raise ModelRetry(
                 f"{definition.name} is unavailable ({exc}); answer with the evidence you have."
@@ -925,6 +927,10 @@ async def run_agent(
             await runtime.counter.reserve_run(day)
         except DailyCapReached as exc:
             emit("capped", error=str(exc))
+            raise
+        except CounterUnavailable as exc:
+            # a run that can't be counted isn't made (the API's 503)
+            emit("error", error=f"CounterUnavailable: {exc}")
             raise
 
         # 4-5. the conversation, with its validators and one output retry inside it

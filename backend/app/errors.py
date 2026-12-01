@@ -19,7 +19,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from precursorintelligence.agents.counter import DailyCapReached
+from precursorintelligence.agents.counter import CounterUnavailable, DailyCapReached
 from precursorintelligence.agents.runner import AgentInputError
 
 from .request_id import REQUEST_ID_HEADER, request_id_of
@@ -133,6 +133,21 @@ def install_error_handlers(app: FastAPI, *, now: Any = None) -> None:
                 f"The {what} has been reached. It resets at midnight UTC; try again then.",
                 retry_after_s=wait,
                 headers={"Retry-After": str(wait)},
+            ),
+        )
+
+    @app.exception_handler(CounterUnavailable)
+    async def _counter_unavailable(request: Request, exc: CounterUnavailable) -> JSONResponse:
+        # the shared daily counter (D3) can't count the run, so it isn't made
+        log.error("request %s: %s", request_id_of(request), exc)
+        return error_response(
+            request,
+            ApiError(
+                503,
+                "daily_cap_unavailable",
+                "AI answers can't be checked against the daily limit right now. Try again in a minute.",
+                retry_after_s=60,
+                headers={"Retry-After": "60"},
             ),
         )
 

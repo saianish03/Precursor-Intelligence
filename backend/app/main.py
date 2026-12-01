@@ -60,6 +60,7 @@ SIGNED_IN_RESPONSES: dict[int | str, dict[str, Any]] = {
 }
 LLM_RESPONSES: dict[int | str, dict[str, Any]] = {
     **SIGNED_IN_RESPONSES,
+    503: _error("Sign-in, or the shared daily cap, can't be checked right now; see Retry-After"),
     429: _error("The daily cap of AI answers or the daily spend stop is reached; see Retry-After"),
 }
 
