@@ -1,0 +1,251 @@
+"""Agent 1's input and output models and its prompt (docs/AGENTS_PLAN.md F1, F2). No paid model, no network."""
+
+from __future__ import annotations
+
+from typing import get_args
+
+import pytest
+from pydantic import ValidationError
+
+from precursorintelligence.agents.errors import ModelRetry
+from precursorintelligence.agents.facility_investigation import (
+    AGENT,
+    MAX_LOWERS,
+    MAX_RAISES,
+    SECTIONS,
+    InvestigationBrief,
+    InvestigationInput,
+    QuestionType,
+    Risk,
+    check_drivers,
+    check_structure,
+)
+from precursorintelligence.agents.guardrails import check_language, load_language_rules
+from precursorintelligence.agents.outputs import Driver, Section, evidence_ids_of
+from precursorintelligence.agents.prompts import load_prompt
+from precursorintelligence.agents.runner import _output_schema
+from precursorintelligence.agents.tools.evidence import Citation, FacilityScore, Reason
+from precursorintelligence.common.config import load_ml_config
+
+V, GOLD = "2026-10", "20261111T000000Z-fixture"
+STAMP = {"v": V, "gold_run_id": GOLD}
+SCORE = FacilityScore(
+    evidence_id=f"score:015009:{V}",
+    **STAMP,
+    ccn="015009",
+    p=0.312,
+    risk_percentile=96.3,
+    risk_decile=1,
+    state="AL",
+    chain_id=None,
+    model_version=3,
+)
+RAISES = Reason(
+    evidence_id=f"reason:015009:{V}:raises:1",
+    **STAMP,
+    ccn="015009",
+    direction="raises",
+    rank=1,
+    feature="n_cit_GI_24m",
+    label="Recent health citations",
+    feature_value="7",
+    contribution_logodds=0.42,
+)
+LOWERS = RAISES.model_copy(
+    update={
+        "evidence_id": f"reason:015009:{V}:lowers:1",
+        "direction": "lowers",
+        "label": "Nurse staffing hours",
+        "contribution_logodds": -0.2,
+    }
+)
+CITATION = Citation(
+    evidence_id="citation:015009:2026-03-14:F0689",
+    **STAMP,
+    ccn="015009",
+    survey_date="2026-03-14",  # type: ignore[arg-type]
+    ftag="F0689",
+    deficiency_category="Accidents",
+    scope_severity="G",
+    is_standard=True,
+    is_complaint=False,
+    correction_date=None,
+)
+
+
+def sections(**bodies: str) -> list[Section]:
+    text = {title: f"{title}: plain text from the records." for title in SECTIONS} | bodies
+    return [Section(title=t, body=b) for t, b in text.items()]
+
+
+def brief(**update: object) -> InvestigationBrief:
+    """A brief built from the records alone, as the fallback template will build it (F3)."""
+    fields: dict[str, object] = {
+        "risk": Risk(
+            p=SCORE.p,
+            risk_decile=SCORE.risk_decile,
+            risk_percentile=SCORE.risk_percentile,
+            evidence_id=SCORE.evidence_id,
+        ),
+        "summary": "In the riskiest tenth of facilities this month, at the 96th percentile, with a 31% estimated probability.",
+        "drivers": [Driver.from_reason(RAISES), Driver.from_reason(LOWERS)],
+        "sections": sections(),
+        "evidence_ids": evidence_ids_of([SCORE, RAISES, LOWERS, CITATION]),
+    }
+    return InvestigationBrief.model_validate(fields | update)
+
+
+# ----------------------------------------------------------------------------- the input
+
+
+def test_the_input_trims_and_upper_cases_the_ccn_and_defaults_to_an_overview():
+    inp = InvestigationInput.model_validate({"ccn": " 01500a "})
+    assert (inp.ccn, inp.question_type) == ("01500A", "overview")
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        {"ccn": "15009"},
+        {"ccn": "015009", "question_type": "why is it risky?"},
+        {"ccn": "015009", "question": "free text"},
+    ],
+)
+def test_the_input_refuses_a_bad_ccn_free_text_and_unknown_fields(raw):
+    with pytest.raises(ValidationError):
+        InvestigationInput.model_validate(raw)
+
+
+# ----------------------------------------------------------------------------- the output
+
+
+def test_a_brief_built_from_the_records_fills_every_part():
+    b = brief()
+    assert b.risk is not None and b.risk.evidence_id == SCORE.evidence_id
+    assert [d.direction for d in b.drivers] == ["raises", "lowers"]
+    assert [s.title for s in b.sections] == list(SECTIONS)
+    assert b.caveat and b.fallback is False
+
+
+def test_a_facility_with_no_score_this_month_has_no_risk():
+    assert brief(risk=None).risk is None
+
+
+def test_the_risk_must_be_a_probability_a_decile_and_a_percentile():
+    for bad in ({"p": 31.2}, {"risk_decile": 11}, {"risk_percentile": 101.0}):
+        with pytest.raises(ValidationError):
+            Risk.model_validate(
+                {
+                    "p": 0.31,
+                    "risk_decile": 1,
+                    "risk_percentile": 96.0,
+                    "evidence_id": SCORE.evidence_id,
+                }
+                | bad
+            )
+
+
+def test_the_risk_cites_a_score_record_and_uses_its_field_names():
+    with pytest.raises(ValidationError):
+        Risk.model_validate(
+            {
+                "p": 0.31,
+                "risk_decile": 1,
+                "risk_percentile": 96.0,
+                "evidence_id": RAISES.evidence_id,
+            }
+        )
+    assert set(Risk.model_fields) - {"evidence_id"} <= set(
+        FacilityScore.model_fields
+    )  # so B4 can match by name
+
+
+def test_the_driver_limits_match_what_the_scorer_explains():
+    explain = load_ml_config().explain
+    assert (explain.top_raise, explain.top_lower) == (MAX_RAISES, MAX_LOWERS)
+
+
+def test_a_brief_lists_at_most_the_drivers_the_scorer_explains():
+    with pytest.raises(ValidationError):
+        brief(drivers=[Driver.from_reason(RAISES)] * (MAX_RAISES + MAX_LOWERS + 1))
+
+
+def test_distinct_drivers_within_the_limits_pass():
+    check_drivers(brief(), None)
+
+
+def raises(rank: int) -> Driver:
+    return Driver(direction="raises", evidence_id=f"reason:015009:{V}:raises:{rank}")
+
+
+@pytest.mark.parametrize(
+    ("drivers", "problem"),
+    [
+        ([Driver.from_reason(RAISES), Driver.from_reason(RAISES)], "more than once"),
+        ([raises(r) for r in range(1, MAX_RAISES + 2)], f"list at most {MAX_RAISES}"),
+    ],
+)
+def test_a_repeated_driver_or_too_many_in_one_direction_goes_back_to_the_model(drivers, problem):
+    with pytest.raises(ModelRetry, match=problem):
+        check_drivers(brief(drivers=drivers), None)
+
+
+def test_the_brief_built_from_the_records_passes_the_language_check():
+    check_language(brief(), load_language_rules(), AGENT)
+
+
+def test_the_model_never_sees_the_stamped_or_copied_fields():
+    schema = _output_schema(InvestigationBrief)
+    assert set(schema["properties"]) == {"evidence_ids", "risk", "summary", "drivers", "sections"}
+    # a driver's label is copied from its reason record
+    assert set(schema["properties"]["drivers"]["items"]["properties"]) == {
+        "direction",
+        "evidence_id",
+    }
+
+
+# ----------------------------------------------------------------------------- B7: structure
+
+
+def test_a_complete_brief_passes_the_structure_check():
+    check_structure(brief(), None)
+
+
+@pytest.mark.parametrize(
+    ("update", "problem"),
+    [
+        ({"sections": sections()[:2]}, "'What to look at' is missing"),
+        ({"sections": [*sections(), Section(title="Penalties", body="again")]}, "appears 2 times"),
+        ({"sections": [*sections(), Section(title="Verdict", body="x")]}, "no section 'Verdict'"),
+        ({"summary": "Too short."}, "'summary' is"),
+        ({"sections": sections(Penalties="x" * 801)}, "the limit is 800"),
+    ],
+)
+def test_a_missing_repeated_extra_or_overlong_part_goes_back_to_the_model(update, problem):
+    with pytest.raises(ModelRetry, match=problem):
+        check_structure(brief(**update), None)
+
+
+# ----------------------------------------------------------------------------- F2: the prompt
+
+
+def test_the_prompt_loads_at_version_1():
+    assert load_prompt(AGENT).version == 1
+
+
+def test_the_prompt_says_decile_1_is_the_riskiest():
+    assert "Decile 1 is the riskiest tenth" in load_prompt(AGENT).system
+
+
+def test_the_prompt_names_every_question_type_section_and_tool():
+    text = load_prompt(AGENT).instructions
+    for name in [*get_args(QuestionType), *SECTIONS]:
+        assert name in text, name
+    for tool in (
+        "get_facility_score",
+        "get_reasons",
+        "get_citations",
+        "get_penalties",
+        "get_chain",
+    ):
+        assert f"`{tool}`" in text, tool
