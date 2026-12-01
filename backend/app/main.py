@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from datetime import datetime
+from functools import partial
 from typing import Any
 
 from fastapi import APIRouter, Depends, FastAPI
@@ -28,7 +29,14 @@ from .errors import ErrorBody, install_error_handlers
 from .frontend import install_frontend
 from .llm import RuntimeFactory, build_runtime, install_runtime
 from .request_id import RequestIdMiddleware
-from .routers import health
+from .routers import evidence, health
+from .services.evidence import (
+    CorpusFactory,
+    RetrieverModelFactory,
+    install_retriever,
+    load_current_corpus,
+    vertex_retriever_model,
+)
 from .settings import ApiSettings
 
 API_PREFIX = "/api/v1"
@@ -43,7 +51,7 @@ DATA_ROUTERS: list[APIRouter] = [
 # JSON line per model call and per run (C2).
 LLM_ROUTERS: list[APIRouter] = [
     # K3 (Riya): POST /facilities/{ccn}/brief, POST /portfolio/brief
-    # K4 (Aakash): POST /evidence/search
+    evidence.router,  # K4 (Aakash): POST /evidence/search
 ]
 
 
@@ -73,10 +81,12 @@ def create_app(
     data_routers: Sequence[APIRouter] | None = None,
     llm_routers: Sequence[APIRouter] | None = None,
     now: Callable[[], datetime] | None = None,
+    corpus_factory: CorpusFactory | None = None,
+    retriever_model: RetrieverModelFactory = vertex_retriever_model,
 ) -> FastAPI:
     """The app. With no ``settings``, they come from the environment (``ApiSettings``), and a missing client ID
     or allowlist stops the app here. Tests pass a fake ``verifier``, a scripted ``runtime_factory`` and their own
-    routers."""
+    routers; for Agent 2 (K4, still on Pydantic AI), a ``corpus_factory`` and a ``retriever_model``."""
     settings = settings if settings is not None else ApiSettings()  # type: ignore[call-arg]
     app = FastAPI(
         title="Precursor Intelligence API",
@@ -92,6 +102,13 @@ def create_app(
     )
     app.state.allowed_emails = settings.allowed_emails
     install_runtime(app, runtime_factory)
+    install_retriever(
+        app,
+        corpus_factory
+        if corpus_factory is not None
+        else partial(load_current_corpus, settings.env),
+        retriever_model,
+    )
     install_error_handlers(app, now=now)
     app.add_middleware(RequestIdMiddleware)
 

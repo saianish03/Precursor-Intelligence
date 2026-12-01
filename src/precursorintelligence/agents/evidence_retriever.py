@@ -19,7 +19,9 @@ The question and ``as_of`` are checked before any model call (B1). A run is capp
 What waits for the shared runtime (A1-A5, B, C, D): the model factory (A2) and settings (A1) are passed in or are
 module constants here; the prompt loader is local until A4; ``EvidenceSet``'s ``data_as_of``, caveat and
 ``fallback`` fields match A5's shared fields and move onto its base class when it lands; the language check (B8),
-the log line (C2), the trace (C1), the cache (D1) and the daily cap (D3) come from ``run_agent()`` (A3).
+the log line (C2), the trace (C1), the cache (D1) and the daily cap (D3) come from ``run_agent()`` (A3). Until the
+port, the API (K4, ``backend/app/services/evidence.py``) calls ``arun_evidence_retriever`` and adds the cap, the cache
+and the run's log line around it.
 """
 
 from __future__ import annotations
@@ -28,12 +30,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import openai
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic_ai import Agent, ModelRetry, RunContext, UsageLimits
 from pydantic_ai.exceptions import AgentRunError, UnexpectedModelBehavior
 from pydantic_ai.models import Model
 from pydantic_ai.settings import ModelSettings
+from pydantic_ai.usage import RunUsage
 
 from ..common.config import project_root
 from .corpus import Corpus, Passage
@@ -59,6 +63,14 @@ USAGE_LIMITS = UsageLimits(
 MAX_TOKENS = 2_000  # per model call: D4's 12,000 output tokens over its 6 requests
 OUTPUT_RETRIES = 1  # a rejected answer gets one retry (B9)
 TOOL_RETRIES = 2  # a refused tool call (a bad ID, a bad search) gets two, counted per tool
+# what ends a run in the fallback answer: the model's behaviour, a usage limit, an HTTP error Pydantic AI doesn't wrap
+# (a dropped connection) or a timeout
+FALLBACK_ON: tuple[type[BaseException], ...] = (
+    UnexpectedModelBehavior,
+    AgentRunError,
+    openai.APIError,
+    TimeoutError,
+)
 
 CAVEAT = (
     "Quotes are CMS's short deficiency-tag descriptions, not the full regulation text (42 CFR Part 483 and "
@@ -363,32 +375,37 @@ def check_as_of(as_of: str | None, corpus: Corpus) -> str | None:
     return as_of
 
 
-def run_evidence_retriever(
+@dataclass(frozen=True)
+class RetrieverRun:
+    """One answer and what its model calls used (counted even when the run ended in the fallback)."""
+
+    evidence: EvidenceSet
+    usage: RunUsage
+
+
+def _prepare(
     question: str,
     corpus: Corpus,
-    model: Model | str,
-    as_of: str | None = None,
-    prompt: Prompt | None = None,
-    agent: Agent[RetrieverDeps, EvidenceAnswer] | None = None,
-) -> EvidenceSet:
-    """Answer one question. Never raises for a model failure: the fallback answers instead."""
+    as_of: str | None,
+    prompt: Prompt | None,
+    agent: Agent[RetrieverDeps, EvidenceAnswer] | None,
+) -> tuple[str, str | None, Prompt, Agent[RetrieverDeps, EvidenceAnswer], RetrieverDeps]:
     question = check_question(question)
     as_of = check_as_of(as_of, corpus)
     prompt = prompt or load_prompt()
     agent = agent or build_agent(prompt)
-    deps = RetrieverDeps(corpus=corpus, as_of=as_of)
-    fallback = False
-    try:
-        result = agent.run_sync(
-            _user_prompt(question, as_of),
-            deps=deps,
-            model=model,
-            usage_limits=USAGE_LIMITS,
-            model_settings=ModelSettings(max_tokens=MAX_TOKENS),
-        )
-        answer = result.output
-    except (UnexpectedModelBehavior, AgentRunError):
-        answer, fallback = fallback_answer(question, corpus, as_of), True
+    return question, as_of, prompt, agent, RetrieverDeps(corpus=corpus, as_of=as_of)
+
+
+def _evidence_set(
+    question: str,
+    answer: EvidenceAnswer,
+    corpus: Corpus,
+    as_of: str | None,
+    prompt: Prompt,
+    deps: RetrieverDeps,
+    fallback: bool,
+) -> EvidenceSet:
     return EvidenceSet(
         question=question,
         abstained=answer.abstained,
@@ -403,6 +420,64 @@ def run_evidence_retriever(
         prompt_version=prompt.version,
         fallback=fallback,
         validator_failures=deps.last_failures,
+    )
+
+
+def run_evidence_retriever(
+    question: str,
+    corpus: Corpus,
+    model: Model | str,
+    as_of: str | None = None,
+    prompt: Prompt | None = None,
+    agent: Agent[RetrieverDeps, EvidenceAnswer] | None = None,
+) -> EvidenceSet:
+    """Answer one question. Never raises for a model failure: the fallback answers instead."""
+    question, as_of, prompt, agent, deps = _prepare(question, corpus, as_of, prompt, agent)
+    fallback = False
+    try:
+        result = agent.run_sync(
+            _user_prompt(question, as_of),
+            deps=deps,
+            model=model,
+            usage_limits=USAGE_LIMITS,
+            model_settings=ModelSettings(max_tokens=MAX_TOKENS),
+        )
+        answer = result.output
+    except FALLBACK_ON:
+        answer, fallback = fallback_answer(question, corpus, as_of), True
+    return _evidence_set(question, answer, corpus, as_of, prompt, deps, fallback)
+
+
+async def arun_evidence_retriever(
+    question: str,
+    corpus: Corpus,
+    model: Model | str,
+    as_of: str | None = None,
+    prompt: Prompt | None = None,
+    agent: Agent[RetrieverDeps, EvidenceAnswer] | None = None,
+) -> RetrieverRun:
+    """``run_evidence_retriever`` for an event loop (the API), with the run's usage for the cost and the log line.
+    Raises ``ValueError`` for a question or ``as_of`` the input checks refuse, before any model call."""
+    question, as_of, prompt, agent, deps = _prepare(question, corpus, as_of, prompt, agent)
+    usage = (
+        RunUsage()
+    )  # Pydantic AI adds to it call by call, so it holds what a failed run used too
+    fallback = False
+    try:
+        result = await agent.run(
+            _user_prompt(question, as_of),
+            deps=deps,
+            model=model,
+            usage_limits=USAGE_LIMITS,
+            model_settings=ModelSettings(max_tokens=MAX_TOKENS),
+            usage=usage,
+        )
+        answer = result.output
+    except FALLBACK_ON:
+        answer, fallback = fallback_answer(question, corpus, as_of), True
+    return RetrieverRun(
+        evidence=_evidence_set(question, answer, corpus, as_of, prompt, deps, fallback),
+        usage=usage,
     )
 
 

@@ -6,16 +6,29 @@ Thin web layer. Business logic lives in `src/precursorintelligence/` (`serving/`
 backend/
   app/
     main.py        # create_app(): routers, sign-in, error handlers, request ids, the React app (K1)
-    settings.py    # PI_API_OAUTH_CLIENT_ID, PI_API_EMAIL_ALLOWLIST, PI_API_FRONTEND_DIST, PI_API_DOCS
+    settings.py    # PI_API_OAUTH_CLIENT_ID, PI_API_EMAIL_ALLOWLIST, PI_API_FRONTEND_DIST, PI_API_DOCS, PI_API_ENV
     auth.py        # Google ID token check and the allowlist (require_user)
     errors.py      # the one error shape (ErrorBody); 429 for the daily cap
     request_id.py  # X-Request-ID on every response
     llm.py         # run_llm(): the shared agents runtime, the daily cap and the log lines (K2)
     frontend.py    # serves frontend/dist when it exists
-    routers/       # endpoints (health.py so far)
-    schemas/       # Pydantic request/response models
-    services/      # BigQuery reads, calls into precursorintelligence.serving / precursorintelligence.agents
+    routers/       # endpoints: health.py, evidence.py (K4)
+    schemas/       # Pydantic request/response models (evidence.py)
+    services/      # calls into precursorintelligence.agents (evidence.py: Agent 2 until its port), BigQuery reads
 ```
+
+## Endpoints
+
+| Method and path (under `/api/v1`) | Sign-in | What it does |
+|---|---|---|
+| `GET /health` | no | `{"status": "ok"}` for Cloud Run's health checks (K1) |
+| `POST /evidence/search` | yes, LLM (429 at the cap, 503 if the shared counter is down) | Agent 2, the Regulatory Evidence Retriever (K4): body `{"question": "...", "as_of": "YYYY-MM" or null}`, the question 1-500 characters; answers an `EvidenceSet` (exact quotes with passage IDs and the claims they support, or `abstained: true` with the reason, a 200 too) |
+
+`POST /evidence/search` reads the corpus `agents/corpus/_current.json` points at, in the object store of
+`configs/<PI_API_ENV>.yaml` (`dev` by default), on its first call. Agent 2 still runs on Pydantic AI, so it doesn't
+go through `run_llm` yet: `services/evidence.py` gives it the same runtime, answer cache, daily cap and `agent_run`
+log line (no `llm_call` lines until the port onto `run_agent`, after which the endpoint calls `run_llm`).
+
 Tests: `tests/backend/`. Image: `docker/backend.Dockerfile` (`docker/README.md`): it runs
 `uvicorn backend.app.main:app --factory --host 0.0.0.0 --port $PORT` (8080 by default, as on Cloud Run) from `/app`,
 with the built React app at `frontend/dist/` under `PI_PROJECT_ROOT` (`/app`). Only the `agents` and `api` extras are
