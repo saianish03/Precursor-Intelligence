@@ -207,6 +207,19 @@ class RunHooks:
         yield
 
 
+_hook_warned: set[str] = set()
+
+
+def _safe_hook(name: str, hook: Callable[[Any], None], line: Any) -> None:
+    """Call a log hook; if it raises, warn once per hook and carry on, so logging never costs the user an answer."""
+    try:
+        hook(line)
+    except Exception:
+        if name not in _hook_warned:
+            _hook_warned.add(name)
+            log.warning("the %s hook failed; the run goes on without it", name, exc_info=True)
+
+
 def _utc_today() -> date:
     return datetime.now(UTC).date()
 
@@ -603,15 +616,19 @@ async def _converse(
         try:
             answer = await runtime.model.ainvoke(messages, bind)
         except ModelCallFailed as exc:
-            runtime.hooks.call(
-                call_log(settings.model.primary, None, 0, f"{type(exc).__name__}: {exc}")
+            _safe_hook(
+                "call",
+                runtime.hooks.call,
+                call_log(settings.model.primary, None, 0, f"{type(exc).__name__}: {exc}"),
             )
             raise
         used = usage.add(
             answer, settings, sent=messages, max_tokens=settings.agent(definition.name).max_tokens
         )
-        runtime.hooks.call(
-            call_log(answer.configured_id, used, len(answer.message.tool_calls), None)
+        _safe_hook(
+            "call",
+            runtime.hooks.call,
+            call_log(answer.configured_id, used, len(answer.message.tool_calls), None),
         )
         _check_limits(usage, settings)
         reply = answer.message
@@ -706,7 +723,9 @@ async def run_agent(
         *,
         error: str | None = None,
     ) -> None:
-        runtime.hooks.log(
+        _safe_hook(
+            "log",
+            runtime.hooks.log,
             RunLog(
                 agent=definition.name,
                 prompt_version=prompt_version,
@@ -723,7 +742,7 @@ async def run_agent(
                 latency_ms=(runtime.clock() - started) * 1000,
                 validation_failures=tuple(failures),
                 error=error,
-            )
+            ),
         )
 
     span_attrs = {"agent": definition.name, "request_id": request_id, "parent": parent or ""}

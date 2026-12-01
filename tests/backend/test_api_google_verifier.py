@@ -105,13 +105,17 @@ def test_the_certificates_are_fetched_again_once_their_max_age_runs_out():
     [
         {"aud": "someone-else.apps.googleusercontent.com"},
         {"iss": "https://evil.example.com"},
-        {"exp": int(time.time()) - 60, "iat": int(time.time()) - 3600},
-        {"iat": int(time.time()) + 30},  # issued in the future, beyond the 10 s skew
+        {"exp": -60, "iat": -3600},
+        {"iat": 30},  # issued in the future, beyond the 10 s skew
     ],
 )
 def test_a_token_for_another_client_from_another_issuer_or_out_of_date_is_invalid(bad):
+    # Times are offsets from now, resolved when the test runs, not when pytest collects it:
+    # on a slow CI run the gap between the two was enough to bring "+30 s" inside the skew.
+    now = int(time.time())
+    claims = {k: now + v if k in ("exp", "iat") else v for k, v in bad.items()}
     with pytest.raises(InvalidToken):
-        verifier(FakeTransport())(token(**bad))
+        verifier(FakeTransport())(token(**claims))
 
 
 def test_a_token_signed_by_another_key_or_garbled_is_invalid():

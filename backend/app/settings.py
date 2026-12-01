@@ -1,10 +1,13 @@
 """The API's settings, from environment variables (docs/AGENTS_PLAN.md K1).
 
-- ``PRECURSOR_OAUTH_CLIENT_ID``: the OAuth client ID every Google ID token must be issued for. Not a secret; the
+- ``PI_API_OAUTH_CLIENT_ID``: the OAuth client ID every Google ID token must be issued for. Not a secret; the
   React build gets the same value as ``VITE_GOOGLE_CLIENT_ID``.
-- ``PRECURSOR_EMAIL_ALLOWLIST``: the emails that may sign in, separated by commas. In prod Cloud Run sets it from
+- ``PI_API_EMAIL_ALLOWLIST``: the emails that may sign in, separated by commas. In prod Cloud Run sets it from
   Secret Manager (a secret exposed as an environment variable), so the app never calls Secret Manager itself.
-- ``PRECURSOR_FRONTEND_DIST``: the built React app; by default ``frontend/dist``. Served only if it exists.
+- ``PI_API_FRONTEND_DIST``: the built React app; by default ``frontend/dist``. Served only if it exists.
+- ``PI_API_DOCS``: ``true`` serves the OpenAPI document and Swagger UI at ``/api/v1/openapi.json`` and
+  ``/api/v1/docs``. Off by default, so in prod ``/api/v1/health`` is the only path open without sign-in (ADR 0001).
+  The frontend's contract is its own ``frontend/src/api/openapi.yaml``; turn this on locally to read the live one.
 
 Both sign-in settings are required: without them the app doesn't start, rather than letting everyone in.
 """
@@ -20,11 +23,12 @@ from precursorintelligence.common.config import project_root
 
 
 class ApiSettings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="PRECURSOR_", extra="ignore", frozen=True)
+    model_config = SettingsConfigDict(env_prefix="PI_API_", extra="ignore", frozen=True)
 
     oauth_client_id: str = Field(min_length=1)
     email_allowlist: str = Field(min_length=1)
     frontend_dist: Path = Field(default_factory=lambda: project_root() / "frontend" / "dist")
+    docs: bool = False
 
     @field_validator("oauth_client_id")
     @classmethod

@@ -147,3 +147,28 @@ def test_a_failed_call_has_its_own_line_and_the_run_line_says_fallback(tmp_path)
     assert call["event"] == "llm_call" and call["severity"] == "WARNING"
     assert call["error"].startswith("ModelCallFailed") and call["input_tokens"] == 0
     assert run["outcome"] == "fallback" and run["fallback"] is True and run["severity"] == "WARNING"
+
+
+def test_a_log_hook_that_raises_never_costs_the_user_an_answer(tmp_path, caplog):
+    def broken(text: str) -> None:
+        raise OSError("stdout is gone")
+
+    (tmp_path / "demo.yaml").write_text(PROMPT, encoding="utf-8")
+    settings = load_agents_settings()
+    settings.model.structured_output_method = "function_calling"
+    settings.agents["demo"] = AgentCfg(max_tokens=500, temperature=0.0)
+    steps = [call_tool("get_score", ccn="015009"), answer(summary="ok", evidence_ids=[SCORE_ID])]
+    rt = Runtime(
+        settings=settings,
+        model=ModelPair(
+            primary=ScriptedChatModel(steps={"*": steps}), primary_id=settings.model.primary
+        ),
+        cache=InMemoryAnswerCache(),
+        counter=InMemoryDailyCounter(run_cap=10, spend_stop_usd=2.0),
+        hooks=JsonLogHooks(write=broken),
+        prompts_dir=tmp_path,
+        today=lambda: date(2026, 11, 29),
+    )
+    out = asyncio.run(run_agent(rt, DEMO, {"ccn": "015009"}, data=DATA, request_id="req-42"))
+    assert out.output.summary == "ok" and not out.fallback
+    assert any("hook failed" in r.getMessage() for r in caplog.records)

@@ -6,7 +6,7 @@ Thin web layer. Business logic lives in `src/precursorintelligence/` (`serving/`
 backend/
   app/
     main.py        # create_app(): routers, sign-in, error handlers, request ids, the React app (K1)
-    settings.py    # PRECURSOR_OAUTH_CLIENT_ID, PRECURSOR_EMAIL_ALLOWLIST, PRECURSOR_FRONTEND_DIST
+    settings.py    # PI_API_OAUTH_CLIENT_ID, PI_API_EMAIL_ALLOWLIST, PI_API_FRONTEND_DIST, PI_API_DOCS
     auth.py        # Google ID token check and the allowlist (require_user)
     errors.py      # the one error shape (ErrorBody); 429 for the daily cap
     request_id.py  # X-Request-ID on every response
@@ -21,12 +21,26 @@ Tests: `tests/backend/`. Image: `docker/backend.Dockerfile` (planned).
 ## Run it locally
 
 ```bash
-PRECURSOR_OAUTH_CLIENT_ID=<the OAuth client ID> PRECURSOR_EMAIL_ALLOWLIST=you@example.com \
+PI_API_OAUTH_CLIENT_ID=<the OAuth client ID> PI_API_EMAIL_ALLOWLIST=you@example.com \
   uv run --extra api --extra agents uvicorn backend.app.main:app --factory --reload
 ```
 
-`/api/v1/health` answers with no sign-in; the API docs are at `/api/v1/docs`. LLM endpoints need Google
-credentials (`gcloud auth application-default login`) the first time one is called.
+`/api/v1/health` answers with no sign-in. The API docs (`/api/v1/docs`, `/api/v1/openapi.json`) are off unless
+you add `PI_API_DOCS=true`; keep them off in prod. LLM endpoints need Google credentials
+(`gcloud auth application-default login`) the first time one is called.
+
+`main:app` is a factory, so uvicorn needs `--factory`. The container won't start without both sign-in variables,
+so a CI `/health` check must set them too (any non-empty values).
+
+## Before real traffic
+
+- **The cap and the cache are in memory until D1 and D3.** On Cloud Run each instance has its own, and a cold start
+  or a replaced instance starts from zero. So the daily run cap and the spend stop don't bound a day's spend, the
+  cache rarely hits, and pre-built briefs (L11) aren't visible. Ship D1 and D3 first, or run with
+  `max_instances=1` and accept the resets.
+- **Adding a user to the allowlist needs a new revision.** The allowlist is read when the app starts, and Cloud Run
+  reads a secret exposed as an environment variable when an instance starts. So: add a secret version, then deploy
+  a new revision (or restart the instances).
 
 ## Adding an endpoint
 

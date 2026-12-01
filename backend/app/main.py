@@ -2,7 +2,7 @@
 
 Run locally::
 
-    PRECURSOR_OAUTH_CLIENT_ID=... PRECURSOR_EMAIL_ALLOWLIST=you@example.com \\
+    PI_API_OAUTH_CLIENT_ID=... PI_API_EMAIL_ALLOWLIST=you@example.com \\
         uv run --extra api --extra agents uvicorn backend.app.main:app --factory
 
 Every endpoint is under ``/api/v1/``, so it can't collide with the React app's own routes. ``/api/v1/health`` is
@@ -80,9 +80,11 @@ def create_app(
     app = FastAPI(
         title="Precursor Intelligence API",
         version="1",
-        docs_url=f"{API_PREFIX}/docs",
+        # Off unless PI_API_DOCS is set: FastAPI's own routes skip require_user, so open docs would be a
+        # second unauthenticated path next to /health (ADR 0001).
+        docs_url=f"{API_PREFIX}/docs" if settings.docs else None,
         redoc_url=None,
-        openapi_url=f"{API_PREFIX}/openapi.json",
+        openapi_url=f"{API_PREFIX}/openapi.json" if settings.docs else None,
     )
     app.state.verifier = (
         verifier if verifier is not None else GoogleVerifier(settings.oauth_client_id)
