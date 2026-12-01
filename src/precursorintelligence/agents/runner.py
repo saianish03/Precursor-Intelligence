@@ -439,7 +439,7 @@ class RunDeps:
             raise ModelRetry(f"{definition.name} refused that input: {exc}") from exc
         except (DailyCapReached, CounterUnavailable) as exc:
             # the nested run couldn't be counted: the model answers without it, and the answer isn't cached
-            self.not_cacheable = f"{definition.name} was refused by the daily cap"
+            self.not_cacheable = f"{definition.name} couldn't be run (the daily cap was reached, or the counter couldn't count it)"
             raise ModelRetry(
                 f"{definition.name} is unavailable ({exc}); answer with the evidence you have."
             ) from exc

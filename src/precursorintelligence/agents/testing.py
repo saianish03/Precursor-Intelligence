@@ -150,7 +150,8 @@ class FakeBlobs:
     write with ``if_generation_match`` succeeds only when the object's generation is that one (0: when it doesn't
     exist). Thread-safe (the real calls run in worker threads). ``down`` makes every call fail; ``before_write``
     runs once just before the next conditional write lands (another instance slipping in); ``read_delay_s``
-    widens the window between a read and its write."""
+    widens the window between a read and its write; ``lose_answers`` makes that many conditional writes land and
+    then raise ``GenerationMismatch``, as the library's retry of a write whose answer was lost does."""
 
     def __init__(self, *, read_delay_s: float = 0.0) -> None:
         self.objects: dict[str, Blob] = {}
@@ -162,6 +163,7 @@ class FakeBlobs:
         self.read_delay_s = read_delay_s
         # called once, just before the next conditional write lands: another instance slipping in
         self.before_write: Callable[[], None] | None = None
+        self.lose_answers = 0
         self._next_generation = 1
         self._lock = threading.Lock()
 
@@ -191,4 +193,7 @@ class FakeBlobs:
             generation = self._next_generation
             self._next_generation += 1
             self.objects[name] = Blob(data=data, generation=generation)
+            if if_generation_match is not None and self.lose_answers:
+                self.lose_answers -= 1
+                raise GenerationMismatch(name)  # it landed, but the retry of it was refused
             return generation

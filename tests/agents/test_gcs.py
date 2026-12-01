@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import threading
+import time
 from datetime import date
 from typing import Any
 
@@ -31,7 +32,10 @@ NAME = "counter/2026-12-01.json"
 
 
 def counter_of(blobs: FakeBlobs, name: str = NAME) -> dict[str, Any]:
-    return json.loads(blobs.objects[name].data)
+    """The day's object without its op ids."""
+    raw = json.loads(blobs.objects[name].data)
+    assert isinstance(raw.pop("ops"), list)
+    return raw
 
 
 async def no_sleep(seconds: float) -> None:
@@ -212,6 +216,55 @@ def test_a_counter_that_cant_be_reached_refuses_the_run_but_never_a_finished_one
     assert "couldn't be added" in caplog.text and "couldn't be given back" in caplog.text
 
 
+@pytest.mark.parametrize(
+    ("call", "expected_runs"),
+    [("reserve_run", 2), ("release_run", 0), ("add_cost", 1)],
+)
+def test_a_write_that_landed_but_lost_its_answer_is_applied_once(call, expected_runs):
+    # review 2: the library retries a write whose answer was lost; the retry is refused (412), and the counter must
+    # see its own op id instead of applying the change again
+    blobs = FakeBlobs()
+    c = counter(blobs)
+    asyncio.run(c.reserve_run(DAY))
+    blobs.lose_answers = 1
+    args = (DAY, 0.01) if call == "add_cost" else (DAY,)
+    asyncio.run(getattr(c, call)(*args))
+    assert counter_of(blobs)["runs"] == expected_runs
+    assert counter_of(blobs)["cost_usd"] == (0.01 if call == "add_cost" else 0.0)
+    assert blobs.mismatches == 0  # the fake's own refusals; the lost answer isn't one
+
+
+def test_our_landed_write_is_recognized_even_after_another_instance_wrote_on_top():
+    blobs = FakeBlobs()
+    b = counter(blobs)
+
+    async def b_writes_while_a_backs_off(seconds: float) -> None:
+        await b.reserve_run(DAY)  # on top of a's landed write, before a reads again
+
+    a = GcsDailyCounter(blobs, run_cap=10, spend_stop_usd=2.0, sleep=b_writes_while_a_backs_off)
+    blobs.lose_answers = 1
+    asyncio.run(a.reserve_run(DAY))
+    assert counter_of(blobs)["runs"] == 2  # a's and b's, a's not twice
+
+
+def test_a_stalled_bucket_is_a_quick_503_for_every_waiting_run():
+    # review 1: a throttled or slow GCS must not hold the lock while others wait: each change has one deadline
+    blobs = FakeBlobs(read_delay_s=1.0)
+    c = counter(blobs, deadline_s=0.2)
+
+    async def two() -> tuple[float, list[Any]]:
+        started = time.perf_counter()
+        results = await asyncio.gather(
+            c.reserve_run(DAY), c.reserve_run(DAY), return_exceptions=True
+        )
+        return time.perf_counter() - started, results
+
+    took, results = asyncio.run(two())
+    assert took < 0.6  # both answered at the deadline; neither waited out the other's stalled read
+    assert all(isinstance(r, CounterUnavailable) for r in results)
+    assert "didn't answer within 0.2 s" in str(results[0])
+
+
 def test_an_unreadable_counter_object_refuses_the_run():
     blobs = FakeBlobs()
     blobs.objects[NAME] = Blob(data=b"{}", generation=7)
@@ -226,7 +279,8 @@ class FakeGoogleBlob:
     def __init__(self, bucket: FakeGoogleBucket, name: str) -> None:
         self.bucket, self.name, self.generation = bucket, name, None
 
-    def download_as_bytes(self) -> bytes:
+    def download_as_bytes(self, *, timeout: Any, retry: Any) -> bytes:
+        self.bucket.calls.append((timeout, retry))
         if self.bucket.error:
             raise self.bucket.error
         if self.name not in self.bucket.objects:
@@ -235,8 +289,9 @@ class FakeGoogleBlob:
         return data
 
     def upload_from_string(
-        self, data: bytes, *, content_type: str, if_generation_match: Any
+        self, data: bytes, *, content_type: str, if_generation_match: Any, timeout: Any, retry: Any
     ) -> None:
+        self.bucket.calls.append((timeout, retry))
         if self.bucket.error:
             raise self.bucket.error
         current = self.bucket.objects.get(self.name)
@@ -253,6 +308,7 @@ class FakeGoogleBucket:
     def __init__(self) -> None:
         self.objects: dict[str, tuple[bytes, int]] = {}
         self.uploads: list[tuple[str, Any]] = []
+        self.calls: list[tuple[Any, Any]] = []  # (timeout, retry) of each call
         self.error: Exception | None = None
 
     def blob(self, name: str) -> FakeGoogleBlob:
@@ -280,6 +336,9 @@ def test_gcs_blobs_maps_googles_answers_to_ours():
         "application/json",
         0,
     )
+    # review 1: every call has a short budget, not the library's 120 s default
+    calls = client.buckets["precursor-intel-mlops-agents-cache"].calls
+    assert calls and all(t == 5.0 and r.timeout == 10.0 for t, r in calls)
     client.buckets["precursor-intel-mlops-agents-cache"].error = exceptions.ServiceUnavailable(
         "down"
     )
