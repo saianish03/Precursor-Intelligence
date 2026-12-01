@@ -127,6 +127,34 @@ def test_rows_of_another_gold_run_are_refused(store):
         ParquetEvidenceSource.open(store, PREFIX)
 
 
+def test_a_build_from_before_the_facilities_table_is_served_without_names(store):
+    tables = toy_tables()
+    del tables["facilities"]
+    write_evidence(store, tables)
+    source = ParquetEvidenceSource.open(store, PREFIX)
+    assert source.rows("facilities", "ccn", ["015009"]).is_empty()
+    assert source.rows("facilities", "ccn", []).schema["certified_beds"] == pl.Float64
+
+
+def test_a_numeric_zip_is_refused(store):
+    tables = toy_tables()
+    tables["facilities"] = tables["facilities"].with_columns(pl.col("zip").cast(pl.Int64))
+    write_evidence(store, tables)
+    with pytest.raises(EvidenceError, match="wrong type"):
+        ParquetEvidenceSource.open(store, PREFIX)
+
+
+def test_the_agents_tools_never_read_the_facilities_table():
+    # display only: CMS's free-text names and addresses never reach a prompt
+    import inspect
+
+    from precursorintelligence.agents.tools import evidence
+
+    text = inspect.getsource(evidence)
+    for name in ("facilities", "provider_name", "provider_address"):
+        assert f'"{name}"' not in text, name
+
+
 def test_a_numeric_ccn_is_refused_not_read_as_unscored(store):
     tables = toy_tables()
     tables["facility_scores"] = (

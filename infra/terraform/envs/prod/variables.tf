@@ -42,3 +42,25 @@ variable "vm_machine_type" {
   type        = string
   default     = "e2-highmem-4"
 }
+
+variable "api_image_tag" {
+  description = "precursor-api's first image: a tag of <artifact_registry_url>/api that CD has pushed (L8), the full git sha. Null = no Cloud Run service yet (infra/README.md, \"The API: first apply\"). Only the first revision uses it; deploy-api.yml (L9) owns the image after that."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.api_image_tag == null || can(regex("^(main-)?[0-9a-f]{40}$", var.api_image_tag))
+    error_message = "A full git sha, as CD tags the images (main-<sha> on main)."
+  }
+}
+
+variable "api_oauth_client_id" {
+  description = "The OAuth client ID every Google ID token must be issued for: PI_API_OAUTH_CLIENT_ID, the same value as the React build's VITE_GOOGLE_CLIENT_ID. Not a secret. Required once api_image_tag is set."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = endswith(coalesce(var.api_oauth_client_id, ".apps.googleusercontent.com"), ".apps.googleusercontent.com")
+    error_message = "A Google OAuth client ID, ending in .apps.googleusercontent.com."
+  }
+}

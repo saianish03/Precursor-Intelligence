@@ -10,45 +10,84 @@ import {
   useState,
   type ReactNode,
 } from "react"
+import { useLocation, useNavigate } from "react-router"
 import { cn } from "@/lib/format"
 
 /**
  * The citation rail: any evidence id on the page can be marked. Marking scrolls its record into view and keeps the
  * highlight until the reader dismisses it (Escape or the Clear button), so a mark is never lost to a stray hover.
- * Dismissing returns focus to the control that made the mark.
+ * Dismissing returns focus to the control that made the mark. The mark is kept in the URL (#mark=<id>), so a link to
+ * the page opens with that record marked.
  */
 type Mark = {
   marked: string | null
+  /** The marked record isn't on the page (a shared link to a record this month doesn't have). */
+  missing: boolean
   mark: (id: string) => void
   clear: () => void
   /** The record a chip is previewing (hover or focus), lightly highlighted. */
   peeked: string | null
   peek: (id: string | null) => void
 }
-const MarkContext = createContext<Mark>({ marked: null, mark: () => {}, clear: () => {}, peeked: null, peek: () => {} })
+const MarkContext = createContext<Mark>({
+  marked: null,
+  missing: false,
+  mark: () => {},
+  clear: () => {},
+  peeked: null,
+  peek: () => {},
+})
 
 const RECORD_PREFIX = "rec-"
 export const recordDomId = (evidenceId: string) => `${RECORD_PREFIX}${evidenceId.replace(/[^A-Za-z0-9_-]/g, "_")}`
 /** An evidence id without its kind and CCN ("2026-01-29:F0600"): unambiguous on one facility's page. */
 export const shortId = (evidenceId: string) => evidenceId.split(":").slice(2).join(":")
 
-export function EvidenceProvider({ children }: { children: ReactNode }) {
+const MARK_HASH = "#mark="
+
+/** The evidence id a #mark= link names, or null for any other hash (or a malformed one). */
+function markFromHash(hash: string) {
+  if (!hash.startsWith(MARK_HASH)) return null
+  try {
+    return decodeURIComponent(hash.slice(MARK_HASH.length)) || null
+  } catch {
+    return null
+  }
+}
+
+/** `records`: every evidence id the page holds, so a link to any other id says it isn't here. */
+export function EvidenceProvider({ children, records }: { children: ReactNode; records?: ReadonlySet<string> }) {
+  const location = useLocation()
+  const navigate = useNavigate()
   // A new object per mark, so marking the same record again scrolls to it again.
-  const [target, setTarget] = useState<{ id: string } | null>(null)
+  const [target, setTarget] = useState<{ id: string } | null>(() => {
+    const id = markFromHash(location.hash)
+    return id ? { id } : null
+  })
   const [peeked, peek] = useState<string | null>(null)
   const from = useRef<HTMLElement | null>(null)
-  const mark = useCallback((id: string) => {
-    const active = document.activeElement
-    if (active instanceof HTMLElement && active !== document.body && !active.id.startsWith(RECORD_PREFIX)) {
-      from.current = active
-    }
-    setTarget({ id })
-  }, [])
+  // replace, so Back still leaves the page; the list state carries Previous and Next
+  const setHash = useCallback(
+    (hash: string) => navigate({ hash }, { replace: true, state: location.state }),
+    [navigate, location.state],
+  )
+  const mark = useCallback(
+    (id: string) => {
+      const active = document.activeElement
+      if (active instanceof HTMLElement && active !== document.body && !active.id.startsWith(RECORD_PREFIX)) {
+        from.current = active
+      }
+      setTarget({ id })
+      setHash(`${MARK_HASH.slice(1)}${encodeURIComponent(id)}`)
+    },
+    [setHash],
+  )
   const clear = useCallback(() => {
     setTarget(null)
+    setHash("")
     if (from.current?.isConnected) from.current.focus()
     from.current = null
-  }, [])
+  }, [setHash])
   // After the render, not in the click: the record may only be drawn by this render (an older or filtered row).
   useEffect(() => {
     if (!target) return
@@ -64,7 +103,10 @@ export function EvidenceProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("keydown", onKey)
   }, [clear])
   const marked = target?.id ?? null
-  const value = useMemo(() => ({ marked, mark, clear, peeked, peek }), [marked, mark, clear, peeked])
+  const value = useMemo(
+    () => ({ marked, missing: !!marked && !!records && !records.has(marked), mark, clear, peeked, peek }),
+    [marked, records, mark, clear, peeked],
+  )
   return <MarkContext.Provider value={value}>{children}</MarkContext.Provider>
 }
 
@@ -139,7 +181,8 @@ export function EvidenceChip({
         aria-describedby={tip ? tipId : undefined}
         title={preview ? undefined : `Mark the record ${id}`}
         className={cn(
-          "rounded-sm px-1.5 py-px font-mono text-[0.75rem] whitespace-nowrap",
+          // on paper a chip is a plain citation, still readable without its colour
+          "rounded-sm px-1.5 py-px font-mono text-[0.75rem] whitespace-nowrap print:bg-transparent print:px-0.5 print:text-ink",
           on ? "bg-mark text-ink outline-1 outline-mark-edge" : "bg-link-tint text-link hover:underline",
         )}
       >
@@ -160,12 +203,12 @@ export function EvidenceChip({
 }
 
 export function MarkBar() {
-  const { marked, clear } = useEvidenceMark()
+  const { marked, missing, clear } = useEvidenceMark()
   // The live region stays in the page while empty, so a screen reader announces each mark as it appears.
   return (
     <div
       className={cn(
-        "fixed right-6 bottom-6 z-20",
+        "fixed right-6 bottom-6 z-20 print:hidden",
         marked && "flex items-center gap-3 rounded border border-mark-edge bg-mark px-3 py-2 text-sm shadow-overlay",
       )}
     >
@@ -173,6 +216,7 @@ export function MarkBar() {
         {marked && (
           <>
             Marked <code>{marked}</code>
+            {missing && ", which isn't on this page"}
           </>
         )}
       </span>

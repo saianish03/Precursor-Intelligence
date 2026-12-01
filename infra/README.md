@@ -33,13 +33,48 @@ idle shutdown).
   inbound rule;
 - the VM `pi-airflow` (e2-highmem-4, 4 vCPU and 32 GB, Debian 12, Shielded VM, OS Login, no external IP, runs as `sa-pipeline`) and its
   Postgres data disk `pi-airflow-pgdata` (section "The VM");
-- the agents' log-based metrics, two alerts and the "Agents" dashboard (`observability.tf`; section "The agents'
+- the API (`docs/AGENTS_PLAN.md` L1-L3, section "The API: first apply"): `sa-api`; the cache bucket
+  `precursor-intel-mlops-agents-cache` (no versioning, every object deleted after 45 days); the empty secret
+  `api-email-allowlist`; and, once `api_image_tag` is set, the Cloud Run service `precursor-api`, open to `allUsers`
+  because FastAPI checks sign-in (ADR 0001);
+- the agents' log-based metrics, four alerts and the "Agents" dashboard (`observability.tf`; section "The agents'
   metrics and alerts");
 - the `wif` module.
 
 The data and state buckets, `sa-pipeline`, the CI accounts and one `sa-tf-apply` role were created by hand
 before Terraform could manage them (`docs/runbooks/gcp-bootstrap.md`); `imports.tf` adopts them so nothing is
 recreated.
+
+## The API: first apply
+`precursor-api` (FastAPI, the agents and the React app, in one image: `docker/backend.Dockerfile`) runs as `sa-api`,
+which may do only this:
+
+| Grant | On | Why |
+|---|---|---|
+| `storage.objectViewer`, condition `resource.name` starts with `.../objects/agents/` | the data bucket | the evidence and the corpus, read by exact name from `_current.json` (the condition can't cover `objects.list`, which the API never calls) |
+| `storage.legacyBucketReader` | the data bucket | gcsfs's `storage.buckets.get` first, as for `sa-pipeline`; it also lets `sa-api` list object names |
+| `storage.objectUser`, `storage.legacyBucketReader` | the cache bucket | the answer cache (D1) and the daily counter (D3); no other workload writes it |
+| `aiplatform.user`, `logging.logWriter`, `cloudtrace.agent` | the project | Vertex AI, the JSON log lines, the traces |
+| `secretmanager.secretAccessor` | `api-email-allowlist` | `PI_API_EMAIL_ALLOWLIST` |
+
+Cloud Run can't create a service before its image exists, and a revision whose secret has no version fails. So the
+service is behind `var.api_image_tag` (null: no service), and it comes up in two merges:
+1. **This change** (any time): `sa-api`, its grants, the cache bucket and the empty secret. It needs no new API.
+2. **By hand, before the second merge** (project owner or an Editor):
+   - `run.googleapis.com` and `aiplatform.googleapis.com` enabled (L4, `gcp-bootstrap.md` step 1);
+   - the allowlist's value added (`gcp-bootstrap.md`, "Secret values");
+   - CD has pushed an `api:<sha>` image (L8), checked with
+     `gcloud artifacts docker images list us-central1-docker.pkg.dev/precursor-intel-mlops/precursor/api --include-tags`.
+3. **A one-line PR** sets the defaults of `api_image_tag` (that sha) and `api_oauth_client_id` (the OAuth client ID,
+   not a secret) in `variables.tf`. Its plan adds the service and its `allUsers` invoker binding, nothing else; the
+   merge creates the service, all traffic on the latest revision. Check `curl <api_url>/api/v1/health`.
+
+After that, `deploy-api.yml` (L9) owns the image and the traffic: Terraform ignores
+`template[0].containers[0].image`, `traffic`, `client` and `client_version`, so an apply never puts an older image
+back or moves traffic. `api_image_tag` stays as it is; changing it does nothing. Everything else on the service
+(scaling, resources, environment variables, the probe) is still Terraform's, and changing it makes a new revision with
+the image that's running. That revision gets traffic only if the service's traffic is on "latest", so L9 should end
+with `gcloud run services update-traffic precursor-api --to-latest`, not pin a named revision.
 
 ## The VM
 - **What Terraform builds:** the machine only. A 30 GB boot disk, plus a 10 GB data disk for Postgres that outlives the

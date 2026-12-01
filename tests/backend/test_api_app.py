@@ -77,6 +77,13 @@ async def boom() -> None:
     raise RuntimeError("secret detail: /srv/app/main.py line 12")
 
 
+@data_router.get("/bad-fallback")
+async def bad_fallback() -> None:
+    from precursorintelligence.agents.runner import FallbackInvalid
+
+    raise FallbackInvalid("demo", ['B4: summary says "41%", which matches no number'])
+
+
 class Question(BaseModel):
     ccn: str = Field(pattern=r"^[0-9A-Z]{6}$")
 
@@ -346,6 +353,16 @@ def test_a_cache_hit_is_served_over_the_cap(tmp_path):
     first = h.client.post("/api/v1/demo", json={"ccn": "015009"}, headers=auth())
     again = h.client.post("/api/v1/demo", json={"ccn": "015009"}, headers=auth())
     assert again.status_code == 200 and again.json() == first.json()
+
+
+def test_a_fallback_that_fails_its_checks_is_a_500_with_its_own_code_and_an_error_log(h, caplog):
+    r = h.client.get("/api/v1/bad-fallback", headers=auth())
+    assert r.status_code == 500
+    error = error_of(r)
+    assert error["code"] == "fallback_invalid" and "quoting the request id" in error["message"]
+    assert "41%" not in r.text  # the problems go to the log, not to the user
+    (record,) = [x for x in caplog.records if "fallback answer failed its checks" in x.getMessage()]
+    assert record.levelname == "ERROR" and 'B4: summary says "41%"' in record.getMessage()
 
 
 # ----------------------------------------------------------------------------- the shared bucket (D1, D3)

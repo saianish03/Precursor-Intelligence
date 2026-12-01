@@ -49,7 +49,7 @@ from precursorintelligence.agents.testing import (
     say,
     without_usage,
 )
-from precursorintelligence.agents.tools.evidence import ToolInputError
+from precursorintelligence.agents.tools.evidence import Record, ToolInputError
 
 DAY = date(2026, 11, 21)
 PRIMARY = load_agents_settings().model.primary
@@ -75,8 +75,11 @@ class Question(BaseModel):
         return v
 
 
-class Score(BaseModel):
-    evidence_id: str
+class Score(Record):
+    """An evidence record (so the ledger keeps it, for B4 and the fallback's checks), of the run's month."""
+
+    v: str = "2026-10"
+    gold_run_id: str = "gold-test"
     p: float
 
 
@@ -108,7 +111,9 @@ async def get_score(ccn: str, deps: Annotated[RunDeps, InjectedToolArg]) -> Scor
 
 
 async def template(inp: Question, deps: RunDeps) -> Brief:
-    s = deps.tools.score(inp.ccn)
+    s = deps.use(
+        deps.tools.score(inp.ccn)
+    )  # B9: a template records what it reads, so its answer can be checked
     return Brief(summary=f"p={s.p}", evidence_ids=[s.evidence_id])
 
 
@@ -406,7 +411,9 @@ def test_the_agents_own_validator_runs_and_can_force_a_retry(tmp_path):
     rt, _ = runtime(tmp_path, model)
     out = run(rt, {"ccn": "015009"}, Backend(), demo_definition(validators=[no_empty_summary]))
     assert out.output.summary == "ok"
-    assert out.validation_failures == ("the summary is empty",)
+    assert out.validation_failures == (
+        "agent: the summary is empty",
+    )  # an unnamed validator's prefix
 
 
 def test_a_model_error_gives_the_fallback(tmp_path):
@@ -851,7 +858,7 @@ def test_tightening_a_language_rule_misses_the_cache(tmp_path):
     stricter = rules.banned[0].model_copy(update={"pattern": "will\\s+be\\s+cited|likely"})
     rt.language = rules.model_copy(update={"banned": [stricter, *rules.banned[1:]]})
     after = build_cache_key(rt, demo_definition(), Question(ccn="015009"), DATA)
-    assert before.guardrails_sha == rules_digest(rules, "demo")
+    assert before.guardrails_sha == rules_digest(rules, "demo", rt.numbers)
     assert after.digest() != before.digest()
     # the rules are per agent, so the digest is too
     assert rules_digest(rules, "model_ops") != rules_digest(rules, "facility_investigation")
@@ -978,4 +985,9 @@ def test_tool_results_reach_the_model_as_json_in_a_labelled_data_block(tmp_path)
     head, tail = '<data source="get_score">\n', "\n</data>"
     assert text.startswith(head) and text.endswith(tail)  # B2
     result = json.loads(text[len(head) : -len(tail)])
-    assert result == {"evidence_id": score_id("015009"), "p": 0.31}
+    assert result == {
+        "evidence_id": score_id("015009"),
+        "v": "2026-10",
+        "gold_run_id": "gold-test",
+        "p": 0.31,
+    }

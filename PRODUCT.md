@@ -66,7 +66,8 @@ The name "Precursor Intelligence" only. No logo, colour or typeface is committed
 
 - Real scores for 2026-10: `gs://precursor-intel-mlops-data/ml-dev/scores/v=2026-10/` (facility scores, reasons, SHAP,
   chain roll-ups; 14,686 facilities, model v1, `gold_verified: false`).
-- Facility names and addresses: `gold/dim_facility_latest/`. Citations and penalties: silver, vintage 2026-10.
+- Facility names and addresses: silver `provider_identity_by_vintage` of the month (in the evidence build's
+  `facilities` table). Citations and penalties: silver, vintage 2026-10.
 - Model results: README section 8 (champion PR-AUC 0.470, 95% CI 0.454-0.486; base rate 25.6%; ECE 0.028).
 - No customers, testimonials, pricing or insurer logos exist; never invent them. UI fixtures are recorded from this
   real data, and agent fixtures come from the deterministic fallback templates.
