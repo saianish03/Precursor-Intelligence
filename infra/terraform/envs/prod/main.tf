@@ -240,14 +240,25 @@ resource "google_service_account_iam_member" "release_from_workflow" {
 }
 
 # Setting this VM's metadata is root on it (the startup script runs from metadata), so the role is granted on the one
-# instance. instanceAdmin.v1 can do more than setMetadata (stop, delete, change its IAM): once only deploy.yml can act as
-# this account, that is more than its job needs. A custom role (instances.get + setMetadata) needs iam.roles.create,
-# which no CI account has: an Owner would create it, then Terraform grants it instead (not done yet).
-resource "google_compute_instance_iam_member" "release_sets_pointer" {
+# instance. The custom role piReleasePointer holds only what deploy.yml needs there: compute.instances.get and
+# compute.instances.setMetadata (describe and get-guest-attributes also work through compute.viewer below). Creating a
+# role needs iam.roles.create, which no CI account has, so an Owner created it (docs/runbooks/gcp-bootstrap.md, step 7).
+resource "google_compute_instance_iam_member" "release_pointer" {
   zone          = var.zone
   instance_name = google_compute_instance.airflow.name
-  role          = "roles/compute.instanceAdmin.v1"
+  role          = "projects/${var.project_id}/roles/piReleasePointer"
   member        = "serviceAccount:${google_service_account.release.email}"
+}
+
+# The old grant, compute.instanceAdmin.v1 on the VM, can also stop or delete it and change its IAM. Terraform forgets it
+# without deleting it (CI refuses deletes); an Owner removes it by hand once this apply has granted piReleasePointer
+# (infra/README.md, "sa-release's role on the VM"). Putting it back by hand never conflicts with Terraform.
+removed {
+  from = google_compute_instance_iam_member.release_sets_pointer
+
+  lifecycle {
+    destroy = false
+  }
 }
 
 # Changing the metadata of a VM that runs as sa-pipeline needs actAs on sa-pipeline (no token: that is TokenCreator).
