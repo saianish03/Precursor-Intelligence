@@ -48,7 +48,7 @@ def test_outcomes_in_queries_are_run_outcomes() -> None:
     used: set[str] = set()
     for value in re.findall(r'outcome=~?\\?"([\w|]+)\\?"', TF):
         used |= set(value.split("|"))
-    assert "fallback" in used
+    assert {"fallback", "error", "capped"} <= used
     assert used <= OUTCOMES, used - OUTCOMES
 
 

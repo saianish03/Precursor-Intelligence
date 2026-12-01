@@ -138,6 +138,8 @@ the users' daily cap. "Cost per day" is the API's spend, not the project's total
 |---|---|---|
 | Fallback rate | over 5% of the last hour's runs that reached the model (answered, fallback or error) fell back, **and** there were at least 20 such runs | `fallback_alert_rate`, `fallback_alert_min_runs` |
 | Daily spend | the last 24 hours' cost estimate is over 75% of the daily budget ($1.50 of $2) | `agents_daily_budget_usd`, `spend_alert_fraction` |
+| Runs with no answer | any run in the last hour ended with `outcome="error"` (a failed fallback, a data error, the counter's storage down, a bug); not part of the fallback rate | none |
+| Users refused | any run in the last hour was `capped` (a 429): the daily run cap or the spend stop was reached | none |
 
 **Why a minimum of 20 runs.** With little traffic a single fallback is a big percentage: one fallback in 4 runs is
 25%, five times the threshold, though nothing is wrong. Requiring 20 runs in the hour means at least two fallbacks
@@ -153,7 +155,11 @@ UTC days can fire the alert without either day reaching the stop.
 Alerting) and notifies no one. To get email: create an email channel by hand in the console (addresses stay out of this
 repository), then set the variable's default to its ID, `projects/precursor-intel-mlops/notificationChannels/<id>`.
 
-**Checking that the alerts fire** (after apply). These lines look like `precursor-api`'s to the metrics; agent
+**Checking that the alerts fire.** Run this right after apply, before `precursor-api` has real traffic: a
+log-based metric keeps what it counted, so the fake lines stay in the dashboard's totals (cost per day, runs by
+outcome, the fallback rate), not only under agent `c4-test`; with no real traffic yet, the spike is clearly the test.
+Until `alert_notification_channels` is set, the alerts open incidents in the console and notify no one, so set a
+channel before demo week. These lines look like `precursor-api`'s to the metrics; agent
 `c4-test` keeps them apart on the dashboard. 19 answered runs and 2 fallbacks (21 runs, 9.5%) open the fallback alert
 within a few minutes; one $1.60 call opens the spend alert. Both close on their own (after 1 hour and 24 hours).
 

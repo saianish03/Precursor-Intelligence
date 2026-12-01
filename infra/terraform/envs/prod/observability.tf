@@ -167,9 +167,9 @@ resource "google_logging_metric" "agents_cost_usd" {
 
   bucket_options {
     exponential_buckets {
-      num_finite_buckets = 32
+      num_finite_buckets = 20
       growth_factor      = 2
-      scale              = 0.00001 # $0.00001 up to about $43 a call
+      scale              = 0.00001 # $0.00001 up to about $10.49 a call (0.00001 x 2^20); D4 caps a run near $0.04
     }
   }
 }
@@ -249,6 +249,75 @@ resource "google_monitoring_alert_policy" "agents_daily_spend" {
   }
 
   depends_on = [google_logging_metric.agents_cost_usd]
+}
+
+# Runs that ended with no answer at all (outcome "error"): a fallback template that failed its own checks (B9's 500
+# fallback_invalid), a data error, the daily counter's storage down (503) or a bug. They're worse than a fallback, so any
+# of them alerts, on its own policy: they'd only dilute the fallback rate (Google allows one PromQL condition a policy).
+resource "google_monitoring_alert_policy" "agents_failed_runs" {
+  display_name          = "Agents: runs that ended with no answer"
+  combiner              = "OR"
+  severity              = "ERROR"
+  notification_channels = var.alert_notification_channels
+
+  conditions {
+    display_name = "Agent runs with outcome error, last hour"
+    condition_prometheus_query_language {
+      query               = "sum(increase(${local.promql.runs}{outcome=\"error\"}[1h])) > 0"
+      duration            = "0s"
+      evaluation_interval = "60s"
+    }
+  }
+
+  alert_strategy {
+    auto_close = "3600s"
+  }
+
+  documentation {
+    mime_type = "text/markdown"
+    content   = <<-EOT
+      At least one agent run in the last hour gave the user no answer (`agent_run` lines with `outcome="error"` on
+      Cloud Run service `${local.agents_service}`). The line's `error` says why: `FallbackInvalid` (a template failed its
+      checks, a bug in the template), `EvidenceInconsistent` (a data error), `CounterUnavailable` (the daily counter's
+      storage is down) or an unexpected exception.
+    EOT
+  }
+
+  depends_on = [google_logging_metric.agents_runs]
+}
+
+# Users being refused (outcome "capped", a 429): D3 reached its daily run cap or its spend stop, whichever came first
+# (configs/agents_runtime.yaml cost_control). The spend alert warns before the spend stop; nothing else watches the run
+# cap, and cheap runs reach it first.
+resource "google_monitoring_alert_policy" "agents_capped_runs" {
+  display_name          = "Agents: users refused by the daily cap"
+  combiner              = "OR"
+  severity              = "WARNING"
+  notification_channels = var.alert_notification_channels
+
+  conditions {
+    display_name = "Agent runs with outcome capped, last hour"
+    condition_prometheus_query_language {
+      query               = "sum(increase(${local.promql.runs}{outcome=\"capped\"}[1h])) > 0"
+      duration            = "0s"
+      evaluation_interval = "60s"
+    }
+  }
+
+  alert_strategy {
+    auto_close = "3600s"
+  }
+
+  documentation {
+    mime_type = "text/markdown"
+    content   = <<-EOT
+      Users are getting 429s: D3 reached the daily run cap or the daily spend stop (`cost_control` in
+      `configs/agents_runtime.yaml`), and refuses runs until midnight UTC. Raise the cap there if it's expected (the
+      runbook says how), or look for what is using it on the "Agents" dashboard.
+    EOT
+  }
+
+  depends_on = [google_logging_metric.agents_runs]
 }
 
 locals {
