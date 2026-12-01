@@ -273,6 +273,34 @@ resource "google_artifact_registry_repository_iam_member" "release_reads" {
   member     = "serviceAccount:${google_service_account.release.email}"
 }
 
+# The LLM eval workflow (J3, .github/workflows/llm-eval.yml) runs an agent's golden set on Vertex AI's gpt-oss models as
+# this account. It reads nothing else: the golden sets and their recorded tool outputs are in the repository. Only runs
+# of llm-eval.yml on apply_branches can act as it, like sa-release; the harness caps each run's spend (agents_eval.yaml).
+# roles/aiplatform.user is the predefined role that can call a model; it can also start other Vertex jobs, so a custom
+# role with aiplatform.endpoints.predict alone would be tighter (an Owner creates custom roles, as for piReleasePointer).
+resource "google_service_account" "llm_eval" {
+  account_id   = "sa-llm-eval"
+  display_name = "LLM eval workflow: Vertex AI calls only (merged branches only)"
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "google_service_account_iam_member" "llm_eval_from_workflow" {
+  for_each = toset(var.apply_branches)
+
+  service_account_id = google_service_account.llm_eval.name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "${module.wif.workflow_principal_set}/${var.github_subject}:ref:refs/heads/${each.key}:${var.github_repository}/.github/workflows/llm-eval.yml@refs/heads/${each.key}"
+}
+
+resource "google_project_iam_member" "llm_eval_vertex_user" {
+  project = var.project_id
+  role    = "roles/aiplatform.user"
+  member  = "serviceAccount:${google_service_account.llm_eval.email}"
+}
+
 locals {
   # The VM renders these into its .env at deploy time; the comment is the variable each becomes. The two alert
   # addresses aren't secret, but email addresses stay out of this public repository.
