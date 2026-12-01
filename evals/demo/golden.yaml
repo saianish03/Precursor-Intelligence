@@ -1,0 +1,118 @@
+# The demo agent's golden set (agents/eval/suites/demo.py): the example of the golden-file format for agent owners
+# (agents/eval/suite.py). Made-up facilities with the real record shapes; `replies` are the scripted model's, used
+# offline only. demo-002's first answer flips a driver, so the offline run also goes through the one retry.
+version: 1
+data:
+  v: "2026-10"
+  evidence_manifest_sha: "0000000000000000000000000000000000000000000000000000000000000000"
+cases:
+  - id: demo-001
+    input: {ccn: "015009"}
+    tools:
+      get_facility_score:
+        - args: {ccn: "015009"}
+          result:
+            evidence_id: "score:015009:2026-10"
+            v: "2026-10"
+            gold_run_id: "gold-demo"
+            ccn: "015009"
+            p: 0.312
+            risk_percentile: 96.3
+            risk_decile: 1
+            state: AL
+            chain_id: null
+            model_version: 3
+      get_reasons:
+        - args: {ccn: "015009"}
+          result:
+            - evidence_id: "reason:015009:2026-10:raises:1"
+              v: "2026-10"
+              gold_run_id: "gold-demo"
+              ccn: "015009"
+              direction: raises
+              rank: 1
+              feature: complaint_surveys_12m
+              label: Complaint surveys, 12 months
+              feature_value: "7"
+              contribution_logodds: 0.55
+            - evidence_id: "reason:015009:2026-10:lowers:1"
+              v: "2026-10"
+              gold_run_id: "gold-demo"
+              ccn: "015009"
+              direction: lowers
+              rank: 1
+              feature: rn_hours_per_resident_day
+              label: RN hours per resident day
+              feature_value: "0.9"
+              contribution_logodds: -0.2
+    replies:
+      - {call: get_facility_score, args: {ccn: "015009"}}
+      - {call: get_reasons, args: {ccn: "015009"}}
+      - answer:
+          summary: >-
+            In decile 1 of 10, at the 96th percentile, with a 31% estimated probability of a serious health
+            citation within 12 months; 7 complaint surveys raise the risk.
+          drivers:
+            - {direction: raises, evidence_id: "reason:015009:2026-10:raises:1"}
+            - {direction: lowers, evidence_id: "reason:015009:2026-10:lowers:1"}
+          evidence_ids: ["score:015009:2026-10", "reason:015009:2026-10:raises:1"]
+
+  - id: demo-002
+    input: {ccn: "105432"}
+    tools:
+      get_facility_score:
+        - args: {ccn: "105432"}
+          result:
+            evidence_id: "score:105432:2026-10"
+            v: "2026-10"
+            gold_run_id: "gold-demo"
+            ccn: "105432"
+            p: 0.041
+            risk_percentile: 12.4
+            risk_decile: 9
+            state: FL
+            chain_id: "88"
+            model_version: 3
+      get_reasons:
+        - args: {ccn: "105432"}
+          result:
+            - evidence_id: "reason:105432:2026-10:lowers:1"
+              v: "2026-10"
+              gold_run_id: "gold-demo"
+              ccn: "105432"
+              direction: lowers
+              rank: 1
+              feature: serious_citations_36m
+              label: Serious citations, 36 months
+              feature_value: "0"
+              contribution_logodds: -0.41
+    replies:
+      - {call: get_facility_score, args: {ccn: "105432"}}
+      - {call: get_reasons, args: {ccn: "105432"}}
+      # the first answer flips the driver: B5 sends it back once
+      - answer:
+          summary: In decile 9 of 10, at the 12th percentile, with a 4% estimated probability.
+          drivers:
+            - {direction: raises, evidence_id: "reason:105432:2026-10:lowers:1"}
+          evidence_ids: ["score:105432:2026-10"]
+      - answer:
+          summary: In decile 9 of 10, at the 12th percentile, with a 4% estimated probability.
+          drivers:
+            - {direction: lowers, evidence_id: "reason:105432:2026-10:lowers:1"}
+          evidence_ids: ["score:105432:2026-10"]
+
+  - id: demo-003
+    input: {ccn: "675111"}
+    tools:
+      get_facility_score:
+        - args: {ccn: "675111"}
+          result: null
+      get_reasons:
+        - args: {ccn: "675111"}
+          result: []
+    replies:
+      - {call: get_facility_score, args: {ccn: "675111"}}
+      - {call: get_reasons, args: {ccn: "675111"}}
+      - answer:
+          summary: This facility has no score this month, so there is nothing to explain.
+          evidence_ids: []
