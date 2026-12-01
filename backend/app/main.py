@@ -94,9 +94,7 @@ def create_app(
     )
     app.state.allowed_emails = settings.allowed_emails
     install_runtime(app, runtime_factory)
-    install_evidence(
-        app, evidence if evidence is not None else evidence_factory(settings.evidence_root)
-    )
+    install_evidence(app, evidence if evidence is not None else evidence_factory(settings.env))
     install_error_handlers(app, now=now)
     app.add_middleware(RequestIdMiddleware)
 

@@ -5,8 +5,9 @@ answers) without Google credentials. It then keeps the opened month in memory an
 every ``tools.evidence_recheck_s`` (D2). When the evidence can't be opened (no credentials, no pointer, a bad build),
 the endpoint answers **503** ``evidence_unavailable`` and the reason goes to the log, never to the user.
 
-The evidence is read from ``PI_API_EVIDENCE_ROOT`` (``ApiSettings.evidence_root``): the data bucket in prod
-(``sa-api`` may read only its ``agents/`` objects, L1), or a local folder.
+The evidence is read from the object store of ``configs/<PI_API_ENV>.yaml`` (``ApiSettings.env``), the same one
+Agent 2's corpus (K4) comes from: the data bucket in prod (``sa-api`` may read only its ``agents/`` objects, L1),
+``./data`` in dev. Only that file's ``object_store`` block is read, so prod's ``PI_DATABASE_URL`` needn't be set.
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ from fastapi import FastAPI, Request
 
 from precursorintelligence.agents.evidence_holder import Evidence, EvidenceHolder
 from precursorintelligence.agents.settings import load_agents_settings
-from precursorintelligence.common.config import load_agents_config
+from precursorintelligence.common.config import load_agents_config, load_object_store_cfg
 from precursorintelligence.common.io.object_store import (
     FsspecObjectStore,
     LocalObjectStore,
@@ -33,21 +34,23 @@ log = logging.getLogger(__name__)
 EvidenceFactory = Callable[[], EvidenceHolder]
 
 
-def object_store(root: str) -> ObjectStore:
-    """``gs://...`` with the service's own identity (no keys), or a local folder, read-only by intent."""
-    if "://" in root:
-        return FsspecObjectStore(root, storage_options={"token": "google_default"})
-    return LocalObjectStore(root, immutable=None)
+def object_store(env: str) -> ObjectStore:
+    """The object store of ``configs/<env>.yaml``, built as ``common/io/registry.py`` builds it (gcsfs with the
+    service's own identity in prod: no keys)."""
+    cfg = load_object_store_cfg(env)
+    if cfg.kind == "local":
+        return LocalObjectStore(cfg.root, immutable=cfg.immutable or "chmod")
+    return FsspecObjectStore(cfg.root, immutable=cfg.immutable, storage_options=cfg.storage_options)
 
 
-def evidence_factory(root: str) -> EvidenceFactory:
-    """The production holder over ``root``: the prefix from ``configs/agents.yaml``, the tool timeout and the
-    re-check period from ``configs/agents_runtime.yaml``."""
+def evidence_factory(env: str) -> EvidenceFactory:
+    """The production holder over ``env``'s object store: the prefix from ``configs/agents.yaml``, the tool timeout
+    and the re-check period from ``configs/agents_runtime.yaml``."""
 
     def build() -> EvidenceHolder:
         tools = load_agents_settings().tools
         return EvidenceHolder(
-            object_store(root),
+            object_store(env),
             load_agents_config().evidence.prefix,
             timeout_s=tools.timeout_s,
             recheck_s=tools.evidence_recheck_s,

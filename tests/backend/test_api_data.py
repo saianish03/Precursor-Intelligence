@@ -276,10 +276,18 @@ def test_the_app_lists_both_endpoints_in_its_openapi_document(tmp_path):
     assert paths["/api/v1/facilities/{ccn}"]["get"]["security"] == [{"GoogleIdToken": []}]
 
 
-def test_the_evidence_root_comes_from_the_environment(monkeypatch, tmp_path):
-    monkeypatch.setenv("PI_API_OAUTH_CLIENT_ID", "c")
-    monkeypatch.setenv("PI_API_EMAIL_ALLOWLIST", "a@b.c")
-    monkeypatch.delenv("PI_API_EVIDENCE_ROOT", raising=False)
-    assert ApiSettings().evidence_root == "gs://precursor-intel-mlops-data"  # type: ignore[call-arg]
-    monkeypatch.setenv("PI_API_EVIDENCE_ROOT", str(tmp_path))
-    assert ApiSettings().evidence_root == str(tmp_path)  # type: ignore[call-arg]
+def test_the_evidence_comes_from_the_object_store_of_pi_api_env(monkeypatch):
+    from backend.app.evidence import object_store
+
+    from precursorintelligence.common.config import load_object_store_cfg
+    from precursorintelligence.common.io.object_store import LocalObjectStore
+
+    monkeypatch.delenv(
+        "PI_DATABASE_URL", raising=False
+    )  # prod's metadata store isn't needed to read the bucket
+    monkeypatch.delenv("PI_BUCKET_URI", raising=False)
+    assert isinstance(object_store("dev"), LocalObjectStore)
+    prod = load_object_store_cfg(
+        "prod"
+    )  # building the gcsfs store would look for Google credentials
+    assert (prod.kind, prod.root) == ("gcs", "gs://precursor-intel-mlops-data")

@@ -6,7 +6,7 @@ Thin web layer. Business logic lives in `src/precursorintelligence/` (`serving/`
 backend/
   app/
     main.py        # create_app(): routers, sign-in, error handlers, request ids, the React app (K1)
-    settings.py    # PI_API_OAUTH_CLIENT_ID, PI_API_EMAIL_ALLOWLIST, PI_API_EVIDENCE_ROOT, PI_API_FRONTEND_DIST, PI_API_DOCS
+    settings.py    # PI_API_OAUTH_CLIENT_ID, PI_API_EMAIL_ALLOWLIST, PI_API_FRONTEND_DIST, PI_API_DOCS, PI_API_ENV
     auth.py        # Google ID token check and the allowlist (require_user)
     errors.py      # the one error shape (ErrorBody); 429 for the daily cap
     request_id.py  # X-Request-ID on every response
@@ -29,9 +29,9 @@ PI_API_OAUTH_CLIENT_ID=<the OAuth client ID> PI_API_EMAIL_ALLOWLIST=you@example.
   uv run --extra api --extra agents uvicorn backend.app.main:app --factory --reload
 ```
 
-`/api/v1/health` answers with no sign-in. The data endpoints read the evidence from `PI_API_EVIDENCE_ROOT`: the
-data bucket by default (needs `gcloud auth application-default login`), or a local folder that holds
-`agents/evidence/` (e.g. `./data` after a local `build-evidence`). The API docs (`/api/v1/docs`, `/api/v1/openapi.json`) are off unless
+`/api/v1/health` answers with no sign-in. The data endpoints read the evidence from the object store of
+`configs/<PI_API_ENV>.yaml`: `./data` by default (`dev`, after a local `build-evidence`), or the data bucket with
+`PI_API_ENV=prod` (needs `gcloud auth application-default login`). The API docs (`/api/v1/docs`, `/api/v1/openapi.json`) are off unless
 you add `PI_API_DOCS=true`; keep them off in prod. LLM endpoints need Google credentials
 (`gcloud auth application-default login`) the first time one is called.
 
