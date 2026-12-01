@@ -1,0 +1,82 @@
+"""C4 (docs/AGENTS_PLAN.md): the Terraform metrics read the fields C2's log lines really have.
+
+The log-based metrics in infra/terraform/envs/prod/observability.tf match jsonPayload fields by name; a renamed field
+in logline.py would leave a metric counting nothing, with no error anywhere. These tests read the .tf file as text.
+"""
+
+from __future__ import annotations
+
+import re
+import typing
+from pathlib import Path
+
+import yaml
+
+from precursorintelligence.agents.logline import CallLine, RunLine, call_line
+from precursorintelligence.agents.runner import CallLog
+
+ROOT = Path(__file__).resolve().parents[2]
+TF = (ROOT / "infra/terraform/envs/prod/observability.tf").read_text(encoding="utf-8")
+
+OUTCOMES = set(typing.get_args(RunLine.model_fields["outcome"].annotation))
+EVENTS = {
+    typing.get_args(CallLine.model_fields["event"].annotation)[0],
+    typing.get_args(RunLine.model_fields["event"].annotation)[0],
+}
+
+
+def _default(variable: str) -> str:
+    block = re.search(rf'variable "{variable}" {{(.*?)\n}}', TF, re.S)
+    assert block, variable
+    value = re.search(r"^\s*default\s*=\s*(\S+)", block.group(1), re.M)
+    assert value, variable
+    return value.group(1)
+
+
+def test_every_jsonpayload_field_is_a_log_line_field() -> None:
+    fields = set(CallLine.model_fields) | set(RunLine.model_fields)
+    used = set(re.findall(r"jsonPayload\.(\w+)", TF))
+    assert used, "no jsonPayload fields found"
+    assert used <= fields, used - fields
+
+
+def test_event_names_match_the_log_lines() -> None:
+    used = set(re.findall(r'jsonPayload\.event=\\"(\w+)\\"', TF))
+    assert used == EVENTS
+
+
+def test_outcomes_in_queries_are_run_outcomes() -> None:
+    used: set[str] = set()
+    for value in re.findall(r'outcome=~?\\?"([\w|]+)\\?"', TF):
+        used |= set(value.split("|"))
+    assert {"fallback", "error", "capped"} <= used
+    assert used <= OUTCOMES, used - OUTCOMES
+
+
+def test_error_filter_matches_call_line_severity() -> None:
+    # The errors metric matches severity WARNING on llm_call lines; that must stay "has an error".
+    assert typing.get_args(CallLine.model_fields["severity"].annotation) == ("INFO", "WARNING")
+    assert 'severity=\\"WARNING\\"' in TF
+
+
+def test_budget_matches_the_runtime_config() -> None:
+    cfg = yaml.safe_load((ROOT / "configs/agents_runtime.yaml").read_text(encoding="utf-8"))
+    assert float(_default("agents_daily_budget_usd")) == cfg["cost_control"]["daily_spend_stop_usd"]
+
+
+def test_alert_defaults() -> None:
+    # The C4 alert levels: fallbacks over 5% of at least 20 runs an hour; spend at 75% of the daily budget.
+    assert float(_default("fallback_alert_rate")) == 0.05
+    assert int(_default("fallback_alert_min_runs")) == 20
+    assert float(_default("spend_alert_fraction")) == 0.75
+    assert _default("alert_notification_channels") == "[]"
+
+
+def test_a_call_line_is_warning_exactly_when_it_has_an_error() -> None:
+    # The errors metric counts WARNING llm_call lines, so call_line itself must set WARNING iff there is an error.
+    base = dict(
+        agent="demo", prompt_version=1, model="m", request_id="r", parent=None, call=1, phase="answer",
+        input_tokens=10, output_tokens=5, cost_usd=0.001, latency_ms=12.0, estimated=False, tool_calls=0,
+    )  # fmt: skip
+    assert call_line(CallLog(**base, error=None)).severity == "INFO"
+    assert call_line(CallLog(**base, error="ModelCallFailed: timeout")).severity == "WARNING"
