@@ -16,11 +16,12 @@ from the evidence manifest, so this model keeps the plain month.
 from __future__ import annotations
 
 from collections.abc import Iterable
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.json_schema import SkipJsonSchema
 
+from .guardrails import FROM_RECORD
 from .tools.evidence import Reason, Record
 
 CAVEAT = "Regulatory risk, not a claims prediction."
@@ -29,11 +30,15 @@ CAVEAT = "Regulatory risk, not a claims prediction."
 
 class Driver(BaseModel):
     """One driver of a facility's score, citing its ``reason:<ccn>:<v>:<raises|lowers>:<rank>`` record. Its
-    direction must match the record's SHAP sign (validator 3, B5)."""
+    direction must match the record's SHAP sign (validator 3, B5).
+
+    The model writes only the direction and the evidence ID: ``run_agent`` copies the ``label`` from the cited
+    ``Reason`` (it isn't in the model's schema, and B8 skips it, since it is our own wording), and a driver that
+    cites no reason record is sent back."""
 
     model_config = ConfigDict(extra="forbid")
 
-    label: str = Field(min_length=1)
+    label: Annotated[str, FROM_RECORD] = ""
     direction: Literal["raises", "lowers"]
     evidence_id: str = Field(min_length=1)
 

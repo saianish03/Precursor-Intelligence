@@ -20,7 +20,9 @@ class CacheKey:
 
     ``input`` is the agent's validated input as JSON (so it is already normalized: a CCN upper-cased, a
     ``question_type`` from its fixed list). ``corpus_version`` is set for the agents that read the corpus (Agent 2,
-    and Agent 1 because it calls Agent 2), else None.
+    and Agent 1 because it calls Agent 2), else None. ``guardrails_sha`` covers what an answer's wording was checked
+    against (``guardrails.rules_digest``: the language rules, ``DATA_RULE`` and the prompt's wording rule), since a
+    hit isn't checked again.
     """
 
     agent: str
@@ -30,6 +32,7 @@ class CacheKey:
     input: Mapping[str, Any]
     evidence_manifest_sha: str
     corpus_version: str | None
+    guardrails_sha: str
 
     def parts(self) -> dict[str, Any]:
         return {
@@ -40,6 +43,7 @@ class CacheKey:
             "input": dict(self.input),
             "evidence_manifest_sha": self.evidence_manifest_sha,
             "corpus_version": self.corpus_version,
+            "guardrails_sha": self.guardrails_sha,
         }
 
     def digest(self) -> str:
