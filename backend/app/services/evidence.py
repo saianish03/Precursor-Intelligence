@@ -11,7 +11,8 @@ gives the endpoint what ``run_llm`` gives every other LLM endpoint, on the app's
   validated input, the corpus version and the wording rules). A hit is free, so it is served over the cap. Only an
   answer the model wrote and the validators passed is stored, never a fallback;
 - **the daily cap and spend stop** (D3): one run reserved on ``runtime.counter`` before the model is called, or
-  ``DailyCapReached``, which the app answers with its 429. A fallback gives its run back; the run's estimated cost
+  ``DailyCapReached``, which the app answers with its 429 (``CounterUnavailable``, when the shared counter can't
+  count the run, is its 503). A fallback gives its run back; the run's estimated cost
   (C3, ``settings.cost_usd``) is added either way;
 - **the log line** (C2): one ``agent_run`` line through ``runtime.hooks`` with the request id. Pydantic AI's calls
   aren't seen one by one, so there are no ``llm_call`` lines for this agent until the port.
@@ -26,6 +27,7 @@ from __future__ import annotations
 import asyncio
 import time
 from collections.abc import Callable
+from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, Request
@@ -35,7 +37,7 @@ from pydantic_ai.usage import RunUsage
 
 from precursorintelligence.agents.cache import CacheKey
 from precursorintelligence.agents.corpus import DEFAULT_PREFIX, Corpus, load_corpus
-from precursorintelligence.agents.counter import DailyCapReached
+from precursorintelligence.agents.counter import CounterUnavailable, DailyCapReached
 from precursorintelligence.agents.evidence_retriever import (
     AGENT_NAME,
     MAX_TOKENS,
@@ -57,12 +59,27 @@ CorpusFactory = Callable[[], Corpus]
 RetrieverModelFactory = Callable[[Runtime], Model]
 
 
-def load_current_corpus(env: str = "dev") -> Corpus:
-    """The corpus ``agents/corpus/_current.json`` points at, in the object store of ``configs/<env>.yaml``."""
-    from precursorintelligence.common.config import load_settings
-    from precursorintelligence.common.io.registry import build_object_store
+def load_current_corpus(env: str = "dev", *, env_path: str | Path | None = None) -> Corpus:
+    """The corpus ``agents/corpus/_current.json`` points at, in the object store of ``configs/<env>.yaml``.
 
-    return load_corpus(build_object_store(load_settings(env)), prefix=DEFAULT_PREFIX)
+    Only the ``object_store`` block is read: the full settings would also expand prod's ``${PI_DATABASE_URL}``,
+    which Cloud Run, with no metadata store, doesn't set."""
+    from precursorintelligence.common.config import load_object_store_cfg
+    from precursorintelligence.common.io.object_store import (
+        FsspecObjectStore,
+        LocalObjectStore,
+        ObjectStore,
+    )
+
+    cfg = load_object_store_cfg(env, env_path=env_path)
+    store: ObjectStore
+    if cfg.kind == "local":
+        store = LocalObjectStore(cfg.root, immutable=cfg.immutable or "chmod")
+    else:  # gcs, memory: as common/io/registry.py builds them
+        store = FsspecObjectStore(
+            cfg.root, immutable=cfg.immutable, storage_options=cfg.storage_options
+        )
+    return load_corpus(store, prefix=DEFAULT_PREFIX)
 
 
 def vertex_retriever_model(runtime: Runtime) -> Model:
@@ -187,6 +204,10 @@ async def search_evidence(request: Request, body: EvidenceSearchRequest) -> Evid
             await runtime.counter.reserve_run(day)
         except DailyCapReached as exc:
             emit("capped", error=str(exc))
+            raise
+        except CounterUnavailable as exc:
+            # a run the shared counter can't count isn't made (the app's 503, as in run_agent)
+            emit("error", error=f"CounterUnavailable: {exc}")
             raise
 
         # 4. the run; a model failure is the fallback answer, never an error

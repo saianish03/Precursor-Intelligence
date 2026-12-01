@@ -947,3 +947,30 @@ def load_settings(
     except Exception as exc:  # pydantic.ValidationError and yaml errors
         raise ConfigError(str(exc)) from exc
     return Settings(sources=sources, env=_absolutize(env, module_root), module_root=module_root)
+
+
+def load_object_store_cfg(
+    env_name: str = "dev", *, env_path: str | Path | None = None, module_root: Path | None = None
+) -> ObjectStoreCfg:
+    """Only the ``object_store`` block of ``configs/<env>.yaml``, for a reader that needs nothing else (the API).
+
+    Only that block's ``${VAR}`` placeholders are expanded, so a variable another block requires (prod's
+    ``PI_DATABASE_URL``) needn't be set where there is no metadata store, e.g. on Cloud Run.
+    """
+    module_root = module_root or project_root()
+    env_file = Path(env_path) if env_path else module_root / "configs" / f"{env_name}.yaml"
+    if not env_file.is_file():
+        raise ConfigError(f"config file not found: {env_file}")
+    try:
+        with env_file.open(encoding="utf-8") as f:
+            data = yaml.safe_load(f) or {}
+        if not isinstance(data, dict) or not isinstance(data.get("object_store"), dict):
+            raise ConfigError(f"config file has no object_store mapping: {env_file}")
+        cfg = ObjectStoreCfg.model_validate(_expand_env(data["object_store"]))
+    except ConfigError:
+        raise
+    except Exception as exc:  # pydantic.ValidationError and yaml errors
+        raise ConfigError(str(exc)) from exc
+    if cfg.kind == "local" and not Path(cfg.root).is_absolute():
+        cfg.root = str((module_root / cfg.root).resolve())
+    return cfg
