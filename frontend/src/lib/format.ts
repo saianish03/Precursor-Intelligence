@@ -16,7 +16,16 @@ export const fmtMonth = (iso: string) =>
 export const fmtTimestamp = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
 
 export const fmtP = (p: number) => p.toFixed(3)
-export const fmtSigned = (x: number) => `${x > 0 ? "+" : ""}${x.toFixed(3)}`
+/** Signed to 3 places with a true minus sign (U+2212): it lines up with "+" in tabular figures and is read as "minus". */
+export const fmtSigned = (x: number) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(x).toFixed(3)}`
+
+/** A probability as a reader says it: "About 9 in 10", "About 4 in 100". */
+export function chanceInWords(p: number) {
+  if (p >= 0.95) return "Over 9 in 10"
+  if (p >= 0.095) return `About ${Math.round(p * 10)} in 10`
+  if (p >= 0.01) return `About ${Math.round(p * 100)} in 100`
+  return "Under 1 in 100"
+}
 /** Seconds as "1 h 30 min" or "45 min" (at least 1 min). */
 export function fmtWait(seconds: number) {
   const min = Math.max(1, Math.ceil(seconds / 60))

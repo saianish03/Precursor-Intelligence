@@ -12,7 +12,7 @@ export function OverviewPage() {
   const s = status.data
   return (
     <>
-      <PageTitle title={o ? fmtMonth(o.data_as_of.score_month) : "This month"}>
+      <PageTitle title={o ? fmtMonth(o.data_as_of.score_month) : "This month"} tab="This month">
         {s
           ? `${fmtInt(s.n_facilities)} facilities scored by model v${s.model_version}. Each probability is the model's estimate of a G to L citation in the next 12 months; on the held-out test month, ${fmtPct(s.base_rate)} of facilities had one.`
           : "The month's scores, the riskiest facilities, and where risk concentrates."}

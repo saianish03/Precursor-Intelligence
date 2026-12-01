@@ -57,6 +57,11 @@
     font-variant-numeric: tabular-nums;
     caret-color: var(--color-link);
   }
+  /* Tailwind's default placeholder is 3.4:1 on paper; desk grey is 6.4:1 (WCAG 1.4.3) */
+  ::placeholder {
+    color: var(--color-muted);
+    opacity: 1;
+  }
   ::selection {
     background: var(--color-mark);
     color: var(--color-ink);

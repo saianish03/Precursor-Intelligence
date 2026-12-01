@@ -1,7 +1,18 @@
-import type { ReactNode } from "react"
+import { useEffect, type ReactNode } from "react"
 import { cn, decileLabel, isHarm } from "@/lib/format"
 
-export function PageTitle({ title, children }: { title: ReactNode; children?: ReactNode }) {
+const APP = "Precursor Intelligence"
+
+/** The browser tab names the page ("Facilities · Precursor Intelligence"), so tabs and history can be told apart. */
+export function useDocumentTitle(title: string | undefined) {
+  useEffect(() => {
+    document.title = title ? `${title} · ${APP}` : APP
+  }, [title])
+}
+
+/** `tab` names the browser tab when the heading itself isn't a good name for it (a month, say). */
+export function PageTitle({ title, tab, children }: { title: ReactNode; tab?: string; children?: ReactNode }) {
+  useDocumentTitle(tab ?? (typeof title === "string" ? title : undefined))
   return (
     <header className="mb-6 max-w-4xl">
       <h1 className="text-xl font-bold tracking-[-0.01em]">{title}</h1>
@@ -27,7 +38,12 @@ export function Section({
     <section id={id} aria-label={title} className={cn("min-w-0 scroll-mt-6", className)}>
       <h2 className="mb-2.5 border-b border-ink pb-1.5 text-base font-bold">
         {title}
-        {note && <span className="ml-2 font-normal text-muted">{note}</span>}
+        {note && (
+          <>
+            {" "}
+            <span className="ml-1 font-normal text-muted">{note}</span>
+          </>
+        )}
       </h2>
       {children}
     </section>
@@ -56,18 +72,32 @@ export function DecileMeter({ decile, showLabel = true }: { decile: number; show
   )
 }
 
+/** What a CMS severity letter means, as the scope and severity grid's rows name it. */
+export const severityLevel = (letter: string) =>
+  letter >= "J"
+    ? "immediate jeopardy"
+    : letter >= "G"
+      ? "actual harm"
+      : letter >= "D"
+        ? "no actual harm, more than minimal"
+        : "potential for minimal harm"
+
+/** A severity letter; a screen reader also hears what it means ("G, actual harm"). */
 export function Severity({ letter }: { letter: string }) {
   const harm = isHarm(letter)
   return (
-    <span
-      title={harm ? "Harm or immediate jeopardy (G to L)" : "No actual harm (A to F)"}
-      className={cn(
-        "inline-block min-w-6 rounded-sm px-1 text-center font-bold",
-        harm ? "bg-risk text-paper" : "bg-sev-low text-ink",
-      )}
-    >
-      {letter}
-    </span>
+    <>
+      <span
+        title={harm ? "Harm or immediate jeopardy (G to L)" : "No actual harm (A to F)"}
+        className={cn(
+          "inline-block min-w-6 rounded-sm px-1 text-center font-bold",
+          harm ? "bg-risk text-paper" : "bg-sev-low text-ink",
+        )}
+      >
+        {letter}
+      </span>
+      <span className="sr-only">, {severityLevel(letter)}</span>
+    </>
   )
 }
 

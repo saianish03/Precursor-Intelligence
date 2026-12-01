@@ -33,8 +33,8 @@ describe("pages on recorded data", () => {
     const states = await screen.findByRole("table", { name: "States with the largest shrunk observed minus expected rate" })
     const first = within(states).getAllByRole("row")[1]!
     expect(within(first).getByText("OR")).toBeInTheDocument()
-    expect(within(first).getByText("-0.137")).toBeInTheDocument()
-    expect(within(first).getByText("-0.185")).toBeInTheDocument()
+    expect(within(first).getByText("−0.137")).toBeInTheDocument()
+    expect(within(first).getByText("−0.185")).toBeInTheDocument()
     expect(screen.getByText(/16 of 49 states are more than 0\.05 off after shrinkage/)).toBeInTheDocument()
   })
 })

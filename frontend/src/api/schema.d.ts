@@ -93,6 +93,10 @@ export interface paths {
                     q?: string;
                     state?: string;
                     decile?: number;
+                    /** @description A book: only these facilities, comma-separated, at most 500 (proposed for K6). The response then also lists the ones not scored this month in missing_ccns. Combines with the other filters. */
+                    ccns?: string;
+                    /** @description a chain_id: only its facilities (proposed for K6) */
+                    chain?: string;
                     sort?: "p_desc" | "p_asc" | "name_asc";
                     offset?: number;
                     limit?: number;
@@ -252,6 +256,8 @@ export interface components {
             offset: number;
             limit: number;
             data_as_of: components["schemas"]["DataAsOf"];
+            /** @description Only with ccns, in the order given; the requested CCNs that have no score this month. */
+            missing_ccns?: string[];
         };
         Chain: {
             evidence_id?: string;
