@@ -39,8 +39,8 @@ drops the colon.
    gcloud billing budgets create --billing-account=$BILLING --display-name=pi-trial-credit --budget-amount=300USD --threshold-rule=percent=0.0833 --threshold-rule=percent=0.1667 --threshold-rule=percent=0.3333 --threshold-rule=percent=0.5
    ```
    The last two APIs were added for the agents (`AGENTS_PLAN.md` L4): Vertex AI, and Cloud Run for the API service
-   (L3). The project was bootstrapped without them and has only `aiplatform` on today, so the project owner runs
-   this once (enabling an API that is already on does nothing):
+   (L3). The project was bootstrapped without them; on 2026-12-01 only `aiplatform` was on (`gcloud services list
+   --enabled`), so the project owner runs this once (enabling an API that is already on does nothing):
    ```bash
    gcloud services enable aiplatform.googleapis.com run.googleapis.com --project=$PROJECT
    ```
