@@ -90,6 +90,7 @@ def test_gate_without_tracking_records_the_outcome_and_registers_nothing(trained
     with store.open_read(f"{p.run_dir}report/model_card.md") as f:
         card = f.read().decode("utf-8")
     assert "## Bias mitigation: reweighting" in card and "| reweight |" in card
+    assert "States, O−E shrunk by empirical Bayes (6 states" in card  # #123
 
     (row,) = gate_rows(trained)
     assert row["ml_run_id"] == trained.run_id and row["action"] == "hold"

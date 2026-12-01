@@ -45,6 +45,7 @@ from .report import (
     EvaluationReport,
     Sanity,
     ScoreReport,
+    StateShrinkage,
     comparison_key,
 )
 
@@ -334,15 +335,15 @@ def evaluate_run(
         min_facilities=bias_cfg.thresholds.min_slice_facilities,
     )
     failures = slices.calibration_failures(table, cfg)
+    shrunk = slices.state_shrinkage(table)
     vs_champion = None
     if CHAMPION in probs:
-        gated_values = slices.gated(table, cfg)  # non-geographic: see gates.g7_bias on state and BH
         vs_champion = slices.slice_comparisons(
             test,
             y,
             probs[chosen],
             probs[CHAMPION],
-            values=gated_values,
+            values=slices.compared(table, cfg),
             bias_cfg=bias_cfg,
             registry=fregistry,
             replicates=cfg.evaluation.bootstrap.replicates,
@@ -423,6 +424,11 @@ def evaluate_run(
         slices=table.to_dicts(),
         calibration_failures=[s.strip() for s in slices.describe(failures).split(";") if s.strip()],
         slices_vs_champion=vs_champion,
+        state_shrinkage=(
+            StateShrinkage.model_validate({**shrunk[0], "states": shrunk[1].to_dicts()})
+            if shrunk is not None
+            else None
+        ),
         top_features=shap_table.head(TOP_FEATURES).to_dicts(),
         sanity=Sanity(
             uncleared_leakage_flags=uncleared,
@@ -479,6 +485,11 @@ def run_evaluate(
         "slices.csv": _csv(out.slice_table),
         "shap_mean_abs.csv": _csv(out.shap_mean_abs),
         "per_month.csv": _csv(pl.DataFrame(out.report.per_month)),
+        **(
+            {"state_shrinkage.csv": _csv(pl.DataFrame(out.report.state_shrinkage.states))}
+            if out.report.state_shrinkage
+            else {}
+        ),
         **plots.render_all(out, oe_abs_max=cfg.bias.oe_abs_max),
     }
     for name, data in files.items():

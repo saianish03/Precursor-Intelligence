@@ -246,10 +246,11 @@ model card and MLflow. Data-side bias (label rates, inspector effects) is analys
 [`bias/findings.md`](bias/findings.md).
 
 ### 7.2 The gate and the result
-Gate G7 (§9.1) judges `bias.gate_slices` without the geographic ones: ownership group, bed band, chain status and
-in-hospital (`state` joins with the Benjamini-Hochberg correction in Phase 2, ML-27), on values with at least 200 homes
-and 50 events: (a) against the champion, no group's |O−E| grows by more than 0.03 or its PR-AUC
-drops by more than 0.05; (b) no group's O−E CI lies entirely outside ±0.05. A failure holds the model and emails.
+Gate G7 (§9.1) judges `bias.gate_slices` on values with at least 200 homes and 50 events: (a) against the champion,
+every gated slice including `state` (#123): no value's |O−E| grows by more than 0.03 or its PR-AUC drops by more than
+0.05, with the test rejected by Benjamini-Hochberg at 5 % across all of the run's tests (ML-27); (b) no non-geographic
+group's (ownership group, bed band, chain status, in-hospital) O−E CI lies entirely outside ±0.05. A failure holds the
+model and emails.
 
 **Result (champion v1, test 2025-02):** 0 calibration failures. Among the reported non-geographic groups of 400+ homes,
 the largest gaps are SFF candidates (−0.051, 433 homes, CI −0.096 to −0.007; reported, not gated), homes with 200+ beds (+0.044,
@@ -265,7 +266,8 @@ beds (+0.040). Most of each group's gap is one overall shift: on 2025-02 the mod
 evaluation fit whose data ends 15 months before the test month can. So −0.045 for small homes is mostly that shift,
 not a small-home problem.
 Ranking is weaker for small homes (PR-AUC 0.28) and 4- and 5-star homes (0.33, 0.23), where events are rarer. States vary most (as the
-data analysis found); they are reported, not gated, and per-state shrinkage is Phase 2.
+data analysis found); they are compared with the champion in G7(a) but not gated in absolute terms, and the model card
+shows their O−E shrunk by empirical Bayes (DerSimonian–Laird, #123), with `report/state_shrinkage.csv`.
 
 ![Bias by slice](img/ml/bias_slices.png)
 
@@ -546,8 +548,9 @@ recipients are redacted. Click a screenshot for the full size.
   verification gate exists.
 - **Phase 2:** MLflow and the ML DAG on the GCP VM (the registry starts fresh there); BigQuery publish; the tuned
   challenger and an automatic re-tune; the performance trend and score drift in monitoring (built in #120); per-state empirical-Bayes
-  shrinkage; MLflow authentication (the UI is local only today); the API, the four agents and the dashboard.
-- **States differ most** in calibration; they are reported, not gated, until per-state shrinkage lands.
+  shrinkage and `state` in G7(a) with Benjamini-Hochberg (built in #123); MLflow authentication (the UI is local only today); the API, the four agents and the dashboard.
+- **States differ most** in calibration; they are compared with the champion (G7(a)) and reported shrunk, not gated in
+  absolute terms.
 - **Issues found on the stack**, each assigned to its work package's owner:
   - **#73** (nishanth3112): `monitor` was skipped on a run without scores (the first version), so no status file was written, and PSI on a feature with one value per state (`state_gplus_rate_12m`) read 0.96 for a 0.003 change, which emailed a **false re-tune request** after the promotion. Both fixed (this PR): `monitor` no longer hangs off the `scored` short-circuit, and group-level features get equal-width PSI bins (0.072 on the same month). Still open for Phase 2: CI's `gs://` MLflow artifacts and tracking that is silently off on the VM.
   - **#74** (tanoj22), fixed: G2's single shuffled-label model was noisy (0.4835, 0.4987 and 0.5253 on real data; the last failed the [0.48, 0.52] band, so v3 failed G2 too), and G2 now judges the mean of 10 shuffles (#79). Promote verifies the target's packages (#77).
