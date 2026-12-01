@@ -63,3 +63,35 @@ bands:
     - {deciles: [1], name: Highest risk, action: Prioritize for review this month.}
     - {deciles: [2, 3], name: Elevated risk, action: Review at the next scheduled check.}
     - {deciles: [4, 5, 6, 7, 8, 9, 10], name: Typical risk, action: Routine monitoring.}
+
+# B5 (validator 3, driver direction): the words that say which way a driver moves the risk, in free text. A sentence
+# that names exactly one cited driver (by its reason's evidence ID or its label) and uses words of one kind only must
+# use the kind of the reason's SHAP sign. A bare "raise" or "lower" counts only with the risk or the score as its
+# object, because "lower than the state's" compares a value, not a direction. A sentence with a negation isn't
+# checked ("doesn't raise"), nor one that names several drivers or uses both kinds. Structured drivers
+# (Driver.direction) are always checked.
+directions:
+  raises:
+    - 'rais(?:es|ed|ing)'
+    - 'increas(?:es|ed|ing)'
+    - '(?:raise|increase|push|drive)\s+(?:up\s+)?(?:its|the|this\s+facility''s)\s+(?:risk|score)'
+    - 'push(?:es|ed|ing)?\s+(?:\w+\s+){0,2}?up'
+    - 'drives?\s+(?:\w+\s+){0,2}?up'
+    - 'adds?\s+to\s+(?:its|the)\s+(?:risk|score)'
+    - 'higher\s+risk'
+  lowers:
+    - 'lower(?:s|ed|ing)'
+    - 'reduc(?:es|ed|ing)'
+    - 'decreas(?:es|ed|ing)'
+    - '(?:lower|reduce|decrease|cut)\s+(?:its|the|this\s+facility''s)\s+(?:risk|score)'
+    - 'push(?:es|ed|ing)?\s+(?:\w+\s+){0,2}?down'
+    - 'brings?\s+(?:\w+\s+){0,2}?down'
+    - 'offsets?'
+    - 'lower\s+risk'
+  negations:
+    - 'not'
+    - '\w+n[''’]t'
+    - 'never'
+    - 'no\s+longer'
+    - 'neither'
+    - 'nor'

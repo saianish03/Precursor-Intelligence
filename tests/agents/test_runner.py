@@ -406,7 +406,9 @@ def test_the_agents_own_validator_runs_and_can_force_a_retry(tmp_path):
     rt, _ = runtime(tmp_path, model)
     out = run(rt, {"ccn": "015009"}, Backend(), demo_definition(validators=[no_empty_summary]))
     assert out.output.summary == "ok"
-    assert out.validation_failures == ("the summary is empty",)
+    assert out.validation_failures == (
+        "agent: the summary is empty",
+    )  # an unnamed validator's prefix
 
 
 def test_a_model_error_gives_the_fallback(tmp_path):

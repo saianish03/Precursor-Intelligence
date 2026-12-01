@@ -89,6 +89,7 @@ from .guardrails import (
     LanguageRules,
     check_language,
     data_block,
+    direction_problems,
     field_roles,
     fields_with_role,
     language_rule,
@@ -655,6 +656,37 @@ def copy_from_records(value: Any, ledger: EvidenceLedger, path: str = "") -> tup
     return value, problems
 
 
+CHECK_ATTR = "check"
+"""The attribute naming an agent validator's check in ``validation_failures`` (``structure`` sets "B7")."""
+
+
+def answer_problems(
+    definition: AgentDefinition[Any, OutT], output: OutT, deps: RunDeps
+) -> list[str]:
+    """Every check on a stamped answer, each problem prefixed with its check (``B3:``, ``B5:``, ``B8:``, an agent
+    validator's ``check`` or ``agent:``), so the run line shows which check sends answers back or to the fallback.
+    Run on the model's answers and on the fallback template's."""
+    language = deps.runtime.language
+    checks: list[tuple[str, Callable[[], list[str] | None]]] = [
+        ("B3", lambda: check_evidence_ids(output, deps.ledger)),
+        ("B3", lambda: check_evidence_months(output, deps.ledger, deps.data.v)),
+        ("B5", lambda: direction_problems(output, deps.ledger, language.directions)),
+        ("B8", lambda: check_language(output, language, definition.name)),
+        *(
+            (getattr(v, CHECK_ATTR, "agent"), partial(v, output, deps))
+            for v in definition.validators
+        ),
+    ]
+    problems: list[str] = []
+    for code, run_check in checks:
+        try:
+            found = run_check() or []
+        except ModelRetry as exc:
+            found = [str(exc)]
+        problems += [f"{code}: {p}" for p in found]
+    return problems
+
+
 def _validate(
     definition: AgentDefinition[InT, OutT], candidate: Any, deps: RunDeps, inp: InT
 ) -> OutT:
@@ -669,19 +701,8 @@ def _validate(
         raise ModelRetry(f"The answer doesn't match the output schema: {exc}") from exc
     # stamped before the checks, so they see data_as_of and the copied text
     output = stamp(output, definition.data_as_of(deps.data, deps.tools), fallback=False, echo=inp)
-    output, problems = copy_from_records(output, deps.ledger)
-    checked = output
-    checks: list[Callable[[], None]] = [
-        lambda: check_evidence_ids(checked, deps.ledger),
-        lambda: check_evidence_months(checked, deps.ledger, deps.data.v),
-        lambda: check_language(checked, deps.runtime.language, definition.name),  # B8
-        *(partial(validator, checked, deps) for validator in definition.validators),
-    ]
-    for run_check in checks:
-        try:
-            run_check()
-        except ModelRetry as exc:
-            problems.append(str(exc))
+    output, copied = copy_from_records(output, deps.ledger)
+    problems = [f"B3: {p}" for p in copied] + answer_problems(definition, output, deps)
     if len(problems) == 1:
         raise ModelRetry(problems[0])
     if problems:

@@ -40,7 +40,7 @@ from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import Annotated, Any, Literal, Union, get_args, get_origin
+from typing import Annotated, Any, Literal, Protocol, Union, get_args, get_origin
 
 from pydantic import (
     AfterValidator,
@@ -177,6 +177,26 @@ def data_block(source: str, value: Any) -> str:
         body = to_json(value, fallback=str).decode().replace("<", "\\u003c")
     label = re.sub(r"[^A-Za-z0-9_.-]", "_", source)
     return f'<data source="{label}">\n{body}\n</data>'
+
+
+# ----------------------------------------------------------------------------- evidence IDs in text
+
+EVIDENCE_ID_PREFIXES = (
+    "score",
+    "reason",
+    "citation",
+    "penalty",
+    "chain",
+    "portfolio",
+    "brief",
+    "passage",
+    "ops",
+)
+"""The evidence ID formats (docs/AGENTS_PLAN.md, the evidence ID table): each is ``<prefix>:<part>:<part>...``."""
+
+PROSE_ID = re.compile(rf"\b(?:{'|'.join(EVIDENCE_ID_PREFIXES)})(?::[A-Za-z0-9_.-]*[A-Za-z0-9_-])+")
+"""An evidence ID written in free text: a known prefix and at least one ``:part`` with no spaces (so "score: 0.31"
+isn't one). A trailing full stop is left out."""
 
 
 # ----------------------------------------------------------------------------- the text the model writes
@@ -341,6 +361,7 @@ def structure(
         if problems:
             raise ModelRetry("The answer's structure is wrong: " + "; ".join(problems) + ".")
 
+    check.check = "B7"  # type: ignore[attr-defined]  # its prefix in validation_failures
     return check
 
 
@@ -414,6 +435,7 @@ class LanguageRules(_Strict):
     banned: list[PhraseRule]
     band_words: PhraseRule
     bands: BandTable
+    directions: DirectionWords  # B5
 
     def rules_for(self, agent: str | None) -> list[PhraseRule]:
         return [r for r in (*self.banned, self.band_words) if r.applies_to(agent)]
@@ -486,3 +508,163 @@ def rules_digest(rules: LanguageRules, agent: str) -> str:
     for ``agent``. Part of the cache key (D1), so tightening a rule stops serving answers checked by the old one."""
     parts = [rules.model_dump_json(), DATA_RULE, language_rule(rules, agent)]
     return hashlib.sha256("\n\x00".join(parts).encode("utf-8")).hexdigest()
+
+
+# ----------------------------------------------------------------------------- the records an answer cites
+
+
+class RecordLookup(Protocol):
+    """What the B4-B6 checks need from the run's evidence ledger (``ledger.EvidenceLedger``)."""
+
+    def __contains__(self, evidence_id: object) -> bool: ...
+
+    def record_of(self, evidence_id: str) -> BaseModel | None: ...
+
+
+def _items(value: Any, path: str = "") -> Iterator[tuple[str, BaseModel]]:
+    """``(path, model)`` for every model in ``value``, the top one included, at any depth."""
+    if isinstance(value, BaseModel):
+        yield path, value
+        for name in type(value).model_fields:
+            yield from _items(getattr(value, name), f"{path}.{name}" if path else name)
+    elif isinstance(value, Mapping):
+        for k, v in value.items():
+            yield from _items(v, f"{path}.{k}" if path else str(k))
+    elif isinstance(value, list | tuple):
+        for i, v in enumerate(value):
+            yield from _items(v, f"{path}[{i}]")
+
+
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(])|(?<=;)\s+")
+
+
+def sentences(text: str) -> list[str]:
+    """``text`` cut into sentences: at ``.``, ``!`` or ``?`` before a capital or a digit, and at every ``;``. An
+    evidence ID's own full stops never end a sentence: one is only cut before white space."""
+    return [s for s in _SENTENCE_END.split(text) if s.strip()]
+
+
+# ----------------------------------------------------------------------------- B5: validator 3, driver direction
+
+
+class EvidenceInconsistent(RuntimeError):
+    """A record contradicts itself (a reason whose ``direction`` isn't its SHAP sign): our data's fault, never the
+    model's, so it isn't sent back to the model."""
+
+
+def shap_direction(record: Any) -> Literal["raises", "lowers"] | None:
+    """The direction a reason record's SHAP contribution gives, the source of truth for B5; None when it isn't a
+    reason (no ``contribution_logodds``) or the contribution is 0. ``EvidenceInconsistent`` when the record's own
+    ``direction`` disagrees."""
+    contribution = getattr(record, "contribution_logodds", None)
+    if not isinstance(contribution, int | float) or contribution == 0:
+        return None
+    sign: Literal["raises", "lowers"] = "raises" if contribution > 0 else "lowers"
+    stated = getattr(record, "direction", sign)
+    if stated != sign:
+        raise EvidenceInconsistent(
+            f"{getattr(record, 'evidence_id', '?')} says {stated}, but its contribution is {contribution:+.4f}"
+        )
+    return sign
+
+
+class DirectionWords(_Strict):
+    """B5's direction words in free text (``configs/agents_language.yaml`` ``directions``)."""
+
+    raises: list[str] = Field(min_length=1)
+    lowers: list[str] = Field(min_length=1)
+    # a sentence with one of these isn't checked: "doesn't raise" can't be read as either direction
+    negations: list[str] = Field(min_length=1)
+
+    @field_validator("raises", "lowers", "negations")
+    @classmethod
+    def _compile_all(cls, v: list[str]) -> list[str]:
+        for pattern in v:
+            _compile(pattern)
+        return v
+
+    def regex(self, kind: Literal["raises", "lowers", "negations"]) -> re.Pattern[str]:
+        return _compile("|".join(f"(?:{p})" for p in getattr(self, kind)))
+
+
+def direction_problems(output: Any, ledger: RecordLookup, words: DirectionWords) -> list[str]:
+    """B5: every driver's direction matches its reason's SHAP sign.
+
+    - **A structured driver** (an item with ``direction`` and ``evidence_id``) citing a reason: its ``direction``
+      must be the sign's.
+    - **Free text:** a sentence that names exactly one reason (its evidence ID, or its label) and uses direction
+      words of one kind only must use the sign's kind. A sentence that names a driver without a direction, names
+      several, uses both kinds or a negation is not checked.
+
+    An ID no tool returned is left to validator 1."""
+    problems: list[str] = []
+    for path, item in _items(output):
+        evidence_id = getattr(item, "evidence_id", None)
+        direction = getattr(item, "direction", None)
+        if not isinstance(evidence_id, str) or direction not in ("raises", "lowers"):
+            continue
+        sign = shap_direction(ledger.record_of(evidence_id))
+        if sign is not None and direction != sign:
+            problems.append(
+                f"{path or 'the answer'} says {evidence_id} {direction} the risk, but its SHAP contribution "
+                f"{sign} it: write {sign!r}"
+            )
+
+    # the reasons the answer cites, with their sign and label
+    cited: dict[str, tuple[Literal["raises", "lowers"], str]] = {}
+    for evidence_id in _cited_ids(output):
+        record = ledger.record_of(evidence_id)
+        sign = shap_direction(record)
+        label = getattr(record, "label", None)
+        if sign is not None and isinstance(label, str):
+            cited[evidence_id] = (sign, label)
+    if not cited:
+        return problems
+    raises, lowers, negations = (
+        words.regex("raises"),
+        words.regex("lowers"),
+        words.regex("negations"),
+    )
+    for path, written in model_written_text(output):
+        for sentence in sentences(written):
+            # the IDs taken out first: "reason:...:raises:1" names a driver, it doesn't say a direction
+            text = text_for_matching(PROSE_ID.sub(" ", sentence))
+            named = {i for i in PROSE_ID.findall(sentence) if i in cited}
+            named |= {
+                i for i, (_, label) in cited.items() if _label_in(text_for_matching(label), text)
+            }
+            if len(named) != 1 or negations.search(text):
+                continue
+            (evidence_id,) = named
+            sign, label = cited[evidence_id]
+            up, down = raises.search(text), lowers.search(text)
+            said = "raises" if up and not down else "lowers" if down and not up else None
+            match = up if said == "raises" else down
+            if said is not None and said != sign and match is not None:
+                problems.append(
+                    f'{path} says "{match.group(0)}" about {label!r} ({evidence_id}), but it {sign} the risk'
+                )
+    return problems
+
+
+def _cited_ids(output: Any) -> list[str]:
+    """Every evidence ID the answer cites: in its ID fields and written in its text."""
+    ids: list[str] = []
+    for _, item in _items(output):
+        for name in ("evidence_id", "evidence_ids"):
+            value = getattr(item, name, None)
+            if isinstance(value, str):
+                ids.append(value)
+            elif isinstance(value, list | tuple):
+                ids += [v for v in value if isinstance(v, str)]
+    for _, text in model_written_text(output):
+        ids += PROSE_ID.findall(text)
+    return list(dict.fromkeys(ids))
+
+
+def _label_in(label: str, text: str) -> bool:
+    """A driver's label named in a sentence: the whole label, as words, ignoring case."""
+    return (
+        bool(label)
+        and re.search(rf"(?<!\w){re.escape(label)}(?!\w)", text, re.IGNORECASE) is not None
+    )

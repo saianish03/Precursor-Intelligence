@@ -21,39 +21,21 @@ cites (``Driver.label``) rather than trust the model's copy.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Iterator, Mapping
 from typing import Any
 
 from pydantic import BaseModel
 
 from .errors import ModelRetry
-from .guardrails import model_written_text
+from .guardrails import PROSE_ID, model_written_text
 from .tools.evidence import Record
-
-EVIDENCE_ID_PREFIXES = (
-    "score",
-    "reason",
-    "citation",
-    "penalty",
-    "chain",
-    "portfolio",
-    "brief",
-    "passage",
-    "ops",
-)
-"""The evidence ID formats (docs/AGENTS_PLAN.md, the evidence ID table): each is ``<prefix>:<part>:<part>...``."""
-
-_PROSE_ID = re.compile(rf"\b(?:{'|'.join(EVIDENCE_ID_PREFIXES)})(?::[A-Za-z0-9_.-]*[A-Za-z0-9_-])+")
-"""An evidence ID written in free text: a known prefix and at least one ``:part`` with no spaces (so "score: 0.31"
-isn't one). A trailing full stop is left out."""
 
 
 def prose_evidence_ids(value: Any) -> Iterator[str]:
     """Every evidence ID written in the text the model wrote in ``value`` (``model_written_text``: not the ID fields,
     the stamped fields, the echoed input or the text copied from a record)."""
     for _, text in model_written_text(value):
-        yield from _PROSE_ID.findall(text)
+        yield from PROSE_ID.findall(text)
 
 
 def iter_records(value: Any) -> Iterator[tuple[str, Record]]:
