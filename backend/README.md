@@ -16,7 +16,10 @@ backend/
     schemas/       # Pydantic request/response models
     services/      # BigQuery reads, calls into precursorintelligence.serving / precursorintelligence.agents
 ```
-Tests: `tests/backend/`. Image: `docker/backend.Dockerfile` (planned).
+Tests: `tests/backend/`. Image: `docker/backend.Dockerfile` (`docker/README.md`): it runs
+`uvicorn backend.app.main:app --factory --host 0.0.0.0 --port $PORT` (8080 by default, as on Cloud Run) from `/app`,
+with the built React app at `frontend/dist/` under `PI_PROJECT_ROOT` (`/app`). Only the `agents` and `api` extras are
+installed: anything the API imports belongs in one of them.
 
 ## Run it locally
 
@@ -30,7 +33,7 @@ you add `PI_API_DOCS=true`; keep them off in prod. LLM endpoints need Google cre
 (`gcloud auth application-default login`) the first time one is called.
 
 `main:app` is a factory, so uvicorn needs `--factory`. The container won't start without both sign-in variables,
-so a CI `/health` check must set them too (any non-empty values).
+so a CI `/api/v1/health` check must set them too (any non-empty values).
 
 ## Before real traffic
 

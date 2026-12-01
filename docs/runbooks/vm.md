@@ -371,7 +371,7 @@ next release is due 2026-12-02.
 - **A REFUSE** fails the run (exit 2, no retry, the failure email in section 8): the gold is older than the last
   scored month, or it isn't verified and `allow_unverified` is false (`monitoring/decide.py`). `decide` records the
   decision and stops; fix the cause, then run it again.
-- **Took on the VM** (item 3, 2026-11-22, gold V 2026-10):
+- **Took on the VM** (items 3 and 7, gold V 2026-10):
 
   | Run | Took | Result |
   |---|---|---|
@@ -379,6 +379,7 @@ next release is due 2026-12-02.
   | `vm-promote-1`, `promote` v1 | 2.1 min (`score` 28 s, `publish` 20 s) | v1 `@champion`; 14,686 homes scored and loaded to BigQuery |
   | `vm-auto-1`, `auto` | 0.4 min | SKIP: nothing new for this gold and recipe; nothing rewritten |
   | `vm-score-only-1`, `score_only` | 1.8 min | every score, reason, SHAP value and chain score identical to the promote's; only `ml_run_id` and `scored_at` differ |
+  | `vm-retrain-2`, `retrain` (item 7, 2026-12-01, release `5504c6b`) | 24.5 min (`train` 11.5 min, `evaluate` 9.9 min) | every gate passed and v2 became `@champion` on its own; G7(a) compared 34 values (22 states), 68 tests, 0 rejected by BH: the same recipe on the same gold gives the same model, so every difference is 0 and every p is 1. 2026-10 rescored (14,686 homes) and loaded to BigQuery |
 
 - **Where the results are:** the run folder `gs://precursor-intel-mlops-data/ml/runs/<run id>/` (`decision.json`;
   after a retrain `report/model_card.md`, `gates.json`, `slices.csv`), the scores in `scores/v=<V>/` with
@@ -387,6 +388,16 @@ next release is due 2026-12-02.
 - **After a run that scored,** check: `publish`'s `bigquery_rows` equals the manifest's `rows` (2026-10: 14,686
   facility scores, 117,488 reasons, 612 chains); `status/latest.json` names the champion and its `n_facilities`; the
   latest-partition query (section 12) returns the month.
+- **The agents' evidence** (`build-evidence`, `AGENTS_PLAN.md` E2) after a run that published, until the
+  `cms_nh_agents` DAG (L10) runs it. On the VM, like the reasons script below; the month is the scored `V`:
+  ```bash
+  sudo bash -c 'sch=$(docker ps -q --filter label=com.docker.compose.project=pi-airflow --filter label=com.docker.compose.service=airflow-scheduler)
+  export PI_DATABASE_URL=$(docker exec "$sch" printenv PI_DATABASE_URL) PI_BUCKET_URI=$(docker exec "$sch" printenv PI_BUCKET_URI)
+  docker run --rm --network pi-airflow-tasks -e PI_DATABASE_URL -e PI_BUCKET_URI "$(docker exec "$sch" printenv PI_PIPELINE_IMAGE)" precursor-pipeline agents build-evidence --v 2026-10 --env prod </dev/null'
+  ```
+  The last line is a JSON summary; `agents/evidence/_current.json` then points at the new build. The first build
+  (2026-12-01, after `vm-retrain-2`): v2's 2026-10 with 14,686 facility scores, 117,488 reasons, 612 chains, 332,399
+  citations and 15,007 penalties.
 - **The first model on a new registry** (Checkpoint ML-A): `retrain`, then the lead reads the model card, the gates,
   the slices and 20 random homes' reasons, then `promote` with the lead's approval as the reason. The reasons script
   (`scripts/ml_checkpoint_reasons.py`) isn't in the pipeline image and needs `ml_runs`, so it runs on the VM. Copy it
