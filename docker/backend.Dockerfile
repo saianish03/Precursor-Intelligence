@@ -3,7 +3,9 @@
 #
 #   docker build -f docker/backend.Dockerfile --build-arg PI_GIT_SHA=$(git rev-parse HEAD) \
 #     --build-arg VITE_GOOGLE_CLIENT_ID=<client id> -t precursor-api:<tag> .
-#   docker run --rm -p 8080:8080 precursor-api:<tag>        # then http://localhost:8080/health
+#   docker run --rm -p 8080:8080 -e PI_API_OAUTH_CLIENT_ID=<client id> -e PI_API_EMAIL_ALLOWLIST=<emails> \
+#     precursor-api:<tag>                                   # then http://localhost:8080/api/v1/health
+# The app refuses to start without both PI_API_* variables (backend/README.md); leave PI_API_DOCS unset.
 # Base images by tag and digest (L10): rebuilds start from the same bytes; Dependabot proposes digest updates.
 
 # ---- Stage 1: the React app's production build (frontend/dist). Node 24 LTS, as frontend/package.json's engines
@@ -38,6 +40,10 @@ ENV UV_COMPILE_BYTECODE=1 \
     PATH=/app/.venv/bin:$PATH \
     PORT=8080
 
+# Cloud Run's front end terminates TLS and sets X-Forwarded-Proto/-For, and only it can reach the container, so
+# uvicorn trusts every forwarder. Its default (127.0.0.1) would make the app see http and the proxy's address.
+ENV FORWARDED_ALLOW_IPS="*"
+
 WORKDIR /app
 
 COPY pyproject.toml uv.lock README.md ./
@@ -56,7 +62,7 @@ COPY backend ./backend
 COPY --from=frontend /frontend/dist ./frontend/dist
 
 # Non-root, and the code stays root-owned (read-only to the service). The service writes nothing locally: the
-# cache and the counter live in GCS.
+# cache and the counter are in memory until D1/D3 move them to GCS (backend/README.md, "Before real traffic").
 RUN useradd --create-home --uid 10001 api
 USER api
 
@@ -67,6 +73,7 @@ LABEL org.opencontainers.image.source=https://github.com/saianish03/Precursor-In
       org.opencontainers.image.revision=${PI_GIT_SHA}
 
 # Cloud Run sets PORT (8080 unless configured otherwise): `sh -c` reads it at start-up, and `exec` makes uvicorn
-# PID 1, so it gets Cloud Run's SIGTERM and shuts down cleanly. The app module is K1's (backend/app/main.py).
+# PID 1, so it gets Cloud Run's SIGTERM and shuts down cleanly. backend/app/main.py's `app` is a factory (K1),
+# hence --factory.
 EXPOSE 8080
-CMD ["sh", "-c", "exec uvicorn backend.app.main:app --host 0.0.0.0 --port \"${PORT:-8080}\""]
+CMD ["sh", "-c", "exec uvicorn backend.app.main:app --factory --host 0.0.0.0 --port \"${PORT:-8080}\""]

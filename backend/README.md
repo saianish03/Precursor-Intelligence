@@ -33,7 +33,7 @@ you add `PI_API_DOCS=true`; keep them off in prod. LLM endpoints need Google cre
 (`gcloud auth application-default login`) the first time one is called.
 
 `main:app` is a factory, so uvicorn needs `--factory`. The container won't start without both sign-in variables,
-so a CI `/health` check must set them too (any non-empty values).
+so a CI `/api/v1/health` check must set them too (any non-empty values).
 
 ## Before real traffic
 
