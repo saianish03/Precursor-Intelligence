@@ -89,8 +89,12 @@ describe("sign-in", () => {
     })
     expect(await screen.findByRole("heading", { name: "Sign-in can't be checked right now" })).toBeInTheDocument()
     expect(screen.queryByText("the app")).not.toBeInTheDocument()
+    expect(screen.getByText("r2")).toBeInTheDocument()
+    // the retry stays pending: the button says it's checking and can't be pressed twice
+    fetch.mockImplementation(() => new Promise<Response>(() => {}))
     const calls = fetch.mock.calls.length
     await act(async () => screen.getByRole("button", { name: "Try again" }).click())
     expect(fetch.mock.calls.length).toBeGreaterThan(calls)
+    expect(await screen.findByRole("button", { name: "Checking…" })).toBeDisabled()
   })
 })

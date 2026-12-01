@@ -12,6 +12,7 @@ agents' fallback templates once those exist (docs/AGENTS_PLAN.md B9).
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from datetime import date
 from pathlib import Path
@@ -21,6 +22,7 @@ import gcsfs
 import polars as pl
 
 from precursorintelligence.common.config import load_ml_config
+from precursorintelligence.evidence.ops_view import ops_view
 
 OUT = Path(__file__).resolve().parents[1] / "frontend" / "fixtures"
 LIST_ROWS = 500  # the facility list fixture keeps the riskiest rows only; the README says so
@@ -53,7 +55,8 @@ def main() -> None:
     ap.add_argument(
         "--root",
         required=True,
-        help="bucket/prefix that holds scores/, silver/, gold/, ml/, status/",
+        help="the bucket, which holds scores/, silver/, gold/ and agents/evidence/ (the evidence is always at the bucket "
+        "root, so a prefix such as ml-dev/ finds no pointer)",
     )
     ap.add_argument("--v", required=True)
     ap.add_argument(
@@ -62,11 +65,18 @@ def main() -> None:
     a = ap.parse_args()
     fs, root, v = gcsfs.GCSFileSystem(), a.root.rstrip("/"), a.v
 
-    manifest = read_json(fs, f"{root}/scores/v={v}/scores_manifest.json")
+    raw_manifest = fs.cat(f"{root}/scores/v={v}/scores_manifest.json")
+    manifest = json.loads(raw_manifest)
     current = read_json(fs, f"{root}/agents/evidence/_current.json")
-    if current["v"] != v:
+    # The ops files must come from the evidence build of these exact scores: a re-scored month (a manual promote or
+    # a rollback before build-evidence reruns) or an ml-dev/ fallback build shares the month but not the manifest.
+    if (
+        current["v"] != v
+        or hashlib.sha256(raw_manifest).hexdigest() != current["scores_manifest_sha256"]
+    ):
         raise SystemExit(
-            f"the current evidence build is for {current['v']}, not {v}: run build-evidence first"
+            f"the current evidence build ({current['v']}, build {current['build']}) isn't for these scores of {v}: "
+            "run build-evidence first"
         )
     ops_dir = f"{root}/agents/evidence/v={v}/build={current['build']}"
     status = read_json(fs, f"{ops_dir}/ops_status.json")
@@ -172,11 +182,7 @@ def main() -> None:
     oe_abs_max = load_ml_config().bias.oe_abs_max
     write(
         "ops.json",
-        {
-            "status": status,
-            "evaluation": summarize(evaluation, oe_abs_max),
-            "gates": summarize_gates(gates),
-        },
+        ops_view(status, evaluation, gates, oe_abs_max=oe_abs_max),
     )
     print(f"wrote {OUT} for {v}: {len(listed)} list rows of {rows.height}")
 
@@ -280,68 +286,6 @@ def profile(
                 },
             }
             if chain
-            else None
-        ),
-    }
-
-
-def summarize_gates(g: dict[str, Any]) -> dict[str, Any]:
-    """The gate row of the run that registered the model: each gate's status and reason (not its raw values)."""
-    return {
-        "ml_run_id": g["ml_run_id"],
-        "model_version": g["model_version"],
-        "action": g["action"],
-        "gate_outcome": g["gate_outcome"],
-        "results": [
-            {"gate": r["gate"], "status": r["status"], "reason": r["reason"]}
-            for r in g["gate_results"]["results"]
-        ],
-    }
-
-
-def summarize(e: dict[str, Any], oe_abs_max: float) -> dict[str, Any]:
-    c = e["candidates"][e["selected"]]
-    sh = e.get("state_shrinkage")
-    return {
-        "ml_run_id": e["ml_run_id"],
-        "selected": e["selected"],
-        "test_months": e["test_months"],
-        "rows": e["rows"],
-        "positives": e["positives"],
-        "ranking": {
-            k: c["ranking"][k]
-            for k in (
-                "base_rate",
-                "pr_auc",
-                "pr_auc_lift",
-                "roc_auc",
-                "precision_at_5",
-                "precision_at_10",
-                "lift_at_10",
-            )
-        },
-        "probability": {
-            k: c["probability"][k] for k in ("brier", "brier_skill", "ece", "calibration_slope")
-        },
-        "intervals": c["intervals"],
-        "baselines": {k: v["ranking"]["pr_auc"] for k, v in e["baselines"].items()},
-        "reliability": e["reliability"]["calibrated"],
-        "sanity": {
-            "shuffled_label_roc": e["sanity"]["shuffled_label_roc"],
-            "uncleared_leakage_flags": e["sanity"]["uncleared_leakage_flags"],
-        },
-        "flags": e["flags"],
-        "state_shrinkage": (
-            {
-                "k": sh["k"],
-                "mu": sh["mu"],
-                "tau2": sh["tau2"],
-                "limit": oe_abs_max,
-                "states": [
-                    {k: x[k] for k in ("state", "homes", "oe", "oe_shrunk")} for x in sh["states"]
-                ],
-            }
-            if sh
             else None
         ),
     }

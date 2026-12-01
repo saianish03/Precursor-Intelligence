@@ -28,7 +28,7 @@ export function ErrorPanel({ error, onRetry, what }: { error: unknown; onRetry?:
         <p className="font-semibold">Couldn't load {what}.</p>
         <p className="text-muted">{message}</p>
         {e?.status === 429 && e.retryAfterS != null && (
-          <p className="text-muted">It resets in {fmtWait(e.retryAfterS)}.</p>
+          <p className="text-muted">That's in {fmtWait(e.retryAfterS)}.</p>
         )}
         {e?.requestId && (
           <p className="text-sm text-muted">

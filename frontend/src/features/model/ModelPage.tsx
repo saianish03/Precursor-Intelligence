@@ -198,16 +198,28 @@ function Health({ ops, status }: { ops: Schemas["Ops"]; status: Schemas["Status"
   )
 }
 
+/**
+ * What the run that registered the scoring model did with it. These gates are always that run's (build-evidence picks
+ * the scoring version's registering row), so a hold means the version was made the scoring model by hand later: a
+ * manual promotion or a rollback. gate_outcome tells a first run (every gate passed, no champion) from failed gates.
+ */
+function registration(gates: NonNullable<Schemas["Ops"]["gates"]>) {
+  const version = gates.model_version != null ? `model v${gates.model_version}` : "its model"
+  if (gates.action === "promote") return `promoted ${version}: every gate passed.`
+  const failed = gates.results.filter((g) => g.status === "fail").map((g) => `${g.gate} (${GATES[g.gate] ?? g.gate})`)
+  const why =
+    gates.gate_outcome === "pass"
+      ? `registered ${version} as a challenger: every gate passed, with no champion to compare with (first run).`
+      : `held ${version} as a challenger: ${failed.length ? `${failed.join(", ")} failed` : "not every gate passed"}.`
+  return `${why} It was made the scoring model by hand later.`
+}
+
 /** Each gate of the run that registered the scoring model, with its status in words and its own reason. */
 export function Gates({ gates }: { gates: NonNullable<Schemas["Ops"]["gates"]> }) {
-  const version = gates.model_version != null ? `model v${gates.model_version}` : "its model"
   return (
     <>
       <p className="mb-2 text-sm">
-        Run <code>{gates.ml_run_id}</code>{" "}
-        {gates.action === "promote"
-          ? `promoted ${version}: every gate passed.`
-          : `held ${version}: the current model keeps scoring.`}
+        Run <code>{gates.ml_run_id}</code> {registration(gates)}
       </p>
       <table className="w-full border-collapse text-sm">
         <caption className="sr-only">Promotion gates of the run that registered this model</caption>

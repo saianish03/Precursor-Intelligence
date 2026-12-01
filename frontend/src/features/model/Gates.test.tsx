@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/react"
 import { Gates } from "./ModelPage"
 
 describe("promotion gates", () => {
-  it("names a failed gate, says why, and says the version was held", () => {
+  it("names a failed gate, says why, and says the held version was made the scoring model by hand", () => {
     render(
       <Gates
         gates={{
@@ -23,6 +23,32 @@ describe("promotion gates", () => {
     expect(within(g7).getByText("Failed")).toBeInTheDocument()
     expect(within(g7).getByText("state=OR: |O-E| up +0.061 vs the champion")).toBeInTheDocument()
     expect(within(table).getByText("Skipped")).toBeInTheDocument()
-    expect(screen.getByText((_, el) => el?.tagName === "P" && el.textContent === "Run run-1 held model v3: the current model keeps scoring.")).toBeInTheDocument()
+    expect(screen.getByText((_, el) => el?.tagName === "P" && el.textContent === "Run run-1 held model v3 as a challenger: G7 (Bias across groups) failed. It was made the scoring model by hand later.")).toBeInTheDocument()
+  })
+
+  // ops gates are always the run that registered the scoring model: a first run is held with every gate passed
+  it("says a first run registered the version as a challenger, then it was promoted by hand", () => {
+    render(
+      <Gates
+        gates={{
+          ml_run_id: "vm-retrain-1",
+          model_version: 1,
+          action: "hold",
+          gate_outcome: "pass",
+          results: [
+            { gate: "G1", status: "pass", reason: "input checks passed" },
+            { gate: "G5", status: "skip", reason: "no champion" },
+          ],
+        }}
+      />,
+    )
+    expect(
+      screen.getByText(
+        (_, el) =>
+          el?.tagName === "P" &&
+          el.textContent ===
+            "Run vm-retrain-1 registered model v1 as a challenger: every gate passed, with no champion to compare with (first run). It was made the scoring model by hand later.",
+      ),
+    ).toBeInTheDocument()
   })
 })

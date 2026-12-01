@@ -72,19 +72,31 @@ export function AuthGate({ children }: { children: ReactNode }) {
 /** The first API call proves the token and the allowlist; a 403 or a 503 from sign-in gets its own screen. */
 function AllowlistCheck({ children, signOut }: { children: ReactNode; signOut: () => void }) {
   const status = useStatus()
-  if (status.error instanceof ApiError && status.error.code === "sign_in_unavailable") {
+  // A refetch clears the query's error while it runs, so the 503 is kept here until a check succeeds or fails
+  // otherwise: "Try again" then shows it's checking instead of flashing the app.
+  const [unavailable, setUnavailable] = useState<ApiError | null>(null)
+  const current = status.error instanceof ApiError && status.error.code === "sign_in_unavailable" ? status.error : null
+  if (current && unavailable !== current) setUnavailable(current)
+  if (unavailable && !current && (status.isSuccess || status.isError)) setUnavailable(null)
+  if (unavailable) {
     return (
       <Screen>
         <h1 className="text-xl font-bold">Sign-in can't be checked right now</h1>
         <p className="mt-2 text-muted">
           The service couldn't reach Google to confirm your sign-in. This is on our side, not your account.
         </p>
+        {unavailable.requestId && (
+          <p className="mt-2 text-sm text-muted">
+            Request <code>{unavailable.requestId}</code>
+          </p>
+        )}
         <button
           type="button"
           onClick={() => status.refetch()}
-          className="mt-5 rounded border border-rule bg-paper px-3 py-2 font-semibold"
+          disabled={status.isFetching}
+          className="mt-5 rounded border border-rule bg-paper px-3 py-2 font-semibold disabled:text-muted"
         >
-          Try again
+          {status.isFetching ? "Checking…" : "Try again"}
         </button>
       </Screen>
     )
