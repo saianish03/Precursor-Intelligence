@@ -962,8 +962,9 @@ def direction_problems(output: Any, ledger: RecordLookup, words: DirectionWords)
 
     - **A structured driver** (an item with ``direction`` and ``evidence_id``) citing a reason: its ``direction``
       must be the sign's.
-    - **Free text:** a sentence that names exactly one reason (its evidence ID, or its label) and uses direction
-      words of one kind only must use the sign's kind. A sentence that names a driver without a direction, names
+    - **Free text:** a sentence that names exactly one reason (its evidence ID, or its label of two words or more:
+      a one-word label like "state" is ordinary wording) and uses direction words of one kind only must use the
+      sign's kind. A sentence that names a driver without a direction, names
       several, uses both kinds or a negation is not checked.
 
     An ID no tool returned is left to validator 1."""
@@ -1000,8 +1001,12 @@ def direction_problems(output: Any, ledger: RecordLookup, words: DirectionWords)
             # the IDs taken out first: "reason:...:raises:1" names a driver, it doesn't say a direction
             text = text_for_matching(PROSE_ID.sub(" ", sentence))
             named = {i for i in PROSE_ID.findall(sentence) if i in cited}
+            # a one-word label ("state", the commonest driver) can't name a driver: "the state" is ordinary
+            # wording, so only the reason's ID names it
             named |= {
-                i for i, (_, label) in cited.items() if _label_in(text_for_matching(label), text)
+                i
+                for i, (_, label) in cited.items()
+                if len(label.split()) >= 2 and _label_in(text_for_matching(label), text)
             }
             if len(named) != 1 or negations.search(text):
                 continue

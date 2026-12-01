@@ -74,24 +74,22 @@ quotes:
 
 # B5 (validator 3, driver direction): the words that say which way a driver moves the risk, in free text. A sentence
 # that names exactly one cited driver (by its reason's evidence ID or its label) and uses words of one kind only must
-# use the kind of the reason's SHAP sign. A bare "raise" or "lower" counts only with the risk or the score as its
-# object, because "lower than the state's" compares a value, not a direction. A sentence with a negation isn't
-# checked ("doesn't raise"), nor one that names several drivers or uses both kinds. Structured drivers
-# (Driver.direction) are always checked.
+# use the kind of the reason's SHAP sign. A one-word label ("state") never names a driver: only its ID does. The
+# verbs that also describe a value's own change ("concerns raised", "its turnover increased", "staffing was
+# reduced") count only with the risk or the score as their object, or after "which" or "that" ("..., which raises
+# its risk"). A sentence with a negation isn't checked ("doesn't raise"), nor one that names several drivers or uses
+# both kinds. Structured drivers (Driver.direction) are always checked.
 directions:
   raises:
-    - 'rais(?:es|ed|ing)'
-    - 'increas(?:es|ed|ing)'
-    - '(?:raise|increase|push|drive)\s+(?:up\s+)?(?:its|the|this\s+facility''s)\s+(?:risk|score)'
+    - '(?:rais|increas)(?:e|es|ed|ing)\s+(?:up\s+)?(?:its|the|this\s+facility''s)\s+(?:risk|score|chance|probability)'
+    - '(?:which|that)\s+(?:rais|increas)(?:es|ed)'
     - 'push(?:es|ed|ing)?\s+(?:\w+\s+){0,2}?up'
     - 'drives?\s+(?:\w+\s+){0,2}?up'
     - 'adds?\s+to\s+(?:its|the)\s+(?:risk|score)'
     - 'higher\s+risk'
   lowers:
-    - 'lower(?:s|ed|ing)'
-    - 'reduc(?:es|ed|ing)'
-    - 'decreas(?:es|ed|ing)'
-    - '(?:lower|reduce|decrease|cut)\s+(?:its|the|this\s+facility''s)\s+(?:risk|score)'
+    - '(?:lower|reduc|decreas|cut)(?:s|e|es|ed|ing)?\s+(?:its|the|this\s+facility''s)\s+(?:risk|score|chance|probability)'
+    - '(?:which|that)\s+(?:lower(?:s|ed)|reduc(?:es|ed)|decreas(?:es|ed))'
     - 'push(?:es|ed|ing)?\s+(?:\w+\s+){0,2}?down'
     - 'brings?\s+(?:\w+\s+){0,2}?down'
     - 'offsets?'

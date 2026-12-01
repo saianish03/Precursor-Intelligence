@@ -60,7 +60,7 @@ def reason(direction: str, rank: int, label: str, contribution: float) -> Reason
     )
 
 
-COMPLAINTS = reason("raises", 1, "Complaints", 0.55)
+COMPLAINTS = reason("raises", 1, "Complaint surveys", 0.55)
 CITATIONS = reason("raises", 2, "Serious citations, 36 months", 0.31)
 RN_HOURS = reason("lowers", 1, "RN hours per resident day", -0.20)
 SCORE = FacilityScore(
@@ -189,10 +189,10 @@ def test_a_flipped_structured_driver_fails():
 @pytest.mark.parametrize(
     "text",
     [
-        "Complaints lower its risk.",
-        "Complaints reduce the risk this month.",
-        "Complaints pushed the score down.",
-        f"The driver {COMPLAINTS.evidence_id} decreases it.",  # named by its ID
+        "Complaint surveys lower its risk.",
+        "Complaint surveys reduce the risk this month.",
+        "Complaint surveys pushed the score down.",
+        f"The driver {COMPLAINTS.evidence_id} decreases its risk.",  # named by its ID
         "RN hours per resident day raise its risk.",  # a lowering driver said to raise
         "RN hours per resident day push it up.",
     ],
@@ -205,13 +205,13 @@ def test_a_flipped_driver_in_the_text_fails(text):
 @pytest.mark.parametrize(
     "text",
     [
-        "Complaints raise its risk.",
-        "Complaints increased the score this month.",
+        "Complaint surveys raise its risk.",
+        "Complaint surveys increased the score this month.",
         "RN hours per resident day offset part of it.",
-        "Complaints are the largest driver.",  # a driver named with no direction
-        "Complaints are lower than last year.",  # "lower than" compares a value, not a direction
-        "Complaints don't lower its risk.",  # a negation isn't checked
-        "Complaints and RN hours per resident day lower and raise it.",  # several drivers: not checked
+        "Complaint surveys are the largest driver.",  # a driver named with no direction
+        "Complaint surveys are lower than last year.",  # "lower than" compares a value, not a direction
+        "Complaint surveys don't lower its risk.",  # a negation isn't checked
+        "Complaint surveys and RN hours per resident day lower and raise it.",  # several drivers: not checked
         "The score reduces to a probability of 31%.",  # no driver named
     ],
 )
@@ -221,7 +221,7 @@ def test_a_right_or_unreadable_direction_passes(text):
 
 def test_only_cited_reasons_are_read():
     # the answer doesn't cite the complaints reason, so a sentence naming it is left alone (validator 1's business)
-    out = brief("Complaints lower its risk.", evidence_ids=[SCORE.evidence_id])
+    out = brief("Complaint surveys lower its risk.", evidence_ids=[SCORE.evidence_id])
     assert direction_problems(out, ledger(), RULES.directions) == []
 
 
@@ -637,7 +637,7 @@ def test_the_helpers_write_plain_fixed_sentences():
         "citation within 12 months."
     )
     assert templates.drivers_sentence([RN_HOURS, CITATIONS, COMPLAINTS]) == (
-        "Raises the risk: Complaints (7), Serious citations, 36 months (7); lowers it: RN hours per resident day (7)."
+        "Raises the risk: Complaint surveys (7), Serious citations, 36 months (7); lowers it: RN hours per resident day (7)."
     )
     assert templates.citations_sentence(CITATIONS_TOOL).startswith(
         "2 health citations in the evidence: F0880 at scope and severity D, surveyed 2026-01-20; F0689"
@@ -650,7 +650,7 @@ def test_a_template_built_from_the_helpers_passes_every_check_and_never_calls_th
     out = asyncio.run(check_fallback(rt, defn, {"ccn": "015009"}, data=DATA, tools=Tools()))
     assert out.fallback is True and out.data_as_of == V
     assert [d.label for d in out.drivers] == [
-        "Complaints",
+        "Complaint surveys",
         "Serious citations, 36 months",
         "RN hours per resident day",
     ]
@@ -921,3 +921,53 @@ def test_the_template_passes_every_check_on_a_production_shaped_profile(tmp_path
         )
     )
     assert out.fallback is True and len(out.drivers) == 7
+
+
+# ----------------------------------------------------------------------------- B5 on production's wording (review 8, 9)
+
+
+def test_a_one_word_label_like_state_doesnt_name_a_driver():
+    # "state" lowers the risk for this facility; the sentence is about the complaint surveys
+    out = Brief(
+        summary="Its complaint survey history raises its risk more than anything else in the state.",
+        evidence_ids=REAL_IDS,
+    )
+    assert direction_problems(out, ledger(*REAL), RULES.directions) == []
+    # its ID still names it
+    named = Brief(
+        summary=f"Its state ({STATE.evidence_id}) raises its risk.", evidence_ids=REAL_IDS
+    )
+    (problem,) = direction_problems(named, ledger(*REAL), RULES.directions)
+    assert "about 'state'" in problem
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Its certified beds increased to 57 after an expansion.",  # a value's change, not a direction
+        "Concerns about certified beds were raised at the survey.",
+        "Its certified beds were reduced last year.",
+    ],
+)
+def test_a_verb_describing_a_values_change_isnt_a_direction(text):
+    assert (
+        direction_problems(
+            Brief(summary=text, evidence_ids=REAL_IDS), ledger(*REAL), RULES.directions
+        )
+        == []
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Its certified beds increase its risk.",
+        "Its certified beds, which raised its risk, are 57.",
+        "Its certified beds raised the score.",
+    ],
+)
+def test_the_same_verbs_with_the_risk_as_object_are_checked(text):
+    (problem,) = direction_problems(
+        Brief(summary=text, evidence_ids=REAL_IDS), ledger(*REAL), RULES.directions
+    )
+    assert "about 'certified beds'" in problem and "but it lowers the risk" in problem
