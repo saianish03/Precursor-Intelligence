@@ -3627,6 +3627,7 @@ dependencies = [
 agents = [
     { name = "gcsfs" },
     { name = "google-auth", extra = ["requests"] },
+    { name = "google-cloud-storage" },
     { name = "httpx2" },
     { name = "langchain-core" },
     { name = "langchain-openai" },
@@ -3723,6 +3724,7 @@ requires-dist = [
     { name = "google-cloud-bigquery", marker = "extra == 'api'", specifier = ">=3.46.1" },
     { name = "google-cloud-bigquery", marker = "extra == 'pipeline'", specifier = ">=3.46.1" },
     { name = "google-cloud-secret-manager", marker = "extra == 'api'", specifier = ">=2.31.0" },
+    { name = "google-cloud-storage", marker = "extra == 'agents'", specifier = ">=3.17.0" },
     { name = "google-cloud-storage", marker = "extra == 'mlflow-server'", specifier = ">=3.17.0" },
     { name = "google-cloud-storage", marker = "extra == 'pipeline'", specifier = ">=3.17.0" },
     { name = "httpx", specifier = ">=0.28.1" },

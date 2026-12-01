@@ -37,10 +37,11 @@ so a CI `/api/v1/health` check must set them too (any non-empty values).
 
 ## Before real traffic
 
-- **The cap and the cache are in memory until D1 and D3.** On Cloud Run each instance has its own, and a cold start
-  or a replaced instance starts from zero. So the daily run cap and the spend stop don't bound a day's spend, the
-  cache rarely hits, and pre-built briefs (L11) aren't visible. Ship D1 and D3 first, or run with
-  `max_instances=1` and accept the resets.
+- **Set `PI_AGENTS_CACHE_BACKEND=gcs` on Cloud Run (L3).** The default, `memory`, gives each instance its own cap
+  and cache, starting from zero on every cold start: fine locally, but then the daily run cap and the spend stop
+  don't bound a day's spend. With `gcs`, both are shared in `precursor-intel-mlops-agents-cache` (D1, D3), which L2
+  creates and `sa-api` writes. If the shared counter can't be reached, an LLM endpoint answers 503 rather than run
+  uncounted.
 - **Adding a user to the allowlist needs a new revision.** The allowlist is read when the app starts, and Cloud Run
   reads a secret exposed as an environment variable when an instance starts. So: add a secret version, then deploy
   a new revision (or restart the instances).

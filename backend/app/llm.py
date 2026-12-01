@@ -10,8 +10,9 @@
 - a bad input is an ``AgentInputError``, a **400**, before any model call.
 
 The runtime is built on the first LLM request, not at startup, so the app starts (and ``/api/v1/health`` answers)
-without Google credentials. Until D1 and D3 bring the shared GCS cache and counter, both are in memory: each
-instance has its own.
+without Google credentials. ``cache.backend`` in ``configs/agents_runtime.yaml`` picks the answer cache and the
+daily counter: ``gcs`` (Cloud Run) shares both across instances in the cache bucket (D1, D3); ``memory`` (the
+default, for local runs) gives each instance its own. A run the shared counter can't count is a **503**.
 """
 
 from __future__ import annotations
@@ -23,8 +24,9 @@ from typing import Any, TypeVar
 from fastapi import FastAPI, Request
 from pydantic import BaseModel
 
-from precursorintelligence.agents.cache import InMemoryAnswerCache
-from precursorintelligence.agents.counter import InMemoryDailyCounter
+from precursorintelligence.agents.cache import AnswerCache, InMemoryAnswerCache
+from precursorintelligence.agents.counter import DailyCounter, InMemoryDailyCounter
+from precursorintelligence.agents.gcs import Blobs, GcsAnswerCache, GcsBlobs, GcsDailyCounter
 from precursorintelligence.agents.logline import JsonLogHooks
 from precursorintelligence.agents.runner import (
     AgentDefinition,
@@ -33,6 +35,7 @@ from precursorintelligence.agents.runner import (
     Runtime,
     run_agent,
 )
+from precursorintelligence.agents.settings import AgentsSettings
 
 from .request_id import request_id_of
 
@@ -44,20 +47,34 @@ RuntimeFactory = Callable[[], Runtime]
 
 def build_runtime() -> Runtime:
     """The production runtime: settings from ``configs/agents_runtime.yaml``, the Vertex models, the JSON log
-    lines, and (until D1 and D3) the in-memory cache and counter."""
+    lines, and the cache and counter ``cache.backend`` picks."""
     from precursorintelligence.agents.model import build_models
     from precursorintelligence.agents.settings import load_agents_settings
 
     settings = load_agents_settings()
+    cache, counter = build_cache_and_counter(settings)
     return Runtime(
         settings=settings,
         model=build_models(settings),
-        cache=InMemoryAnswerCache(),
-        counter=InMemoryDailyCounter(
-            run_cap=settings.cost_control.daily_run_cap,
-            spend_stop_usd=settings.cost_control.daily_spend_stop_usd,
-        ),
+        cache=cache,
+        counter=counter,
         hooks=JsonLogHooks(),
+    )
+
+
+def build_cache_and_counter(
+    settings: AgentsSettings, *, blobs: Blobs | None = None
+) -> tuple[AnswerCache, DailyCounter]:
+    """The answer cache and daily counter of ``cache.backend``. With ``gcs``, both share one bucket client
+    (``blobs``: tests pass a fake)."""
+    caps = settings.cost_control
+    if settings.cache.backend == "memory":
+        return InMemoryAnswerCache(), InMemoryDailyCounter(
+            run_cap=caps.daily_run_cap, spend_stop_usd=caps.daily_spend_stop_usd
+        )
+    shared = blobs if blobs is not None else GcsBlobs(settings.cache.bucket)
+    return GcsAnswerCache(shared), GcsDailyCounter(
+        shared, run_cap=caps.daily_run_cap, spend_stop_usd=caps.daily_spend_stop_usd
     )
 
 

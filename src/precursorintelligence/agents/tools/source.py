@@ -89,21 +89,8 @@ class ParquetEvidenceSource:
 
     @classmethod
     def open(cls, store: ObjectStore, prefix: str) -> ParquetEvidenceSource:
-        if prefix and not prefix.endswith("/"):
-            raise ValueError(f"prefix must end with '/': {prefix!r}")
+        pointer = read_pointer(store, prefix)
         pointer_key = f"{prefix}{CURRENT}"
-        try:
-            pointer = CurrentPointer.model_validate_json(_read(store, pointer_key))
-        except ValidationError as exc:
-            raise EvidenceError(
-                f"{pointer_key} is not a valid pointer: {exc.error_count()} error(s)"
-            ) from None
-        if not V_PATTERN.match(pointer.v) or not BUILD_PATTERN.match(pointer.build):
-            raise EvidenceError(
-                f"{pointer_key} names month {pointer.v!r} build {pointer.build!r}: not YYYY-MM and 12 "
-                "hex characters"
-            )
-
         directory = build_dir(prefix, pointer.v, pointer.build)
         manifest_key = f"{directory}{EVIDENCE_MANIFEST}"
         raw = _read(store, manifest_key)
@@ -170,6 +157,25 @@ def _load(store: ObjectStore, m: EvidenceManifest, table: Table) -> pl.DataFrame
     }:
         raise EvidenceError(f"{key} holds rows of another model version than {m.model_version}")
     return df
+
+
+def read_pointer(store: ObjectStore, prefix: str) -> CurrentPointer:
+    """``<prefix>_current.json``, checked: the month and build the agents serve (``EvidenceError`` when bad)."""
+    if prefix and not prefix.endswith("/"):
+        raise ValueError(f"prefix must end with '/': {prefix!r}")
+    pointer_key = f"{prefix}{CURRENT}"
+    try:
+        pointer = CurrentPointer.model_validate_json(_read(store, pointer_key))
+    except ValidationError as exc:
+        raise EvidenceError(
+            f"{pointer_key} is not a valid pointer: {exc.error_count()} error(s)"
+        ) from None
+    if not V_PATTERN.match(pointer.v) or not BUILD_PATTERN.match(pointer.build):
+        raise EvidenceError(
+            f"{pointer_key} names month {pointer.v!r} build {pointer.build!r}: not YYYY-MM and 12 "
+            "hex characters"
+        )
+    return pointer
 
 
 def _read(store: ObjectStore, key: str) -> bytes:

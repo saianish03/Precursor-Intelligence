@@ -68,6 +68,7 @@ class InputsCfg(_Strict):
 class ToolsCfg(_Strict):
     timeout_s: float = Field(gt=0)
     subagent_timeout_s: float = Field(gt=0)  # a tool marked with runner.subagent_tool
+    evidence_recheck_s: float = Field(gt=0)  # D2: how often an instance re-reads _current.json
 
 
 class CostControlCfg(_Strict):
@@ -76,6 +77,9 @@ class CostControlCfg(_Strict):
 
 
 class CacheCfg(_Strict):
+    # memory: one answer cache and one daily counter per instance (tests and local runs). gcs: both in the bucket,
+    # shared by every instance (D1, D3); Cloud Run sets it (L3)
+    backend: Literal["memory", "gcs"]
     bucket: str = Field(min_length=1)
 
 
