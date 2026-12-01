@@ -45,7 +45,16 @@ NULLABLE: dict[Table, frozenset[str]] = {
         {"fine_amount", "payment_denial_start_date", "payment_denial_length_days"}
     ),
     "chain_scores": frozenset({"bed_weighted_mean_p"}),
+    # a scored facility missing from the vintage's identity or provider file has nulls
+    "facilities": frozenset(
+        {"provider_name", "provider_address", "city", "zip", "chain_name", "certified_beds"}
+    ),
 }
+
+
+OPTIONAL_TABLES: frozenset[Table] = frozenset({"facilities"})
+"""Tables a build from before they were added lacks; read as empty, so a new image can serve an old build until
+build-evidence runs again. ``facilities`` is display only: the agents never read it."""
 
 
 class EvidenceError(RuntimeError):
@@ -104,7 +113,7 @@ class ParquetEvidenceSource:
             ) from None
         if manifest.v != pointer.v:
             raise EvidenceError(f"{manifest_key} is for {manifest.v}, the pointer for {pointer.v}")
-        missing = sorted(set(TABLE_COLUMNS) - set(manifest.files))
+        missing = sorted(set(TABLE_COLUMNS) - set(manifest.files) - set(OPTIONAL_TABLES))
         if missing:
             raise EvidenceError(f"{manifest_key} lacks the tables {missing}")
         for name, key in manifest.files.items():
@@ -114,7 +123,10 @@ class ParquetEvidenceSource:
                 expected and key != expected
             ) or not inside:  # never another month's or build's file
                 raise EvidenceError(f"{manifest_key} points {name} at {key}, outside {directory}")
-        tables = {t: _load(store, manifest, t) for t in TABLE_COLUMNS}
+        tables = {
+            t: _load(store, manifest, t) if t in manifest.files else _empty(t)
+            for t in TABLE_COLUMNS
+        }
         return cls(pointer, manifest, tables)
 
     @property
@@ -127,6 +139,11 @@ class ParquetEvidenceSource:
 
     def rows(self, table: Table, key: str, values: Sequence[str]) -> pl.DataFrame:
         return self._tables[table].filter(pl.col(key).is_in(list(values)))
+
+
+def _empty(table: Table) -> pl.DataFrame:
+    """An optional table a build predates: no rows, so a join on it gives nulls."""
+    return pl.DataFrame(schema={c: COLUMN_TYPES.get(c, pl.String) for c in TABLE_COLUMNS[table]})
 
 
 def _load(store: ObjectStore, m: EvidenceManifest, table: Table) -> pl.DataFrame:

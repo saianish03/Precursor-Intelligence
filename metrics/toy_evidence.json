@@ -2,6 +2,7 @@
   "files": [
     "chain_scores",
     "citations",
+    "facilities",
     "facility_reasons",
     "facility_scores",
     "ops_evaluation",
@@ -15,6 +16,7 @@
   "rows": {
     "chain_scores": 3,
     "citations": 9,
+    "facilities": 2000,
     "facility_reasons": 16000,
     "facility_scores": 2000,
     "penalties": 9

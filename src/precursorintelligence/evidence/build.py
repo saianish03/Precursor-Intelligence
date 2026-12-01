@@ -6,6 +6,9 @@ scores match their manifest and ``ml_runs`` records them as published, so the ag
 month. From the month's files it writes:
 
 - ``facility_scores``, ``facility_reasons``, ``chain_scores``: from ``scores/v=YYYY-MM/``, ``p_<label>`` renamed ``p``;
+- ``facilities``: each scored facility's name, address, city, zip and chain name from silver
+  ``provider_identity_by_vintage`` and its certified beds from ``provider_by_vintage``, both of vintage ``v``; for
+  the API's facility pages only;
 - ``citations``, ``penalties``: from the silver partition of vintage ``v`` (what CMS had published by then), for the
   scored facilities, dated in (cutoff - N months, cutoff] where the cutoff is the first day of ``v``: the same
   point-in-time rule as the features;
@@ -164,6 +167,32 @@ def _windowed(
     )
 
 
+def _facilities(silver: SilverReader, v: str, scored: pl.Series) -> pl.DataFrame:
+    for table in ("provider_identity_by_vintage", "provider_by_vintage"):
+        key = f"silver/{table}/vintage={v}/part-0.parquet"  # SilverReader's key
+        if not silver.store.exists(key):
+            raise MlInputError(f"{key} is missing: silver has no partition for vintage {v}")
+    columns = list(TABLE_COLUMNS["facilities"])
+    cutoff = date(int(v[:4]), int(v[5:7]), 1)
+    identity = silver.read("provider_identity_by_vintage", v, [*columns[:-1], "cutoff_date"])
+    beds = silver.read("provider_by_vintage", v, ["ccn", "certified_beds", "cutoff_date"])
+    for name, df in (("provider_identity_by_vintage", identity), ("provider_by_vintage", beds)):
+        if df.height == 0:  # every facility would show without a name, and nothing would fail
+            raise MlInputError(f"silver/{name} vintage {v} is empty")
+        if set(df["cutoff_date"].unique().to_list()) != {cutoff}:
+            raise MlInputError(f"silver/{name} vintage {v} has a cutoff_date other than {cutoff}")
+        if df["ccn"].n_unique() != df.height:
+            raise MlInputError(f"silver/{name} vintage {v} has more than one row for a CCN")
+    identity, beds = identity.drop("cutoff_date"), beds.drop("cutoff_date")
+    return (
+        pl.DataFrame({"ccn": scored})
+        .join(identity, on="ccn", how="left")
+        .join(beds, on="ccn", how="left")
+        .select(columns)
+        .sort("ccn")
+    )
+
+
 def _ops(
     store: ObjectStore, meta: MetadataStore, ml_cfg: MlConfig, scores: ScoresManifest
 ) -> dict[str, bytes]:
@@ -241,6 +270,7 @@ def run_build_evidence(
     tables = _score_tables(store, scores)
     scored = tables["facility_scores"]["ccn"]
     silver = SilverReader(store, [v])
+    tables["facilities"] = _facilities(silver, v, scored)
     tables["citations"] = _windowed(silver, "citations", v, cfg.citation_months, scored)
     tables["penalties"] = _windowed(silver, "penalties", v, cfg.penalty_months, scored)
 
@@ -264,6 +294,10 @@ def run_build_evidence(
         model_version=scores.model_version,
         source=source,
         gold_verified=scores.gold_verified,
+        model_name=scores.model_name,
+        candidate=scores.candidate,
+        scored_at=scores.scored_at,
+        stale_refresh=scores.stale_refresh,
         built_at=built_at,
         files=files,
         rows={name: df.height for name, df in tables.items()},
