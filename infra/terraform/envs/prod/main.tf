@@ -671,11 +671,6 @@ resource "google_cloud_run_v2_service" "api" {
         name  = "PI_API_ENV"
         value = "prod"
       }
-      # pydantic-ai prints a banner on import; keep it out of the JSON log lines (C2).
-      env {
-        name  = "PYDANTIC_AI_NO_BANNER"
-        value = "1"
-      }
 
       # backend/app/settings.py: the app doesn't start without both.
       env {
