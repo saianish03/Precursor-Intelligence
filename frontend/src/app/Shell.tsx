@@ -1,9 +1,10 @@
 import { Menu, X } from "lucide-react"
-import { useState } from "react"
-import { Link, NavLink, Outlet, useLocation } from "react-router"
+import { useEffect, useState } from "react"
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router"
 import { useStatus } from "@/api/queries"
 import { Skeleton } from "@/components/states"
 import { cn, fmtDate, fmtMonth, modelName } from "@/lib/format"
+import { isShortcut } from "@/lib/keys"
 import { useSession } from "./auth"
 import { Wordmark } from "./Wordmark"
 
@@ -21,12 +22,25 @@ export function Shell() {
     setLastPath(pathname)
     setOpen(false)
   }
+  const navigate = useNavigate()
+  // "/" goes to the facility search from any page, as on most search tools.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "/" || !isShortcut(e)) return
+      e.preventDefault()
+      const box = document.querySelector<HTMLInputElement>("input[name=q]")
+      if (box) box.focus()
+      else navigate("/facilities", { state: { focusSearch: true } })
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [navigate])
   return (
-    <div className="min-h-dvh md:grid md:grid-cols-[232px_minmax(0,1fr)]">
+    <div className="min-h-dvh md:grid md:grid-cols-[232px_minmax(0,1fr)] print:block">
       <a href="#main" className="sr-only z-30 bg-paper p-2 focus:not-sr-only focus:fixed focus:top-2 focus:left-2">
         Skip to content
       </a>
-      <aside className="bg-navy text-rail-text md:sticky md:top-0 md:h-dvh">
+      <aside className="bg-navy text-rail-text md:sticky md:top-0 md:h-dvh print:hidden">
         <div className="flex items-center justify-between px-5 py-4 md:block md:pt-5 md:pb-6">
           <Link to="/" className="rounded-sm">
             <Wordmark />
@@ -62,7 +76,7 @@ export function Shell() {
       </aside>
       <div className="min-w-0">
         <Freshness />
-        <main id="main" className="px-4 py-6 md:px-7">
+        <main id="main" className="px-4 py-6 md:px-7 print:p-0">
           <Outlet />
         </main>
       </div>

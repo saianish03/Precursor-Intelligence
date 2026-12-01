@@ -1,8 +1,15 @@
 import { screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import profile145427 from "../../../fixtures/facility/145427.json"
+import profile145584 from "../../../fixtures/facility/145584.json"
+import profile445331 from "../../../fixtures/facility/445331.json"
 import { api } from "@/api/client"
+import { recordDomId as recId } from "@/components/evidence"
 import { renderAt } from "@/test/render"
+
+/** The strip's mark for one survey date, by the start of its label ("May 29, 2026: …"). */
+const stripMark = async (date: string) =>
+  (await screen.findAllByRole("button", { name: /citation/ })).find((b) => b.getAttribute("aria-label")?.startsWith(date))!
 
 describe("facility profile on recorded data", () => {
   it("shows the facility, its probability and its standing", async () => {
@@ -26,6 +33,152 @@ describe("facility profile on recorded data", () => {
     expect(within(row).getByText(worst.ftag)).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Clear" }))
     expect(row).not.toHaveAttribute("data-marked")
+  })
+
+  it("scrolls to and focuses an older citation the table hadn't drawn yet", async () => {
+    // 145584's survey of 2026-01-29 has its worst (G) citation 18th in the table, past the first 15 rows drawn.
+    const scrolled: Element[] = []
+    const spy = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+      scrolled.push(this)
+    })
+    const user = userEvent.setup()
+    renderAt("/facilities/145584")
+    const old = profile145584.citations.find((c) => c.survey_date === "2026-01-29" && c.scope_severity === "G")!
+    await user.click(await stripMark("Jan 29, 2026"))
+    const row = document.getElementById(recId(old.evidence_id))!
+    expect(scrolled).toContain(row)
+    expect(row).toHaveFocus()
+    spy.mockRestore()
+  })
+
+  it("shows a marked citation that the G to L filter hides, and says why it's there", async () => {
+    // 145584's survey of 2026-07-07 has no G to L citation: its worst is D.
+    const user = userEvent.setup()
+    renderAt("/facilities/145584")
+    const d = profile145584.citations.find((c) => c.survey_date === "2026-07-07" && c.scope_severity === "D")!
+    await user.click(await screen.findByLabelText("Only G to L citations"))
+    await user.click(await stripMark("Jul 7, 2026"))
+    expect(document.getElementById(recId(d.evidence_id))).toHaveAttribute("data-marked", "true")
+    expect(screen.getByText("The marked citation is shown although it isn't G to L.")).toBeInTheDocument()
+  })
+
+  it("announces a mark, and Escape clears it and returns focus to what made it", async () => {
+    const user = userEvent.setup()
+    renderAt("/facilities/145584")
+    const old = profile145584.citations.find((c) => c.survey_date === "2026-01-29" && c.scope_severity === "G")!
+    const status = await screen.findByRole("status", { name: "Citation mark" })
+    const trigger = await stripMark("Jan 29, 2026")
+    await user.click(trigger)
+    expect(status).toHaveTextContent(`Marked ${old.evidence_id}`)
+    await user.keyboard("{Escape}")
+    // The older row stays drawn after the mark is cleared.
+    expect(document.getElementById(recId(old.evidence_id))).not.toHaveAttribute("data-marked")
+    expect(status).toBeEmptyDOMElement()
+    expect(trigger).toHaveFocus()
+  })
+
+  it("says the probability in plain words, against the base rate", async () => {
+    // 0.910 against a base rate of 25.6%: 3.55 times
+    renderAt("/facilities/145584")
+    expect(await screen.findByText(/About 9 in 10, 3\.6× the base rate of 25\.6%\./)).toBeInTheDocument()
+  })
+
+  it("reads each driver in plain words, with its signed contribution as text", async () => {
+    renderAt("/facilities/145584")
+    const drivers = await screen.findByRole("region", { name: "What moves the score" })
+    const state = within(drivers).getByText("Located in").closest("li")!
+    expect(state).toHaveTextContent("Located in Illinois")
+    expect(state).toHaveTextContent("+0.700")
+    const fine = within(drivers).getByText(/Largest single fine in the last 24 months/).closest("li")!
+    expect(fine).not.toHaveTextContent("($)")
+    expect(fine).toHaveTextContent("−0.019")
+    expect(within(drivers).getByText(/^Associations, not causes:/)).toBeInTheDocument()
+  })
+
+  it("flags a driver whose data the pipeline flagged this month, linking to model health", async () => {
+    // status.json flags skew:state_gplus_rate_12m
+    renderAt("/facilities/145584")
+    const drivers = await screen.findByRole("region", { name: "What moves the score" })
+    const row = within(drivers).getByText(/Share of the state's facilities/).closest("li")!
+    expect(within(row).getByRole("link", { name: "Differs from the training data" })).toHaveAttribute("href", "/model#drift")
+    expect(within(drivers).getAllByRole("link", { name: /Differs from the training data/ })).toHaveLength(1)
+  })
+
+  it("the flag opens model health at its data flags", async () => {
+    const scrolled: Element[] = []
+    const spy = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+      scrolled.push(this)
+    })
+    const user = userEvent.setup()
+    renderAt("/facilities/145584")
+    await user.click(await screen.findByRole("link", { name: "Differs from the training data" }))
+    const flags = await screen.findByRole("region", { name: "Data flags" })
+    await vi.waitFor(() => expect(scrolled).toContain(flags))
+    spy.mockRestore()
+  })
+
+  it("a driver cites the records it counts, and marks one when selected", async () => {
+    // 445331: "surveys with harm-level (G–L) citations in the last 36 months" is 2, the surveys of 2025-05-13 and
+    // 2024-05-01; the older one's worst citation (K) is 23rd in the table.
+    const user = userEvent.setup()
+    renderAt("/facilities/445331")
+    const driver = (await screen.findByText(/^Surveys with harm-level/)).closest("li")!
+    expect(within(driver).getAllByRole("button").map((b) => b.textContent)).toEqual(["2025-05-13", "2024-05-01"])
+    const k = profile445331.citations.find((c) => c.survey_date === "2024-05-01" && c.scope_severity === "K")!
+    // the row isn't drawn yet (past the first 15), and the preview still describes it
+    await user.hover(within(driver).getByRole("button", { name: "2024-05-01" }))
+    expect(screen.getByRole("tooltip")).toHaveTextContent(`May 1, 2024, ${k.ftag}`)
+    await user.click(within(driver).getByRole("button", { name: "2024-05-01" }))
+    expect(document.getElementById(recId(k.evidence_id))).toHaveAttribute("data-marked", "true")
+  })
+
+  it("shows a driver's first three records and the rest on request", async () => {
+    // 145584: complaint surveys with citations in the last 24 months is 19.
+    const user = userEvent.setup()
+    renderAt("/facilities/145584")
+    const driver = (await screen.findByText(/^Complaint surveys with citations in the last 24 months/)).closest("li")!
+    await user.click(within(driver).getByRole("button", { name: "16 more" }))
+    expect(within(driver).getAllByRole("button")).toHaveLength(19)
+  })
+
+  it("previews a chip's record on focus and highlights it, until Escape", async () => {
+    const user = userEvent.setup()
+    renderAt("/facilities/145584")
+    const chip = await screen.findByRole("button", { name: "score:145584:2026-10" })
+    chip.focus()
+    const tip = await screen.findByRole("tooltip")
+    expect(tip).toHaveTextContent("Probability 0.910, riskiest tenth")
+    expect(chip).toHaveAccessibleDescription(tip.textContent!)
+    expect(document.getElementById("rec-score_145584_2026-10")).toHaveAttribute("data-peeked", "true")
+    await user.keyboard("{Escape}")
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument()
+    expect(document.getElementById("rec-score_145584_2026-10")).not.toHaveAttribute("data-peeked")
+  })
+
+  it("Escape on a preview closes only the preview; the next Escape clears the mark", async () => {
+    const user = userEvent.setup()
+    renderAt("/facilities/145584")
+    await user.click(await screen.findByRole("button", { name: "chain:776:2026-10" }))
+    const chain = document.getElementById("rec-chain_776_2026-10")!
+    expect(chain).toHaveAttribute("data-marked", "true")
+    const score = screen.getByRole("button", { name: "score:145584:2026-10" })
+    score.focus()
+    await screen.findByRole("tooltip")
+    await user.keyboard("{Escape}")
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument()
+    expect(chain).toHaveAttribute("data-marked", "true")
+    expect(score).toHaveFocus()
+    await user.keyboard("{Escape}")
+    expect(chain).not.toHaveAttribute("data-marked")
+  })
+
+  it("shows each citation's evidence id as a chip that marks its row", async () => {
+    const user = userEvent.setup()
+    renderAt("/facilities/145584")
+    const first = profile145584.citations[0]!
+    const table = await screen.findByRole("table", { name: /Citations in the last 36 months/ })
+    await user.click(within(table).getByRole("button", { name: first.evidence_id }))
+    expect(document.getElementById(recId(first.evidence_id))).toHaveAttribute("data-marked", "true")
   })
 
   it("marks the chain's record from its chip", async () => {

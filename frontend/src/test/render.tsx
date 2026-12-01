@@ -7,11 +7,13 @@ import { routes } from "@/app/routes"
 /** The whole app at one URL, answered by the recorded fixtures (VITE_FIXTURES is set for tests). */
 export function renderAt(path: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
+  const router = createMemoryRouter(routes, { initialEntries: [path] })
+  const view = render(
     <QueryClientProvider client={client}>
       <AuthGate>
-        <RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />
+        <RouterProvider router={router} />
       </AuthGate>
     </QueryClientProvider>,
   )
+  return { ...view, router }
 }

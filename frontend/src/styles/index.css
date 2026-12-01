@@ -57,6 +57,11 @@
     font-variant-numeric: tabular-nums;
     caret-color: var(--color-link);
   }
+  /* Tailwind's default placeholder is 3.4:1 on paper; desk grey is 6.4:1 (WCAG 1.4.3) */
+  ::placeholder {
+    color: var(--color-muted);
+    opacity: 1;
+  }
   ::selection {
     background: var(--color-mark);
     color: var(--color-ink);
@@ -73,6 +78,20 @@
     @apply font-mono;
     font-size: 0.92em;
   }
+  /* On paper: white, and the colour that carries meaning (severity tiles, bars, the decile meter) kept, not dropped */
+  @media print {
+    html {
+      print-color-adjust: exact;
+    }
+    body {
+      background: var(--color-paper);
+    }
+    /* a record stays whole on one page */
+    tr,
+    li {
+      break-inside: avoid;
+    }
+  }
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
@@ -82,4 +101,9 @@
       scroll-behavior: auto !important;
     }
   }
+}
+
+/* Room at the foot of each printed page for the facility page's repeated footer line */
+@page {
+  margin: 12mm 12mm 18mm;
 }

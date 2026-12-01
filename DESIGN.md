@@ -229,10 +229,10 @@ Breakpoints: 640px (decile labels shown), 768px (rail appears), 1024px (multi-co
 ## Elevation & Depth
 
 Flat. Depth comes from the navy rail against the ground, white surfaces on the cool ground, and rules. There is one
-shadow, and only on the floating mark bar, the one element that floats above the page.
+shadow, and only on the two elements that float above the page: the mark bar and a chip's preview.
 
 ### Shadow Vocabulary
-- **Overlay** (`box-shadow: 0 6px 24px -6px rgb(20 40 75 / 0.25)`): the fixed mark bar. Nothing at rest gets a shadow.
+- **Overlay** (`box-shadow: 0 6px 24px -6px rgb(20 40 75 / 0.25)`): the fixed mark bar and a chip's preview. Nothing at rest gets a shadow.
 
 ### Named Rules
 **The Rules, Not Cards Rule.** Sections are separated by an ink rule under their title and by whitespace, not by bordered or shadowed containers. Borders are kept for controls, panels for error and empty states, and the mark.
@@ -256,7 +256,7 @@ Plain and few. One filled button per form at most.
 ### Chips
 - **Evidence chip:** mono 0.75rem in citation blue on the pale blue ground, 3px radius, 1px by 6px. It underlines on hover. Activating it marks the record: the chip turns mark yellow with a gold outline, and the record scrolls into view.
 - **Severity badge:** a bold letter on a 3px tile at least 24px wide, oxblood with paper type for G to L and no-harm grey with ink type for A to F. Its title states the class, so colour is never the only signal.
-- **Data flag:** 600-weight amber type on the amber wash, 3px radius, linking to the evidence behind it.
+- **Data flag:** 600-weight amber type on the amber wash, 3px radius, linking to the evidence behind it. On a driver it names what the pipeline flagged ("Differs from the training data") and links to the model page's data flags.
 
 ### Cards / Containers
 - None for structure. Error and empty states are paper panels with a 4px radius, a rule border and 16px padding. Empty states use a dashed border and centred text.
@@ -270,15 +270,35 @@ Plain and few. One filled button per form at most.
 - **Freshness line:** a white strip with a rule beneath. Label-size muted text, with values in 600-weight ink, then flags, then the session on the right.
 
 ### The Citation Rail (signature)
-Any record on the page (a score, a driver row, a citation, a penalty, a chain) carries its evidence ID. Activating a
-chip or a strip mark highlights that record in mark yellow with a 2px gold outline, scrolls it to the centre, focuses
-it, and opens the mark bar ("Marked `id`" with Clear). The mark stays until Escape or Clear. The colour change takes
-200ms and is disabled when reduced motion is set.
+Any record on the page (a score, a driver row, a citation, a penalty, a chain) carries its evidence ID, shown as a
+chip wherever it appears, tables included. Activating a chip or a strip mark highlights that record in mark yellow with
+a 2px gold outline (drawn inset, so a scrolling table never clips it), draws it if the table hadn't yet (an older row,
+or one the G to L filter hides, with a line saying so), scrolls it to the centre, focuses it, and opens the mark bar
+("Marked `id`" with Clear), a live region that announces each mark. The mark stays until Escape or Clear, which return
+focus to what made it. Hovering or focusing a chip outside its record previews the record in one line beside the chip
+(paper, rule border, overlay shadow; Escape closes it) and tints the record half mark yellow where it sits. A driver
+cites the records it counts (its surveys, citations or fine) as chips, the first three shown, only when they add up to
+its value. The colour change takes 200ms and is disabled when reduced motion is set.
+
+### Case in Brief
+The facility's case in up to four sentences, counted in code from the page's own records: the top three raising
+drivers, the 36-month citation history (G to L count, immediate jeopardy versus actual harm, surveys, the latest),
+the fines and payment denials, and the chain. Every clause ends in its chips, the first three then "n more"; a
+sentence with nothing to cite (an independent facility's chain) is left out, never stated uncited. Its note says
+"from this month's records, no AI", and it is set in Public Sans: it is the record, and Merriweather stays for the AI's
+reading of it, which sits below when it ships. It heads the right column on wide screens and comes straight after the
+header on phones and on paper. A text button under it prints the page.
+
+### On Paper
+Printing (the button or Ctrl+P) draws every citation and every record a driver counts, hides the rail, the mark bar
+and the controls, keeps the colour that carries meaning (severity tiles, bars, the decile meter), prints chips as plain
+mono IDs, keeps a table row or a driver whole on one page, and writes the facility, CCN, data month, model version and
+caveat in every page's bottom margin. A marked record is kept in the URL (`#mark=<id>`), so a link opens with it marked.
 
 ### Fixed-Scale Marks
 - **Decile meter:** ten 6px by 12px cells, 1px apart. The facility's tenth is filled from the decile ramp, the rest are soft rule, and risk grows to the right. The text label is always present (visually from 640px, otherwise for screen readers only).
-- **Bar:** an 8px track in soft rule with a fill on a fixed 0-to-max scale. The value is always shown as text too.
-- **Citation strip:** a 56px band over an ink baseline, with a fixed 36-month axis and year ticks in soft rule. Harm surveys sit in an upper row as 14px oxblood dots, other surveys in a lower row as 12px survey-grey dots, each with a 2px paper ring. Marks scale up on hover or focus.
+- **Bar:** an 8px track in soft rule with a fill on a fixed 0-to-max scale. The value is always shown as text too; a driver's is its signed contribution beside the bar, with a true minus sign.
+- **Citation strip:** a 56px band over an ink baseline, with a fixed 36-month axis and year ticks in soft rule. Harm surveys sit in an upper row as 14px oxblood dots, other surveys in a lower row as 12px survey-grey dots, each with a 2px paper ring and a 24px target around it. Marks scale up on hover or focus. The strip is one tab stop; the arrow keys, Home and End move along it.
 
 ## Do's and Don'ts
 

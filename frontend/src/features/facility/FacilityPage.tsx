@@ -1,16 +1,23 @@
-import { Link, useParams } from "react-router"
+import { useContext, useMemo, useState } from "react"
+import { ChevronLeft, ChevronRight } from "lucide-react"
+import { Link, useLocation, useParams } from "react-router"
 import { ApiError, type Schemas } from "@/api/client"
 import { useFacility, useStatus } from "@/api/queries"
 import { EvidenceChip, EvidenceProvider, MarkBar, useRecord } from "@/components/evidence"
 import { Empty, ErrorPanel, Skeleton, TableSkeleton } from "@/components/states"
-import { Bar, DecileMeter, Section, td } from "@/components/ui"
-import { decileLabel, displayName, fmtInt, fmtMonth, fmtP, fmtPct, titleCase } from "@/lib/format"
+import { Bar, DecileMeter, ExpandAll, Section, td, useDocumentTitle, usePrinting } from "@/components/ui"
+import { chanceInWords, decileLabel, displayName, fmtInt, fmtMonth, fmtP, fmtPct, fmtSigned, titleCase } from "@/lib/format"
+import type { FromList } from "../facilities/FacilityTable"
 import { CitationStrip, CitationTable, PenaltyTable, SeverityGrid } from "./Citations"
+import { CaseBrief } from "./CaseBrief"
+import { driverRecords, driverText, FIRST_CITED, type Cited } from "./driverRecords"
 
 export function FacilityPage() {
   const { ccn = "" } = useParams()
   const valid = /^[0-9A-Z]{6}$/.test(ccn)
   const profile = useFacility(ccn, valid)
+  const printing = usePrinting()
+  const records = useMemo(() => profile.data && recordIds(profile.data), [profile.data])
   if (!valid) return <Empty title={`"${ccn}" isn't a CCN`}>A CCN is 6 characters, digits and capital letters.</Empty>
   if (profile.error instanceof ApiError && profile.error.status === 404)
     return (
@@ -21,25 +28,41 @@ export function FacilityPage() {
   if (profile.isError) return <ErrorPanel error={profile.error} what="this facility" onRetry={() => profile.refetch()} />
   if (!profile.data) return <ProfileSkeleton />
   return (
-    <EvidenceProvider>
-      <Profile p={profile.data} />
+    // keyed by facility: stepping to the next one starts with no mark
+    <EvidenceProvider key={ccn} records={records}>
+      <ExpandAll.Provider value={printing}>
+        <Profile p={profile.data} />
+      </ExpandAll.Provider>
       <MarkBar />
     </EvidenceProvider>
   )
 }
 
+/** Every evidence id the profile holds: a #mark= link to any other one says it isn't on this page. */
+const recordIds = (p: Schemas["FacilityProfile"]) =>
+  new Set([
+    p.score.evidence_id,
+    ...p.reasons.map((r) => r.evidence_id),
+    ...p.citations.map((c) => c.evidence_id),
+    ...p.penalties.map((x) => x.evidence_id),
+    ...(p.chain ? [p.chain.evidence_id ?? `chain:${p.chain.chain_id}`] : []),
+  ])
+
 function Profile({ p }: { p: Schemas["FacilityProfile"] }) {
   const f = p.facility
   const base = useStatus().data?.base_rate
   const month = fmtMonth(p.data_as_of.score_month)
-  const scoreRec = useRecord(p.score.evidence_id)
+  const from = useLocation().state as FromList | null
+  useDocumentTitle(displayName(f.name) || `CCN ${f.ccn}`)
+  const scoreRec = useRecord(p.score.evidence_id, `Probability ${fmtP(p.score.p)}, ${decileLabel(p.score.risk_decile).toLowerCase()}`)
   return (
     <>
       <header className="mb-6 grid gap-5 border-b border-rule pb-5 md:grid-cols-[1fr_auto]">
         <div className="min-w-0">
           <nav aria-label="Breadcrumb" className="mb-1 text-sm">
-            <Link to="/facilities" className="text-link hover:underline">
-              Facilities
+            {/* back to the list this facility was opened from, with its search, or else all facilities */}
+            <Link to={from?.back ?? "/facilities"} className="text-link hover:underline">
+              {from?.back.startsWith("/facilities") === false ? "This month" : "Facilities"}
             </Link>
           </nav>
           <h1 className="text-xl font-bold tracking-[-0.01em]">{displayName(f.name) || `CCN ${f.ccn}`}</h1>
@@ -57,7 +80,9 @@ function Profile({ p }: { p: Schemas["FacilityProfile"] }) {
         <div {...scoreRec} className={`${scoreRec.className} md:max-w-xs md:text-right`}>
           <div className="text-display font-bold text-risk">{fmtP(p.score.p)}</div>
           <p className="mt-1.5 text-sm text-muted">
-            Model probability of a G to L citation in the next 12 months.{base !== undefined && ` Base rate ${fmtPct(base)}.`}
+            Model probability of a G to L citation in the next 12 months.
+            {base !== undefined &&
+              ` ${chanceInWords(p.score.p)}, ${(p.score.p / base).toFixed(1)}× the base rate of ${fmtPct(base)}.`}
             {/* below lg the "About this score" caveat stacks far below, so it also sits here */}
             <span className="mt-1 block lg:hidden">
               An estimate from CMS data as of {month}, not a prediction that a citation will occur.
@@ -68,11 +93,18 @@ function Profile({ p }: { p: Schemas["FacilityProfile"] }) {
           </div>
         </div>
       </header>
+      {from && <Steps from={from} ccn={f.ccn} />}
 
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_400px]">
-        <div className="grid min-w-0 content-start gap-8">
+      {/* the case first in reading order (and on phones and paper); on wide screens it heads the right column */}
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-[auto_1fr]">
+        <CaseBrief p={p} className="lg:col-start-2 lg:row-start-1" />
+        <div className="grid min-w-0 content-start gap-8 lg:col-start-1 lg:row-span-2 lg:row-start-1">
           <Section title="What moves the score" note="contribution to the model's log-odds">
-            <Drivers reasons={p.reasons} />
+            <p className="mb-3 max-w-prose text-sm text-muted">
+              Associations, not causes: the model learned them from past CMS data, so a factor can lower the estimate
+              even when it looks bad, such as a large fine.
+            </p>
+            <Drivers p={p} />
           </Section>
           <Section title="Citations, last 36 months" note={`to ${month}`}>
             <CitationStrip citations={p.citations} scoreMonth={p.data_as_of.score_month} />
@@ -83,7 +115,7 @@ function Profile({ p }: { p: Schemas["FacilityProfile"] }) {
             <PenaltyTable penalties={p.penalties} />
           </Section>
         </div>
-        <aside className="grid content-start gap-8 lg:sticky lg:top-4 lg:self-start">
+        <aside className="grid content-start gap-8 lg:sticky lg:top-4 lg:col-start-2 lg:row-start-2 lg:self-start">
           <Section title="About this score">
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
               <dt className="text-muted">Month</dt>
@@ -110,11 +142,32 @@ function Profile({ p }: { p: Schemas["FacilityProfile"] }) {
           {p.chain && <ChainPanel chain={p.chain} ccn={f.ccn} name={f.chain_name} />}
         </aside>
       </div>
+      {/* on paper, in every page's bottom margin (CSS page margin boxes): what this is, and from when. The colour is
+          --color-muted written out: a page margin box doesn't see the page's custom properties. */}
+      <style media="print">
+        {`@page { @bottom-left { content: ${JSON.stringify(
+          `${displayName(f.name) || `CCN ${f.ccn}`} · CCN ${f.ccn} · data as of ${month} · model v${p.data_as_of.model_version} · A model estimate from CMS data, not a prediction that a citation will occur.`,
+        )}; font: 8pt "Public Sans Variable", sans-serif; color: #55606e } }`}
+      </style>
     </>
   )
 }
 
-function Drivers({ reasons }: { reasons: Schemas["Reason"][] }) {
+// The pipeline's data flags (monitoring/status.py), as a driver's flag; the model page explains each one.
+const FLAG_TEXT: Record<string, string> = {
+  skew: "Differs from the training data",
+  psi: "Differs from the training data",
+  drift: "Moved since last month",
+  regime: "Measured differently in training",
+}
+
+function Drivers({ p }: { p: Schemas["FacilityProfile"] }) {
+  const flags = useStatus().data?.flags ?? []
+  const flagOf = (feature: string) => {
+    const kind = flags.map((f) => f.split(":")).find(([, f]) => f === feature)?.[0]
+    return kind ? (FLAG_TEXT[kind] ?? "Flagged by the pipeline") : null
+  }
+  const reasons = p.reasons.map((r) => ({ ...r, cited: driverRecords(r, p), flag: flagOf(r.feature) }))
   const max = Math.max(...reasons.map((r) => Math.abs(r.contribution_logodds)), 1e-9)
   const raises = reasons.filter((r) => r.direction === "raises")
   const lowers = reasons.filter((r) => r.direction === "lowers")
@@ -126,7 +179,9 @@ function Drivers({ reasons }: { reasons: Schemas["Reason"][] }) {
   )
 }
 
-function DriverList({ title, rows, max, color }: { title: string; rows: Schemas["Reason"][]; max: number; color: string }) {
+type Driver = Schemas["Reason"] & { cited: Cited[]; flag: string | null }
+
+function DriverList({ title, rows, max, color }: { title: string; rows: Driver[]; max: number; color: string }) {
   return (
     <div>
       <h3 className="mb-1 text-sm font-semibold text-muted">{title}</h3>
@@ -143,22 +198,51 @@ function DriverList({ title, rows, max, color }: { title: string; rows: Schemas[
   )
 }
 
-function DriverRow({ r, max, color }: { r: Schemas["Reason"]; max: number; color: string }) {
-  const rec = useRecord(r.evidence_id)
+function DriverRow({ r, max, color }: { r: Driver; max: number; color: string }) {
+  const { label, value } = driverText(r)
+  const rec = useRecord(r.evidence_id, `${label} ${value}`)
+  const [all, setAll] = useState(false)
+  const expand = useContext(ExpandAll)
+  const cited = all || expand ? r.cited : r.cited.slice(0, FIRST_CITED)
   return (
-    <li {...rec} className={`${rec.className} grid grid-cols-[1fr_6rem] items-center gap-3 border-b border-rule-soft py-1.5`}>
+    <li
+      {...rec}
+      className={`${rec.className} grid grid-cols-[1fr_auto_4.5rem] items-center gap-x-3 border-b border-rule-soft py-1.5`}
+    >
       <span className="text-sm">
-        {r.label} <span className="font-semibold">{r.feature_value ?? "not reported"}</span>
+        {label} <span className="font-semibold">{value}</span>
+        {r.flag && (
+          <Link
+            to="/model#drift"
+            className="mt-1 block w-fit rounded-sm bg-attn-tint px-2 py-0.5 text-[0.8125rem] font-semibold text-attn hover:underline"
+          >
+            {r.flag}
+          </Link>
+        )}
       </span>
-      <span title={`${r.contribution_logodds >= 0 ? "+" : ""}${r.contribution_logodds.toFixed(3)} log-odds`}>
-        <Bar value={r.contribution_logodds} max={max} color={color} />
-      </span>
+      <span className="text-sm tabular-nums text-muted">{fmtSigned(r.contribution_logodds)}</span>
+      <Bar value={r.contribution_logodds} max={max} color={color} />
+      {r.cited.length > 0 && (
+        <span className="col-span-3 mt-1 flex flex-wrap items-baseline gap-1">
+          {cited.map((c) => (
+            <EvidenceChip key={c.id} id={c.id} label={c.label} summary={c.summary} />
+          ))}
+          {r.cited.length > cited.length && (
+            <button type="button" onClick={() => setAll(true)} className="text-sm font-semibold text-link hover:underline">
+              {r.cited.length - cited.length} more
+            </button>
+          )}
+        </span>
+      )}
     </li>
   )
 }
 
 function ChainPanel({ chain, ccn, name }: { chain: Schemas["Chain"]; ccn: string; name: string | null }) {
-  const rec = useRecord(chain.evidence_id ?? `chain:${chain.chain_id}`)
+  const rec = useRecord(
+    chain.evidence_id ?? `chain:${chain.chain_id}`,
+    `${name ? displayName(name) : `Chain ${chain.chain_id}`}: ${fmtInt(chain.n_facilities)} facilities, ${fmtPct(chain.share_top_decile, 0)} in the riskiest tenth`,
+  )
   const rows: [string, string][] = [
     ["Facilities", fmtInt(chain.n_facilities)],
     ["Certified beds", fmtInt(chain.beds)],
@@ -169,6 +253,7 @@ function ChainPanel({ chain, ccn, name }: { chain: Schemas["Chain"]; ccn: string
   return (
     <Section title={name ? `Chain: ${displayName(name)}` : `Chain ${chain.chain_id}`}>
       <table {...rec} className={`${rec.className} w-full border-collapse text-sm`}>
+        <caption className="sr-only">{`Chain ${name ? displayName(name) : chain.chain_id} this month`}</caption>
         <tbody>
           {rows.map(([k, v]) => (
             <tr key={k}>
@@ -194,12 +279,38 @@ function ChainPanel({ chain, ccn, name }: { chain: Schemas["Chain"]; ccn: string
           </tr>
         </tbody>
       </table>
-      {chain.evidence_id && (
-        <p className="mt-2 text-sm">
-          <EvidenceChip id={chain.evidence_id} />
-        </p>
-      )}
+      <p className="mt-2 flex flex-wrap items-baseline justify-between gap-2 text-sm">
+        <Link to={`/facilities?chain=${chain.chain_id}`} className="font-semibold text-link hover:underline">
+          All {fmtInt(chain.n_facilities)} facilities in this chain
+        </Link>
+        {chain.evidence_id && <EvidenceChip id={chain.evidence_id} />}
+      </p>
     </Section>
+  )
+}
+
+/** Previous and next in the list the facility was opened from (one page of it), carrying the list along. */
+function Steps({ from, ccn }: { from: FromList; ccn: string }) {
+  const at = from.list.indexOf(ccn)
+  if (at < 0) return null
+  const step = (to: string | undefined, label: string, icon: "prev" | "next") =>
+    to ? (
+      <Link to={`/facilities/${to}`} state={from} className="inline-flex items-center gap-1 font-semibold text-link hover:underline">
+        {icon === "prev" && <ChevronLeft aria-hidden className="size-4" />}
+        {label} <code className="font-normal">{to}</code>
+        {icon === "next" && <ChevronRight aria-hidden className="size-4" />}
+      </Link>
+    ) : (
+      <span />
+    )
+  return (
+    <nav aria-label="Facilities in this list" className="-mt-3 mb-6 flex print:hidden items-baseline justify-between gap-4 text-sm">
+      {step(from.list[at - 1], "Previous", "prev")}
+      <span className="text-muted">
+        {at + 1} of {from.list.length}
+      </span>
+      {step(from.list[at + 1], "Next", "next")}
+    </nav>
   )
 }
 

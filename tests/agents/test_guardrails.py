@@ -79,10 +79,14 @@ class Book(BaseModel):
 
 
 class Note(Record):
-    """A record with free text in it, where an injection would hide."""
+    """A record with free text in it, where an injection would hide, and the numbers the demo answers write (B4)."""
 
     ccn: str
     text: str
+    p: float = 0.31
+    risk_percentile: float = 96.0
+    risk_decile: int = 1
+    window_months: int = 24
 
 
 class Brief(AgentOutput):
@@ -694,7 +698,8 @@ def test_the_stamped_fields_are_skipped_only_on_the_top_level_answer():
     assert len(language_problems(out, RULES)) == 3
 
 
-def test_an_agent_whose_answer_has_a_verbatim_quote_doesnt_load_until_b6():
+def test_a_verbatim_quote_needs_an_item_that_cites_its_source():
+    # B6 checks a quote against the record its item cites, so an item without an evidence_id can't hold one
     class Q(AgentOutput):
         quote: Annotated[str, VERBATIM]
 
@@ -705,8 +710,19 @@ def test_an_agent_whose_answer_has_a_verbatim_quote_doesnt_load_until_b6():
         quotes: list[Inside]
 
     for out_type, path in ((Q, "quote"), (Deep, "quotes.text")):
-        with pytest.raises(ValueError, match=rf"\['{re.escape(path)}'\] are marked VERBATIM.*B6"):
+        with pytest.raises(
+            ValueError, match=rf"\['{re.escape(path)}'\] are marked VERBATIM.*no evidence_id"
+        ):
             AgentDefinition(name="demo", input_type=Ask, output_type=out_type, fallback=template)
+
+    class Sourced(BaseModel):
+        evidence_id: str
+        text: Annotated[str, VERBATIM]
+
+    class Fine(AgentOutput):
+        quotes: list[Sourced]
+
+    AgentDefinition(name="demo", input_type=Ask, output_type=Fine, fallback=template)
 
 
 class Echo(AgentOutput):

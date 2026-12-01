@@ -28,15 +28,25 @@ export function listFacilities(params: URLSearchParams) {
   const offset = Number(params.get("offset") ?? 0)
   const limit = Math.min(Number(params.get("limit") ?? 50), 100)
   const sort = params.get("sort") ?? "p_desc"
+  const chain = params.get("chain")
+  const ccns = params.get("ccns")?.split(",")
+  const book = ccns && new Set(ccns)
   let rows: Row[] = facilities.items.filter(
     (r) =>
       (!q || r.ccn.toLowerCase() === q || [r.name, r.city].some((s) => s?.toLowerCase().includes(q))) &&
       (!state || r.state === state) &&
-      (!decile || r.risk_decile === Number(decile)),
+      (!decile || r.risk_decile === Number(decile)) &&
+      (!chain || r.chain_id === chain) &&
+      (!book || book.has(r.ccn)),
   )
   if (sort === "p_asc") rows = [...rows].reverse()
   if (sort === "name_asc") rows = [...rows].sort((a, b) => (a.name ?? "").localeCompare(b.name ?? ""))
-  return { items: rows.slice(offset, offset + limit), total: rows.length, offset, limit, data_as_of: dataAsOf }
+  const page: { items: Row[]; total: number; offset: number; limit: number; data_as_of: typeof dataAsOf; missing_ccns?: string[] } =
+    { items: rows.slice(offset, offset + limit), total: rows.length, offset, limit, data_as_of: dataAsOf }
+  if (!ccns) return page
+  // shortcut: the recordings hold the 500 riskiest, so any other CCN reads as not scored here
+  const scored = new Set(facilities.items.map((r) => r.ccn))
+  return { ...page, missing_ccns: ccns.filter((c) => !scored.has(c)) }
 }
 
 export async function fixtureFetch(input: RequestInfo | URL): Promise<Response> {
