@@ -32,10 +32,10 @@ before the app could be built: where it is served, how users sign in, and where 
    - `GET /api/v1/overview`: counts for the month, from the evidence files (gap G2);
    - `GET /api/v1/facilities`: search and paging, with facility names (G1, G2);
    - `GET /api/v1/ops`: the ops evidence, with no LLM (G5).
-   They need a `facilities` table in `build-evidence`: names and addresses from `gold/dim_facility_latest`, and
-   beds from silver `provider_by_vintage.certified_beds` at vintage `v` (`dim_facility_latest` has no beds column;
-   `scripts/record_ui_fixtures.py` reads them there, and the chain roll-up gets the same value through the gold
-   feature `certified_beds`). Display only, never a feature.
+   They need a `facilities` table in `build-evidence`: names and addresses from silver
+   `provider_identity_by_vintage`, and beds from silver `provider_by_vintage.certified_beds`, both at vintage `v`
+   (the chain roll-up gets the same beds through the gold feature `certified_beds`). Display only, never a feature
+   or an agent's evidence.
 5. **Fixtures are recorded, never written by hand.** `scripts/record_ui_fixtures.py` records the API responses
    from one real scored month; agent responses will come from the agents' fallback templates (B9). The fixture
    server loads only with `VITE_FIXTURES=true` (`npm run dev:fixtures` and the tests), so it never ships.

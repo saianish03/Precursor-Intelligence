@@ -7,7 +7,8 @@ Layout under the evidence prefix (``configs/agents.yaml``, e.g. ``agents/evidenc
     _current.json                               written last: {"schema_version", "v", "build",
                                                 "scores_manifest_sha256", "evidence_manifest_sha256"}
     v=YYYY-MM/build=<id>/evidence_manifest.json what the build's files are: v, gold_run_id, model_version, source,
-                                                gold_verified, built_at, and per file its key and sha256 (and rows
+                                                gold_verified, the scores' model_name, candidate, scored_at and
+                                                stale_refresh, built_at, and per file its key and sha256 (and rows
                                                 for a table)
     v=YYYY-MM/build=<id>/<table>.parquet        one file per name in TABLE_COLUMNS
     v=YYYY-MM/build=<id>/ops_*.json             the ops evidence of Agent 3 (I1): OPS_FILES
@@ -35,7 +36,9 @@ BUILD_PATTERN = re.compile(r"^[0-9a-f]{12}$")
 OPS_FILES = ("ops_gates", "ops_evaluation", "ops_status")
 V_PATTERN = re.compile(r"^20\d\d-(0[1-9]|1[0-2])$")  # YYYY-MM; the monthly run goes past 2026
 
-Table = Literal["facility_scores", "facility_reasons", "citations", "penalties", "chain_scores"]
+Table = Literal[
+    "facility_scores", "facility_reasons", "citations", "penalties", "chain_scores", "facilities"
+]
 
 # The columns each table must have; a file may carry more. ``p`` is the calibrated probability of the champion's
 # label (``p_<label>`` in scores/); build-evidence renames it so the tools need not know the label.
@@ -93,6 +96,17 @@ TABLE_COLUMNS: dict[Table, tuple[str, ...]] = {
         "model_version",
         "gold_run_id",
     ),
+    # Display only (the API's facility pages), never an agent's evidence: each scored facility's name, address and
+    # beds as CMS published them in vintage v. A facility without a row in the vintage gets nulls.
+    "facilities": (
+        "ccn",
+        "provider_name",
+        "provider_address",
+        "city",
+        "zip",
+        "chain_name",
+        "certified_beds",
+    ),
 }
 
 # Columns whose type the tools rely on: a CCN read as a number loses its leading zeros and matches nothing.
@@ -100,6 +114,12 @@ COLUMN_TYPES: dict[str, type[pl.DataType]] = {
     "ccn": pl.String,
     "worst_ccn": pl.String,
     "chain_id": pl.String,
+    "zip": pl.String,  # a zip read as a number loses its leading zeros too
+    "provider_name": pl.String,
+    "provider_address": pl.String,
+    "city": pl.String,
+    "chain_name": pl.String,
+    "certified_beds": pl.Float64,
     "survey_date": pl.Date,
     "correction_date": pl.Date,
     "penalty_date": pl.Date,
@@ -134,6 +154,12 @@ class EvidenceManifest(BaseModel):
     model_version: int
     source: str  # the ML outputs' root prefix the scores came from: "" in production, "ml-dev/" from a laptop
     gold_verified: bool  # from the scores manifest; false for a month built from an unverified gold
+    # From the scores manifest, for the API's /status. None in a build from before they were added: the field is
+    # optional so that build-evidence can still read the manifest it is replacing (_check_pointer)
+    model_name: str | None = None
+    candidate: str | None = None
+    scored_at: str | None = None
+    stale_refresh: bool | None = None
     built_at: str
     files: dict[str, str]  # file name -> object key
     rows: dict[str, int]  # tables only

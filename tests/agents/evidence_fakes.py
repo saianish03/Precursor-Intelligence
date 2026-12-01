@@ -79,12 +79,24 @@ def toy_tables() -> dict[str, pl.DataFrame]:
             "share_top_decile": [0.5, 0.0],
         }
     ).with_columns(**{k: pl.lit(v) for k, v in prov.items()})
+    facilities = pl.DataFrame(
+        {
+            "ccn": ["015009", "01A193", "450123", "450124"],
+            "provider_name": ["Oak Grove Care", "Pine Hill Home", "Lone Star Rehab", None],
+            "provider_address": ["1 Oak St", "2 Pine Rd", "3 Ranch Way", None],
+            "city": ["MOBILE", "MOBILE", "AUSTIN", None],
+            "zip": ["36601", "36602", "73301", None],
+            "chain_name": ["Chain One", "Chain One", None, None],
+            "certified_beds": [120.0, 100.0, 80.0, None],
+        }
+    )
     return {
         "facility_scores": scores,
         "facility_reasons": reasons,
         "citations": citations,
         "penalties": penalties,
         "chain_scores": chains,
+        "facilities": facilities,
     }
 
 
@@ -141,7 +153,8 @@ def write_toy_silver(store: LocalObjectStore, v: str, ccns: list[str]) -> dict[s
     """Silver ``citations_by_vintage`` and ``penalties_by_vintage`` partitions of vintage ``v`` for the first three
     ``ccns`` (and one unscored CCN). Each facility gets rows inside the window (one on the cutoff itself) and rows
     ``build-evidence`` must drop: 36 months before the cutoff or older, after the cutoff, or of a facility it did not
-    score. Returns the rows it must keep."""
+    score. Also ``provider_identity_by_vintage`` and ``provider_by_vintage`` rows for the same four facilities, so
+    any scored facility beyond the first three has neither. Returns the rows it must keep."""
     cutoff = date(int(v[:4]), int(v[5:7]), 1)
 
     def months_before(n: int, day: int = 15) -> date:
@@ -200,6 +213,30 @@ def write_toy_silver(store: LocalObjectStore, v: str, ccns: list[str]) -> dict[s
         dup_seq=pl.lit(1, dtype=pl.Int64),
         **common,
     )
-    for table, df in (("citations_by_vintage", citations), ("penalties_by_vintage", penalties)):
+    named = [*ccns[:3], "ZZ9999"]
+    identity = pl.DataFrame(
+        {
+            "ccn": named,
+            "provider_name": [f"Home {c}" for c in named],
+            "provider_address": [f"{i} Main St" for i in range(len(named))],
+            "city": ["MOBILE"] * len(named),
+            "state": ["AL"] * len(named),
+            "zip": ["36601"] * len(named),
+            "latitude": [30.7] * len(named),
+            "longitude": [-88.0] * len(named),
+            "chain_id": [None] * len(named),
+            "chain_name": [None] * len(named),
+        },
+        schema_overrides={"chain_id": pl.String, "chain_name": pl.String},
+    ).with_columns(**common)
+    provider = pl.DataFrame(
+        {"ccn": named, "certified_beds": [100.0 + i for i in range(len(named))]}
+    ).with_columns(**common)
+    for table, df in (
+        ("citations_by_vintage", citations),
+        ("penalties_by_vintage", penalties),
+        ("provider_identity_by_vintage", identity),
+        ("provider_by_vintage", provider),
+    ):
         store.put_bytes(f"silver/{table}/vintage={v}/part-0.parquet", parquet(df), overwrite=True)
     return kept
