@@ -85,7 +85,8 @@ jobs:
             --build-arg PI_GIT_SHA="$GITHUB_SHA" -t "$REGISTRY/airflow:$GITHUB_SHA" .
           docker build --provenance=false --sbom=false -f docker/mlflow.Dockerfile \
             --build-arg PI_GIT_SHA="$GITHUB_SHA" -t "$REGISTRY/mlflow:$GITHUB_SHA" .
-          docker build --provenance=false --sbom=false -f docker/backend.Dockerfile \n            --build-arg PI_GIT_SHA="$GITHUB_SHA" -t "$REGISTRY/api:$GITHUB_SHA" .
+          docker build --provenance=false --sbom=false -f docker/backend.Dockerfile \
+            --build-arg PI_GIT_SHA="$GITHUB_SHA" -t "$REGISTRY/api:$GITHUB_SHA" .
 
       # The per-image checks of CI's images job (ci.yml), on the exact images about to be pushed, plus the commit label
       # on each. Keep the two in step: a check added to one must be added to the other. CI's compose smoke run (MLflow
@@ -126,18 +127,26 @@ jobs:
           docker run --rm "$api" test -f /app/frontend/dist/index.html
           test "$(docker run --rm "$api" id -u)" = 10001
           test "$(docker run --rm "$api" printenv PI_GIT_SHA)" = "$GITHUB_SHA"
-          docker run -d --name api -e PI_API_OAUTH_CLIENT_ID=ci -e PI_API_EMAIL_ALLOWLIST=ci@example.com             -p 8080:8080 "$api"
+          docker run -d --name api -e PI_API_OAUTH_CLIENT_ID=ci -e PI_API_EMAIL_ALLOWLIST=ci@example.com \
+            -p 8080:8080 "$api"
+          trap 'docker logs --tail 100 api; docker rm -f api > /dev/null' EXIT
           for _ in $(seq 60); do
             curl -fs -o /dev/null http://localhost:8080/api/v1/health && break
-            [ "$(docker inspect -f '{{.State.Running}}' api)" = true ] || { docker logs api; echo "::error::the API container exited"; exit 1; }
+            [ "$(docker inspect -f '{{.State.Running}}' api)" = true ] || { echo "::error::the API container exited"; exit 1; }
             sleep 1
           done
-          test "$(curl -sS -o /dev/null -w '%{http_code}' http://localhost:8080/api/v1/health)" = 200             || { docker logs api; echo "::error::/api/v1/health did not answer 200 within 60 s"; exit 1; }
-          curl -fsS http://localhost:8080/ | grep -q '<div id="root">'             || { echo "::error::/ does not serve the app's index.html"; exit 1; }
+          test "$(curl -sS -o /dev/null -w '%{http_code}' http://localhost:8080/api/v1/health)" = 200 \
+            || { echo "::error::/api/v1/health did not answer 200 within 60 s"; exit 1; }
+          curl -fsS http://localhost:8080/ | grep -q '<div id="root">' \
+            || { echo "::error::/ does not serve the app's index.html"; exit 1; }
           docker stop -t 10 api > /dev/null
           code=$(docker inspect -f '{{.State.ExitCode}}' api)
-          docker rm api > /dev/null
           test "$code" = 0 || { echo "::error::the API exited $code on SIGTERM"; exit 1; }
+          docker logs api 2>&1 | grep -q 'Application shutdown complete' \
+            || { echo "::error::uvicorn did not shut down cleanly"; exit 1; }
+          # passed: drop the trap (the compose checks below run in this same step) and remove the container
+          trap - EXIT
+          docker rm api > /dev/null
           # the compose bundle the VM deploys from: the base file alone (a laptop's five secrets) and with the VM file
           # (never the laptop override); the values are dummies
           cid=$(docker create "$REGISTRY/airflow:$GITHUB_SHA") && docker cp "$cid:/opt/precursor/compose" bundle && docker rm "$cid"
