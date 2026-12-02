@@ -37,7 +37,7 @@ from typing import Any
 import openai
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
-from pydantic_ai import Agent, ModelRetry, RunContext, UsageLimits
+from pydantic_ai import Agent, ModelRetry, PromptedOutput, RunContext, UsageLimits
 from pydantic_ai.exceptions import AgentRunError, UnexpectedModelBehavior
 from pydantic_ai.models import Model
 from pydantic_ai.settings import ModelSettings
@@ -322,8 +322,12 @@ def load_prompt(path: Path | None = None) -> Prompt:
 
 
 def build_agent(prompt: Prompt) -> Agent[RetrieverDeps, EvidenceAnswer]:
+    """The agent. The answer is asked for as JSON text with its schema in the instructions (``PromptedOutput``), not
+    as a forced ``final_result`` tool call: L4 found gpt-oss-120b on Vertex often answers a forced answer tool with
+    JSON text instead (configs/agents_runtime.yaml, above ``structured_output_method``), which spends the run's one
+    retry. The output mode isn't the prompt file, so it doesn't change the prompt version."""
     agent: Agent[RetrieverDeps, EvidenceAnswer] = Agent(
-        output_type=EvidenceAnswer,
+        output_type=PromptedOutput(EvidenceAnswer),
         deps_type=RetrieverDeps,
         system_prompt=prompt.system,
         instructions=prompt.instructions,

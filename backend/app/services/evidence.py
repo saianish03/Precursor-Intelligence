@@ -87,15 +87,25 @@ def load_current_corpus(env: str = "dev", *, env_path: str | Path | None = None)
 
 def vertex_retriever_model(runtime: Runtime) -> Model:
     """A Pydantic AI model for the runtime's primary model id, on the runtime's own OpenAI client (Vertex's
-    OpenAI-compatible endpoint, with the refreshed Google token, ``agents/model.py``)."""
+    OpenAI-compatible endpoint, with the refreshed Google token, ``agents/model.py``).
+
+    No ``response_format`` is sent: Agent 2 asks for its answer as JSON text (``PromptedOutput``), and a
+    ``json_object`` format on a request that also offers tools is untested on Vertex, so each request is the plain
+    tool-calling one L4 checked."""
     from openai import AsyncOpenAI
     from pydantic_ai.models.openai import OpenAIChatModel
+    from pydantic_ai.profiles import ModelProfile
     from pydantic_ai.providers.openai import OpenAIProvider
 
     client = getattr(runtime.model.primary, "root_async_client", None)
     if not isinstance(client, AsyncOpenAI):
         raise RuntimeError("the runtime's primary model has no OpenAI client for Agent 2")
-    return OpenAIChatModel(runtime.model.primary_id, provider=OpenAIProvider(openai_client=client))
+    return OpenAIChatModel(
+        runtime.model.primary_id,
+        provider=OpenAIProvider(openai_client=client),
+        # merged over the provider's profile
+        profile=ModelProfile(supports_json_object_output=False),
+    )
 
 
 class RetrieverHolder:

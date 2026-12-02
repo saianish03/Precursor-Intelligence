@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -10,6 +11,7 @@ from pydantic_ai.messages import (
     ModelMessage,
     ModelResponse,
     RetryPromptPart,
+    TextPart,
     ToolCallPart,
     ToolReturnPart,
 )
@@ -82,7 +84,7 @@ def scripted(
         if not _search_returns(messages):
             return ModelResponse(parts=[ToolCallPart("search_passages", {"query": query})])
         attempt = min(_retry_prompts(messages), len(answers) - 1)
-        return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, answers[attempt])])
+        return ModelResponse(parts=[TextPart(json.dumps(answers[attempt]))])
 
     return FunctionModel(fn)
 
@@ -221,9 +223,7 @@ def test_the_tools_put_ids_in_the_ledger_and_get_passage_works(corpus):
         if not got:
             return ModelResponse(parts=[ToolCallPart("get_passage", {"passage_id": F689})])
         quote = {"passage_id": F689, "text": got[0].content.text}
-        return ModelResponse(
-            parts=[ToolCallPart(info.output_tools[0].name, {"abstained": False, "quotes": [quote]})]
-        )
+        return ModelResponse(parts=[TextPart(json.dumps({"abstained": False, "quotes": [quote]}))])
 
     es = run_evidence_retriever("What does F689 say?", corpus, FunctionModel(fn))
     assert not es.fallback and es.quotes[0].text == F689_TEXT
@@ -329,7 +329,7 @@ def fetcher(ids: list[str], seen: list[str]) -> FunctionModel:
             return ModelResponse(parts=[ToolCallPart("get_passage", {"passage_id": ids[calls]})])
         seen.extend(_retry_texts(messages))
         answer = {"abstained": True, "abstain_reason": "Nothing in force answers it."}
-        return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, answer)])
+        return ModelResponse(parts=[TextPart(json.dumps(answer))])
 
     return FunctionModel(fn)
 
@@ -417,7 +417,7 @@ def test_max_tokens_reaches_the_model(corpus):
     def fn(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
         settings.append(info.model_settings)
         answer = {"abstained": True, "abstain_reason": "Not a requirements question."}
-        return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, answer)])
+        return ModelResponse(parts=[TextPart(json.dumps(answer))])
 
     run_evidence_retriever("What was the fine?", corpus, FunctionModel(fn))
     assert settings and all(s and s.get("max_tokens") == MAX_TOKENS for s in settings)

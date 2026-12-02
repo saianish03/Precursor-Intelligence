@@ -14,7 +14,13 @@ from backend.app.services.evidence import vertex_retriever_model
 from backend.app.settings import ApiSettings
 from fastapi.testclient import TestClient
 from openai import AsyncOpenAI
-from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart, ToolReturnPart
+from pydantic_ai.messages import (
+    ModelMessage,
+    ModelResponse,
+    TextPart,
+    ToolCallPart,
+    ToolReturnPart,
+)
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.models.openai import OpenAIChatModel
 
@@ -124,7 +130,7 @@ class Script:
                 if getattr(p, "part_kind", "") == "retry-prompt"
             )
             answer = self.answers[min(retries, len(self.answers) - 1)]
-            return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, answer)])
+            return ModelResponse(parts=[TextPart(json.dumps(answer))])
 
         return FunctionModel(fn)
 
@@ -381,6 +387,46 @@ def test_agent_2_uses_the_runtimes_primary_model_on_its_own_openai_client():
     model = vertex_retriever_model(runtime)
     assert isinstance(model, OpenAIChatModel) and model.model_name == settings.model.primary
     assert model.client is client
+
+
+def test_agent_2_asks_for_its_answer_as_json_text_not_a_forced_tool_call():
+    # L4: under a forced answer tool gpt-oss-120b often replies with JSON text, spending the run's one retry
+    import httpx
+
+    from precursorintelligence.agents.evidence_retriever import arun_evidence_retriever
+
+    sent: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.content))
+        return httpx.Response(503, json={"error": {"message": "offline test"}})
+
+    settings = load_agents_settings()
+    client = AsyncOpenAI(
+        base_url="https://vertex.invalid/v1",
+        api_key="unused",
+        max_retries=0,
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+    )
+    runtime = Runtime(
+        settings=settings,
+        model=ModelPair(
+            primary=build_chat_model(settings.model.primary, client),
+            primary_id=settings.model.primary,
+        ),
+        cache=InMemoryAnswerCache(),
+        counter=InMemoryDailyCounter(run_cap=1, spend_stop_usd=1.0),
+    )
+    run = asyncio.run(
+        arun_evidence_retriever("accident hazards", CORPUS, vertex_retriever_model(runtime))
+    )
+    assert run.evidence.fallback  # the 503 ends in the fallback, never an error
+    [request] = sent
+    assert request.get("tool_choice") in (None, "auto")
+    assert "response_format" not in request
+    assert {t["function"]["name"] for t in request["tools"]} == {"search_passages", "get_passage"}
+    # the schema is in the prompt
+    assert any("JSON" in str(m.get("content")) for m in request["messages"])
 
 
 def test_a_runtime_without_an_openai_client_is_refused():
