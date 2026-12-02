@@ -251,6 +251,30 @@ def test_an_exporter_that_fails_never_fails_a_request_and_warns_once(tmp_path, c
     assert len(warnings) == 1 and "dropped" in warnings[0].getMessage()
 
 
+class FlakyExporter(SpanExporter):
+    """Cloud Trace going down, coming back, then going down again."""
+
+    def __init__(self) -> None:
+        self.down = True
+
+    def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
+        if self.down:
+            raise ConnectionError("trace backend unreachable")
+        return SpanExportResult.SUCCESS
+
+
+def test_a_second_outage_after_a_recovery_warns_again(tmp_path, caplog):
+    flaky = FlakyExporter()
+    rt, _, _ = traced(tmp_path, happy(), exporter=flaky)
+    with caplog.at_level(logging.WARNING, logger=tracing.__name__):
+        run(rt, {"ccn": "015009"}, Backend())  # down: one warning for the whole outage
+        flaky.down = False
+        run(rt, {"ccn": "015009"}, Backend())  # back up
+        flaky.down = True
+        run(rt, {"ccn": "015009"}, Backend())  # down again: warned again
+    assert len([r for r in caplog.records if r.name == tracing.__name__]) == 2
+
+
 def test_cloud_trace_with_no_credentials_runs_without_traces_and_warns_once(monkeypatch, caplog):
     import opentelemetry.exporter.cloud_trace as cloud_trace
     from google.auth.exceptions import DefaultCredentialsError

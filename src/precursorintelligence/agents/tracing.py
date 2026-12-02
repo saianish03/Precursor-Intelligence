@@ -21,8 +21,8 @@ quote the input).
 follows its parent's decision, so a trace is always whole.
 
 **Never at the user's cost:** spans are queued and sent from a background thread, so a request never waits on an
-export, and a full queue drops spans. Missing credentials at startup turn tracing off with one warning; an export
-that fails (Cloud Trace down) logs one warning and the spans are dropped. The span hook itself is guarded by the
+export, and a full queue drops spans. Missing credentials at startup turn tracing off with one warning; exports
+that fail (Cloud Trace down) log one warning per outage and their spans are dropped. The span hook itself is guarded by the
 runner (``runner._safe_span``).
 
 **On Cloud Run** the CPU is only allocated while a request runs (``cpu_idle = true``, request-based billing), so the
@@ -132,7 +132,7 @@ class TracingHooks(RunHooks):
 
 
 class _FailsQuietly(SpanExporter):
-    """An exporter that never raises and warns once when exports start failing (Cloud Trace down, a lost
+    """An exporter that never raises and warns once per outage when exports start failing (Cloud Trace down, a lost
     credential): the spans of a failed export are dropped."""
 
     def __init__(self, inner: SpanExporter, name: str) -> None:
@@ -144,7 +144,7 @@ class _FailsQuietly(SpanExporter):
         if not self._warned:
             self._warned = True
             log.warning(
-                "sending spans to %s failed (%s); they are dropped until it recovers (shown once)",
+                "sending spans to %s failed (%s); they are dropped until it recovers (shown once per outage)",
                 self._name,
                 why,
             )
@@ -157,6 +157,7 @@ class _FailsQuietly(SpanExporter):
             return self._failed(type(exc).__name__)
         if result is not SpanExportResult.SUCCESS:
             return self._failed("the export returned FAILURE")
+        self._warned = False  # recovered: the next outage warns again
         return result
 
     def shutdown(self) -> None:
@@ -174,7 +175,7 @@ class _FailsQuietly(SpanExporter):
 
 class _FirstOnly(logging.Filter):
     """Lets the first record through as a warning and drops the rest: the Cloud Trace exporter logs an error with a
-    traceback on every failed batch, and _FailsQuietly already says it once."""
+    traceback on every failed batch, and _FailsQuietly already says it once per outage."""
 
     def __init__(self) -> None:
         super().__init__()
