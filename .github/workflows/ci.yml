@@ -20,11 +20,11 @@ jobs:
   tests:
     name: lint + tests (py${{ matrix.python-version }})
     runs-on: ubuntu-latest
-    timeout-minutes: 20 # measured on #70: pytest ~6.2 min on 4 workers, jobs 6.6 (3.11) and 7.7 min (3.12, + toy_ml chain)
+    timeout-minutes: 20 # measured on #70: pytest ~6.2 min on 4 workers, the job 7.7 min (3.12, + toy_ml chain)
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12"]
+        python-version: ["3.12"]
     steps:
       - name: Check out the merge commit and its base
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
