@@ -11,7 +11,7 @@ can read its metadata.
 | `startup.sh` | The VM's startup script (metadata `startup-script`), idempotent, run at every boot: a persistent journal; formats the Postgres data disk only when it holds nothing, mounts it at `/mnt/disks/pgdata` and creates `data/` only then; makes Docker wait for that mount; installs Docker CE and Compose at pinned versions (held); installs the files below and enables the units. Log: `journalctl -u google-startup-scripts.service` |
 | `pi-deploy` | Runs the release that the instance metadata `pi-release` names (below, "Deploys"): `watch` (the service), `now [SHA]`, `status`, `pause`, `resume`. |
 | `pi-deploy.service` | Runs `pi-deploy watch`: deploys at boot, after the startup script, and whenever `pi-release` changes. Log: `journalctl -u pi-deploy` |
-| `pi-busy` | Exit 0 while a run of `PI_BUSY_DAGS` (default `cms_nh_pipeline cms_nh_ml`) is running or queued, an asset event is queued for one, or one of their tasks runs; runs of a paused DAG count only by a running task. 1 when idle (also when no scheduler runs); 2 when it can't tell. Used by `pi-deploy` (which adds the release check) and by `pi-down`. |
+| `pi-busy` | Exit 0 while a run of `PI_BUSY_DAGS` (default `cms_nh_pipeline cms_nh_ml cms_nh_agents`) is running or queued, an asset event is queued for one, or one of their tasks runs; runs of a paused DAG count only by a running task. 1 when idle (also when no scheduler runs); 2 when it can't tell. Used by `pi-deploy` (which adds the release check) and by `pi-down`. |
 | `pi-alert` | `pi-alert SUBJECT < BODY`: emails the alert recipients from the VM itself (subject prefix `[pi-airflow VM]`), with the settings in `/etc/precursor/.env`, or straight from Secret Manager when that file is missing or lacks them (e.g. before the first deploy). For failures outside Airflow. |
 | `pi-pg-backup` | Dumps `airflow`, `mlflow` and `precursor_meta` (`pg_dump -Fc`, over the Postgres container's local socket) to `gs://precursor-intel-mlops-backups/postgres/<db>/<UTC time>-<random>.dump`, the same name for all. Skips `mlflow` (and says so) while no release with MLflow has created it. Prints each dump's MD5. Exits 0 only when every dump uploaded. |
 | `pi-pg-restore` | `pi-pg-restore airflow\|mlflow\|precursor_meta <file.dump>`: restores a dump of that database into an **empty** database; refuses anything else (exit 2). |
@@ -49,7 +49,8 @@ can read its metadata.
   1. pulls the three images (unless they are already on the VM) and checks that each one's revision label is the sha;
   2. takes the compose bundle out of the Airflow image and writes the env file from Secret Manager, then checks them
      with `docker compose config -q`;
-  3. waits while a run of `cms_nh_pipeline`, `cms_nh_ml` or `cms_nh_release_check` is running or queued (`pi-busy`),
+  3. waits while a run of `cms_nh_pipeline`, `cms_nh_ml`, `cms_nh_agents` or `cms_nh_release_check` is running or
+     queued (`pi-busy`),
      with one email after 6 hours, unless nothing changes for the running containers (e.g. at a boot). To deploy
      during a run anyway, stop the scheduler first;
   4. puts the bundle in `/opt/precursor/compose/` and the env file in `/etc/precursor/.env` (root, mode 600), then
@@ -128,7 +129,8 @@ can read its metadata.
   - the VM has been up for 60 minutes, and no SSH connection was open in the last 60 minutes (a port forward to the
     Airflow UI counts). IAP keeps a connection open on the VM for about 10 minutes after you disconnect, so the VM
     stops about 70–85 minutes after the last session;
-  - no run of `cms_nh_pipeline` or `cms_nh_ml` is running or queued, no asset event is queued for one (`pi-busy`),
+  - no run of `cms_nh_pipeline`, `cms_nh_ml` or `cms_nh_agents` is running or queued, no asset event is queued for
+    one (`pi-busy`),
     and no pipeline task container runs. A release-check run doesn't count, but a running one is waited for;
   - no deploy is running, and deploys are not paused.
 - **Pausing it:** `sudo pi-deploy pause` pauses deploys and the idle shutdown together (e.g. for a restore); `sudo
@@ -137,7 +139,7 @@ can read its metadata.
   (at most every 6 hours) and it tries again 15 minutes later. A Postgres that isn't running has nothing to dump: it
   emails and stops anyway.
 - **A run that never ends keeps the VM up.** Every task has a time limit (60 min; `build_gold` 2 h) and each run
-  one too (`cms_nh_pipeline` 8 h, `cms_nh_ml` 4 h), so a hung run fails by itself; a timed-out pipeline run keeps its
+  one too (`cms_nh_pipeline` 8 h, `cms_nh_ml` and `cms_nh_agents` 4 h), so a hung run fails by itself; a timed-out pipeline run keeps its
   lock (`docs/AIRFLOW_PIPELINE.md` §9.4). Until then, once the VM has been up 6 hours with nobody on SSH, each check
   during a run emails `… the VM has been up 6+ hours and a run keeps it up` (at most every 6 hours): look in the
   Airflow UI and fail a hung run.

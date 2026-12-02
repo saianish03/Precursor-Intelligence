@@ -90,14 +90,18 @@ def test_wiring_and_trigger_rules(dag):
         "scored": {"score"},
         "publish": {"scored"},
         "monitor": {"publish", "score"},
-        "notify": {"decide", "monitor", "tune"},
+        "scores_ready": {"publish", "monitor"},
+        "notify": {"decide", "monitor", "tune", "scores_ready"},
         "mirror_metadata": {"notify", "start"},
     }
     rules = {t.task_id: t.trigger_rule for t in dag.tasks}
     for task_id in ("score", "monitor"):
         assert rules[task_id] == "none_failed_min_one_success"
     assert rules["notify"] == "none_failed"
-    assert [a.name for a in dag.get_task("publish").outlets] == ["cms_nh_scores"]
+    # emitted after monitor, which writes status/latest.json for cms_nh_agents; skipped with publish (all_success)
+    assert not dag.get_task("publish").outlets
+    assert [a.name for a in dag.get_task("scores_ready").outlets] == ["cms_nh_scores"]
+    assert rules["scores_ready"] == "all_success"
 
 
 def test_the_run_ends_with_the_metadata_mirror_as_a_teardown(dag):

@@ -48,7 +48,7 @@ SECRETS=(
   mlflow-db-password:MLFLOW_DB_PASSWORD
 )
 # What a deploy waits for. The release check counts here (a deploy would kill its task), unlike for the idle shutdown.
-BUSY_DAGS="cms_nh_pipeline cms_nh_ml cms_nh_release_check"
+BUSY_DAGS="cms_nh_pipeline cms_nh_ml cms_nh_agents cms_nh_release_check"
 
 log() { echo "pi-deploy: $*"; }
 err() { echo "pi-deploy: $*" >&2; }
