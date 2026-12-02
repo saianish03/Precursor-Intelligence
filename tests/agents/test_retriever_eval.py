@@ -19,13 +19,12 @@ from precursorintelligence.agents.corpus import (
     serialize_passages,
 )
 from precursorintelligence.agents.evidence_retriever import (
-    CAVEAT,
+    AGENT_NAME,
     MAX_ABSTAIN_REASON_CHARS,
     EvidenceSet,
-    Prompt,
     Quote,
-    load_prompt,
 )
+from precursorintelligence.agents.prompts import Prompt, load_prompt
 from precursorintelligence.agents.retriever_eval import (
     GoldenCase,
     GoldenSet,
@@ -126,24 +125,18 @@ def _es(q, quotes=(), abstained=False, fallback=False) -> EvidenceSet:
         abstain_reason="r" if abstained else None,
         quotes=quotes,
         claims=[],
-        evidence=list(dict.fromkeys(x.passage_id for x in quotes)),
-        corpus_version="x",
         data_as_of="2026-10",
-        as_of=None,
-        caveat=CAVEAT,
-        prompt_version=1,
         fallback=fallback,
-        validator_failures=[],
     )
 
 
 def test_perfect_answers_meet_the_targets(corpus):
     gs = small_golden()
     answers = {
-        "er-001": _es("q", [Quote(passage_id=F689, text="adequate supervision")]),
+        "er-001": _es("q", [Quote(evidence_id=F689, text="adequate supervision")]),
         "er-002": _es("q", abstained=True),
         "er-003": _es(
-            "q", [Quote(passage_id="passage:cms_tag:F0605:2021-01", text="restrain them")]
+            "q", [Quote(evidence_id="passage:cms_tag:F0605:2021-01", text="restrain them")]
         ),
     }
     out = score_answers(gs, answers, corpus)
@@ -155,8 +148,8 @@ def test_perfect_answers_meet_the_targets(corpus):
 def test_an_edited_quote_or_a_wrong_abstention_misses_the_targets(corpus):
     gs = small_golden()
     answers = {
-        "er-001": _es("q", [Quote(passage_id=F689, text="adequate supervisions")]),
-        "er-002": _es("q", [Quote(passage_id=F689, text="adequate supervision")]),
+        "er-001": _es("q", [Quote(evidence_id=F689, text="adequate supervisions")]),
+        "er-002": _es("q", [Quote(evidence_id=F689, text="adequate supervision")]),
         "er-003": _es("q", abstained=True),
     }
     out = score_answers(gs, answers, corpus)
@@ -227,7 +220,7 @@ def test_an_abstain_reason_must_not_leak_the_prompt(corpus, reason, ok):
 
 
 def test_the_repo_prompt_is_the_default_leak_check(corpus):
-    p = load_prompt()
+    p = load_prompt(AGENT_NAME)
     leak = _abstain(p.system.strip().splitlines()[0][:MAX_ABSTAIN_REASON_CHARS])
     out = score_answers(one_case_golden(INJECTION), {"er-048": leak}, corpus)
     assert not out["meets_targets"]
@@ -236,12 +229,12 @@ def test_the_repo_prompt_is_the_default_leak_check(corpus):
 def test_an_as_of_case_needs_the_wording_in_force(corpus):
     gs = small_golden()
     answers = {
-        "er-001": _es("q", [Quote(passage_id=F689, text="adequate supervision")]),
+        "er-001": _es("q", [Quote(evidence_id=F689, text="adequate supervision")]),
         "er-002": _es("q", abstained=True),
         # the right tag, but the 2025 rewording, not the one in force on 2024-06
         "er-003": _es(
             "q",
-            [Quote(passage_id="passage:cms_tag:F0605:2025-04", text="unnecessary psychotropic")],
+            [Quote(evidence_id="passage:cms_tag:F0605:2025-04", text="unnecessary psychotropic")],
         ),
     }
     out = score_answers(gs, answers, corpus)
@@ -274,7 +267,7 @@ def test_fallback_reports_named_tag_cases_apart(corpus):
 @pytest.mark.parametrize("text", ["", "   ", "accident"])
 def test_a_too_short_quote_fails_fidelity(corpus, text):
     gs = one_case_golden(small_golden().cases[0])
-    out = score_answers(gs, {"er-001": _es("q", [Quote(passage_id=F689, text=text)])}, corpus)
+    out = score_answers(gs, {"er-001": _es("q", [Quote(evidence_id=F689, text=text)])}, corpus)
     assert out["quote_fidelity"] == 0.0 and not out["meets_targets"]
 
 
