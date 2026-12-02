@@ -18,6 +18,8 @@ from precursorintelligence.agents.ledger import EvidenceLedger
 from precursorintelligence.agents.model_ops import (
     AGENT,
     CHECK_SECTION,
+    NOT_CHECKED,
+    UNVERIFIED,
     OpsReport,
     check_cites,
     check_states_gaps,
@@ -175,6 +177,9 @@ def b8():
         "It would be better to roll back to version 2.",
         "Better to retune before next month.",
         "It would be wiser to deploy the candidate.",
+        "Version 4 is the better choice to promote.",
+        "The safest path is a rollback to version 2.",
+        "Rolling back to version 2 makes sense.",
         # a fact phrased as a recommendation: the evidence's word is "requested"
         "The monitor recommends a retune because staffing_rating_fn drifted.",
     ],
@@ -200,6 +205,11 @@ def test_advice_to_act_on_the_model_fails_b8(b8, text):
         "Retuning was requested by the monitor.",
         "A person should check whether the lift drop holds next month.",
         "The lift would be better measured over more months.",
+        "It is worth noting that version 2 was promoted after all seven gates passed.",
+        "It would be better to check next month's drift before reading much into it.",
+        "I would check whether the lift drop holds in the next test month.",
+        "The cost was worth it: the deployed version passed its gates.",
+        "Nothing here says a rollback happened; version 2 has served since 2026-10.",
     ],
 )
 def test_facts_and_checks_pass_b8(b8, text):
@@ -242,6 +252,55 @@ def test_unverified_gold_is_a_fact_and_must_be_said(store):
         check_states_gaps(report("Version 3 is the champion.", **facts), None)
     check_states_gaps(report("This month's scores come from unverified gold.", **facts), None)
     check_states_gaps(report("The gold hasn't been verified.", **facts), None)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "This month's scores come from gold that isn't verified.",
+        "The gold is unverified.",
+        "The gold hasn't been verified.",
+        "The gold wasn't verified by the gate.",
+        "The gold was not yet verified.",
+        "The gold behind these scores was never verified.",
+        "The gold didn't pass the data checks.",
+        "It was published without passing the data checks.",
+        "The gold failed its verification.",
+        "Verification of the gold failed.",
+    ],
+)
+def test_ways_of_saying_the_gold_isnt_verified_are_accepted(text):
+    assert UNVERIFIED.search(text), text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The gold is verified.",
+        "The scores come from verified gold.",
+        "The gold passed the data checks.",
+        "Verification passed for this month's gold.",
+        "Version 2 passed all seven gates.",
+        "The gold has been verified since 2026-11.",
+    ],
+)
+def test_saying_the_gold_is_verified_doesnt_count(text):
+    assert not UNVERIFIED.search(text), text
+
+
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        ("Drift wasn't checked.", True),
+        ("Drift was not yet checked this month.", True),
+        ("Drift has never been checked for this build.", True),
+        ("Drift is unchecked.", True),
+        ("There is no drift data in this build.", True),
+        ("Drift was checked and nothing was flagged.", False),
+    ],
+)
+def test_ways_of_saying_drift_wasnt_checked(text, said):
+    assert bool(NOT_CHECKED.search(text)) is said, text
 
 
 def test_drift_not_checked_and_missing_files_are_said(store):

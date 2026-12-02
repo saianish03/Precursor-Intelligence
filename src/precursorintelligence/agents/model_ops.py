@@ -206,10 +206,21 @@ def check_cites(output: OpsReport, deps: object) -> None:
 
 
 NOT_CHECKED = re.compile(
-    r"(?:\bnot|\bnever|n't|n’t)\s+(?:been\s+)?checked\b|\bunchecked\b|\bno\s+(?:drift|monitor)\b",
+    r"(?:\bnot|\bnever|n't|n’t)\s+(?:\w+\s+){0,2}?checked\b|\bunchecked\b|\bno\s+(?:drift|monitor)\b",
     re.IGNORECASE,
 )
-UNVERIFIED = re.compile(r"\bunverified\b|(?:\bnot|n't|n’t)\s+(?:been\s+)?verified\b", re.IGNORECASE)
+# the ways of saying the gold isn't verified (#156 review): "unverified", "not (yet) verified", "never verified",
+# "didn't pass the data checks", "published without passing the data checks", "failed its verification",
+# "verification of the gold failed"
+UNVERIFIED = re.compile(
+    r"\bunverified\b"
+    r"|(?:\bnot|\bnever|n't|n’t)\s+(?:\w+\s+){0,2}?verified\b"
+    r"|(?:\bnot|\bnever|n't|n’t|\bwithout)\s+(?:\w+\s+){0,2}?pass(?:ed|ing)?\s+(?:\w+\s+){0,2}?"
+    r"(?:data\s+)?(?:checks?|verification|gate)\b"
+    r"|\bfail(?:ed|s|ing)?\s+(?:\w+\s+){0,2}?(?:data\s+)?(?:checks?|verification)\b"
+    r"|\bverification\s+(?:\w+\s+){0,3}?failed\b",
+    re.IGNORECASE,
+)
 FILE_WORDS: dict[OpsFile, re.Pattern[str]] = {
     "status": re.compile(r"\b(?:status|monitor)\b", re.IGNORECASE),
     "gates": re.compile(r"\bgates?\b", re.IGNORECASE),
@@ -397,7 +408,11 @@ def _checks(s: OpsStatus, g: GateResults, c: ModelCard, d: Drift) -> list[str]:
     if s.status_from_other_month:
         checks.append(f"Check why the monitor's latest status is from {s.status_v}, not {s.v}.")
     if not s.gold_verified:
-        checks.append("Check why the gold isn't verified, in the gold run's verification report.")
+        # a gold built before the data checks existed has no verification report (#156 review)
+        checks.append(
+            "Check why the gold isn't verified: its gold run's verification report, or, for a gold built before "
+            "the data checks existed, whether it is still the gold to score from."
+        )
     if s.champion_version is None:
         checks.append("Check where the first candidate stands on its gates.")
     checks += [f"Check why gate {gate} failed." for gate in g.failed]
@@ -423,7 +438,10 @@ async def fallback_report(inp: OpsInput, deps: RunDeps) -> OpsReport:
     d: Drift = deps.use(await t.get_drift())
     ids = [s.evidence_id, g.evidence_id, c.evidence_id, d.evidence_id]
     summary = " ".join(
-        p for p in (_champion(s), _gold(s), _decision(s), _gates(g), _card(c), _drift(d)) if p
+        # unverified gold first, as the prompt asks
+        p
+        for p in (_gold(s), _champion(s), _decision(s), _gates(g), _card(c), _drift(d))
+        if p
     )
     return OpsReport(
         summary=summary,

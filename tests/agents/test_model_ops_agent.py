@@ -314,6 +314,10 @@ def test_the_fallback_says_the_gold_isnt_verified(store):
     assert out.gold_verified is False
     assert "gold that isn't verified" in out.summary
     assert "Check why the gold isn't verified" in out.sections[0].body
+    assert out.summary.startswith(
+        "This month's scores come from gold that isn't verified"
+    )  # first, as the prompt says
+    assert "built before the data checks existed" in out.sections[0].body
 
 
 def test_the_fallback_doesnt_call_skew_a_fault_of_the_model(store):
