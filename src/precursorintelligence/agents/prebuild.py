@@ -40,7 +40,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -132,7 +132,8 @@ def brief_max_cost_usd(settings: AgentsSettings) -> float:
     listed price (§7: about $0.04 a run, so about $0.11 a brief)."""
     lim = settings.limits
     one_run = max(
-        settings.cost_usd(m, lim.input_tokens_limit, lim.output_tokens_limit) for m in settings.prices
+        settings.cost_usd(m, lim.input_tokens_limit, lim.output_tokens_limit)
+        for m in settings.prices
     )
     return (1 + lim.max_subagent_calls) * one_run
 
@@ -165,7 +166,8 @@ class PrebuildSummary:
     spend_stop_usd: float = 0.0
     failures: dict[str, str] = field(default_factory=dict)
     in_cache: list[str] = field(default_factory=list)  # built now or already cached
-    skipped_ccns: list[str] = field(default_factory=list)  # never started: the spend stop ended the job
+    # never started: the spend stop ended the job
+    skipped_ccns: list[str] = field(default_factory=list)
 
     @property
     def skipped(self) -> int:
@@ -221,7 +223,8 @@ async def prebuild_briefs(
         v=data.v, briefs=len(ccns), run_limit=limit.run_limit, spend_stop_usd=limit.spend_stop_usd
     )
     per_brief = brief_max_cost_usd(runtime.settings)
-    room = asyncio.Condition()  # guards in_flight; notified whenever a brief ends (its cost already added)
+    # guards in_flight; notified whenever a brief ends (its cost already added)
+    room = asyncio.Condition()
     in_flight = 0
 
     async def build(ccn: str) -> None:
@@ -257,7 +260,9 @@ async def prebuild_briefs(
             summary.in_cache.append(ccn)
         else:  # answered, but by the fallback model or on an uncacheable Agent 2 answer: not in the cache
             summary.failed += 1
-            summary.failures[ccn] = "answered, but not cacheable (the fallback model or Agent 2 answered)"
+            summary.failures[ccn] = (
+                "answered, but not cacheable (the fallback model or Agent 2 answered)"
+            )
             log.warning("prebuild-briefs: %s was answered but not cached", ccn)
 
     async def one(ccn: str) -> None:
@@ -272,10 +277,13 @@ async def prebuild_briefs(
     def fits() -> bool:
         return limit.cost_usd + (in_flight + 1) * per_brief <= limit.spend_stop_usd
 
+    def may_go_on() -> bool:  # a slot with room, or nothing in flight (then fits() decides)
+        return in_flight == 0 or (in_flight < concurrency and fits())
+
     tasks: list[asyncio.Task[None]] = []
     for i, ccn in enumerate(ccns):
         async with room:
-            await room.wait_for(lambda: in_flight == 0 or (in_flight < concurrency and fits()))
+            await room.wait_for(may_go_on)
             if not fits():  # nothing in flight and still no room: stop here
                 summary.skipped_ccns.extend(ccns[i:])
                 log.warning(
@@ -348,12 +356,14 @@ async def run_job(
     settings: AgentsSettings,
     plan: PrebuildPlan,
     *,
-    model: ModelPair,
+    model: ModelPair | Callable[[], ModelPair],
     cache: AnswerCache,
     hooks: RunHooks | None = None,
 ) -> PrebuildSummary:
     """The whole job: open the month in ``_current.json`` as the API does (``EvidenceHolder``, so the same
-    ``DataVersion``), pick the facilities, and pre-build their briefs on a runtime with the job's own limit."""
+    ``DataVersion``), pick the facilities, and pre-build their briefs on a runtime with the job's own limit.
+    ``model`` may be a factory, called only when there is a brief to build: with ``top`` and ``book_top_n`` 0 (the
+    DAG's local runs) the job needs no Vertex credentials and makes no call."""
     holder = EvidenceHolder(
         store,
         evidence_prefix,
@@ -365,9 +375,15 @@ async def run_job(
         ev.tools, ev.source, top=plan.top, book=plan.book, book_top_n=plan.book_top_n
     )
     limit = JobLimit(run_limit=run_limit(len(ccns), settings), spend_stop_usd=plan.spend_stop_usd)
+    if not ccns:
+        summary = PrebuildSummary(
+            v=ev.data.v, briefs=0, run_limit=0, spend_stop_usd=plan.spend_stop_usd
+        )
+        log.info(summary.line())
+        return summary
     runtime = Runtime(
         settings=settings,
-        model=model,
+        model=model if isinstance(model, ModelPair) else model(),
         cache=cache,
         counter=limit,
         hooks=hooks if hooks is not None else RunHooks(),

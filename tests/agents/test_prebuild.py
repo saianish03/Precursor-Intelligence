@@ -123,7 +123,8 @@ class BriefModel(ScriptedChatModel):
 
     failing: set[str] = set()
     delay_s: float = 0.0
-    usage: dict[str, int] | None = None  # the token counts every reply reports (default: the scripted model's)
+    # the token counts every reply reports (default: the scripted model's)
+    usage: dict[str, int] | None = None
     in_flight: int = 0
     max_in_flight: int = 0
 
@@ -341,7 +342,9 @@ BIG_REPLY = {"input_tokens": 60_000, "output_tokens": 4_000, "total_tokens": 64_
 
 
 def pricey(s: AgentsSettings, times: float = 10.0) -> AgentsSettings:
-    prices = {m: PriceCfg(input=p.input * times, output=p.output * times) for m, p in s.prices.items()}
+    prices = {
+        m: PriceCfg(input=p.input * times, output=p.output * times) for m, p in s.prices.items()
+    }
     return s.model_copy(update={"prices": prices})
 
 
@@ -351,7 +354,8 @@ def test_the_spend_stop_is_three_dollars_and_a_brief_at_its_most_is_one_plus_k_r
     lim, price = s.limits, s.price(s.model.primary)
     one_run = (lim.input_tokens_limit * price.input + lim.output_tokens_limit * price.output) / 1e6
     assert brief_max_cost_usd(s) == pytest.approx((1 + lim.max_subagent_calls) * one_run)
-    assert 0.04 < brief_max_cost_usd(s) < 0.15  # D3: about $0.12 for an Agent 1 run with k = 2 Agent 2 runs
+    # D3: about $0.12 for an Agent 1 run with k = 2 Agent 2 runs
+    assert 0.04 < brief_max_cost_usd(s) < 0.15
 
 
 def test_the_jobs_spend_stop_holds_and_skips_the_rest_in_order(store):
@@ -366,8 +370,9 @@ def test_the_jobs_spend_stop_holds_and_skips_the_rest_in_order(store):
     assert out.built > 0 and out.skipped > 0, out.line()
     assert (out.built + out.skipped, out.failed, out.fallback) == (len(ccns), 0, 0), out.failures
     assert out.cost_usd <= stop  # never past the stop, even with 5 briefs in flight
-    assert out.cost_usd + brief_max_cost_usd(s) > stop  # it stopped only when one more brief might not fit
-    assert out.skipped_ccns == ccns[out.built :]  # the list's tail: the demo book, first, is built first
+    # it stopped only when one more brief might not fit, and skipped the list's tail (the demo book goes first)
+    assert out.cost_usd + brief_max_cost_usd(s) > stop
+    assert out.skipped_ccns == ccns[out.built :]
     assert sorted(out.in_cache) == sorted(ccns[: out.built])
     assert out.as_dict()["skipped"] == out.skipped and out.as_dict()["spend_stop_usd"] == stop
     assert f"{out.skipped} skipped (the $3.00 spend stop)" in out.line()
@@ -408,7 +413,8 @@ def test_the_books_riskiest_then_the_months_top_riskiest(store):
     book = [ccn_of(3), ccn_of(55), "999999", ccn_of(2)]  # 55 is in the top 50; 999999 isn't scored
     ccns = asyncio.run(select_ccns(ev.tools, ev.source, top=50, book=book, book_top_n=2))
     assert ccns[:2] == [ccn_of(55), ccn_of(3)]  # the book's top 2 first, by p
-    assert ccns[2:] == [ccn_of(i) for i in range(60, 10, -1) if i != 55]  # then the month's, without 55 again
+    # then the month's, without 55 again
+    assert ccns[2:] == [ccn_of(i) for i in range(60, 10, -1) if i != 55]
     assert len(set(ccns)) == len(ccns)
     assert asyncio.run(select_ccns(ev.tools, ev.source, top=0, book=[], book_top_n=10)) == []
 
@@ -419,7 +425,8 @@ def test_the_demo_book_file_loads_normalized(tmp_path):
     assert load_demo_book(path) == ["01A193", "015009"]
     demo = load_demo_book("configs/demo_book.yaml")  # the repo's file
     assert len(demo) == len(set(demo)) >= 10
-    assert load_agents_settings().prebuild.book_top_n >= len(demo)  # every demo facility is pre-built
+    # every demo facility is pre-built
+    assert load_agents_settings().prebuild.book_top_n >= len(demo)
 
 
 def test_run_job_opens_the_current_month_and_caches_the_selection(store, tmp_path):
@@ -441,6 +448,19 @@ def test_run_job_opens_the_current_month_and_caches_the_selection(store, tmp_pat
     )
     assert (out.v, out.briefs, out.built, len(cache)) == (V, 4, 4, 4)
     assert out.run_limit == 4 * (1 + s.limits.max_subagent_calls)
+
+
+def test_with_nothing_to_brief_no_model_is_built(store):
+    # the DAG's local runs (--env dev): --top 0 --book-top-n 0, so no Vertex credentials and no call
+    write_evidence(store, SCORES)
+    s = load_agents_settings()
+    plan = PrebuildPlan.of(s.prebuild, top=0, book_top_n=0)
+
+    def no_model() -> ModelPair:
+        raise AssertionError("a model was built with nothing to brief")
+
+    out = asyncio.run(run_job(store, PREFIX, s, plan, model=no_model, cache=InMemoryAnswerCache()))
+    assert (out.v, out.briefs, out.runs, out.cost_usd, out.failed) == (V, 0, 0, 0.0, 0)
 
 
 def _env_file(root) -> str:

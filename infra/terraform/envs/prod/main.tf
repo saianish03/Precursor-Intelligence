@@ -555,7 +555,7 @@ module "agents_cache_bucket" {
   delete_after_days = 45
 }
 
-# sa-api is the only workload that writes the cache (L2): read, write, overwrite and delete (a rewrite needs delete),
+# sa-api and sa-pipeline (L11's pre-build, below) are the workloads that write the cache (L2): read, write, overwrite and delete (a rewrite needs delete),
 # no IAM rights on the objects. The storage client checks the bucket first, so legacyBucketReader as on the MLflow
 # bucket. (Project Owners and Editors, sa-tf-apply included, can still write any bucket.)
 resource "google_storage_bucket_iam_member" "api_cache" {
@@ -564,6 +564,23 @@ resource "google_storage_bucket_iam_member" "api_cache" {
   bucket = module.agents_cache_bucket.name
   role   = each.key
   member = "serviceAccount:${google_service_account.api.email}"
+}
+
+# L11's pre-build runs on the VM as sa-pipeline (decision 7, 2026-12-02: the VM rather than a Cloud Run job, to save
+# money): the cms_nh_agents DAG's prebuild_briefs task writes Agent 1's briefs into the same cache, with the same
+# rights as sa-api, and calls Vertex AI's gpt-oss endpoint (below). It never touches the daily counter objects.
+resource "google_storage_bucket_iam_member" "pipeline_cache" {
+  for_each = toset(["roles/storage.objectUser", "roles/storage.legacyBucketReader"])
+
+  bucket = module.agents_cache_bucket.name
+  role   = each.key
+  member = "serviceAccount:${google_service_account.pipeline.email}"
+}
+
+resource "google_project_iam_member" "pipeline_vertex_user" {
+  project = var.project_id
+  role    = "roles/aiplatform.user"
+  member  = "serviceAccount:${google_service_account.pipeline.email}"
 }
 
 # Vertex AI's gpt-oss endpoint (A2, with the service's own token), the JSON log lines (C2) and the spans for Cloud

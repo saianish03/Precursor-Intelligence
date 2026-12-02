@@ -2,7 +2,7 @@
 
 | File | Image / stack |
 |---|---|
-| `pipeline.Dockerfile` | `precursor-pipeline`: every data-pipeline and ML task (`precursor-ingest`, `precursor-pipeline bronze|silver|gold|ml`); extras `pipeline`, `ml`, `bias` |
+| `pipeline.Dockerfile` | `precursor-pipeline`: every data-pipeline and ML task (`precursor-ingest`, `precursor-pipeline bronze|silver|gold|ml`); extras `pipeline`, `ml`, `bias`, `agents` |
 | `airflow.Dockerfile` | `precursor-airflow`: Airflow 3.1.8 + the pinned Docker provider (4.6.1), the DAGs, the `precursorintelligence` package they import, and the compose bundle (`/opt/precursor/compose/`) the VM deploys from |
 | `mlflow.Dockerfile` | `precursor-mlflow`: the MLflow tracking server and registry (extra `mlflow-server`: mlflow, the GCS client, the Postgres driver); ML spec §16.1 |
 | `airflow-local/docker-compose.yaml` | Airflow (LocalExecutor) + Postgres (`airflow`, `precursor_meta`, `mlflow`) + docker-socket-proxy + MLflow (task network only; artifacts in `gs://precursor-intel-mlops-mlflow/artifacts/vm` on the VM). The same stack on a laptop and on the VM; a laptop sets its values in `.env` (`.env.example`) |

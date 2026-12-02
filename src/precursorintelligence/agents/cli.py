@@ -160,7 +160,7 @@ def prebuild_briefs_command(
                 prefix,
                 runtime_settings,
                 plan,
-                model=build_models(runtime_settings),
+                model=lambda: build_models(runtime_settings),  # only when there is a brief to build
                 cache=build_cache(runtime_settings),
                 hooks=JsonLogHooks(),
             )
