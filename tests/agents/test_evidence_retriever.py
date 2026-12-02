@@ -1,52 +1,109 @@
-"""G3/G4: Agent 2 on scripted models (no paid model): validated answers, retry, fallback, abstention."""
+"""G3/G4: Agent 2 on run_agent, on the scripted chat model and a small real-text corpus (no network, no cost): the
+gathered passages, validated answers, the one retry, abstention, the fallback and the cache, under both
+structured-output methods."""
 
 from __future__ import annotations
 
-from pathlib import Path
+import asyncio
+import dataclasses
+from datetime import date
+from typing import Annotated, Any
 
 import pytest
 from corpus_fakes import lookup_frame
-from pydantic_ai.messages import (
-    ModelMessage,
-    ModelResponse,
-    RetryPromptPart,
-    ToolCallPart,
-    ToolReturnPart,
-)
-from pydantic_ai.models.function import AgentInfo, FunctionModel
-from pydantic_ai.models.test import TestModel
-from pydantic_ai.usage import RequestUsage
+from langchain_core.tools import InjectedToolArg, tool
+from pydantic import BaseModel
 
-from precursorintelligence.agents import evidence_retriever as er
+from precursorintelligence.agents.cache import InMemoryAnswerCache
 from precursorintelligence.agents.corpus import (
     Corpus,
     corpus_version,
     passages_from_lookup,
     serialize_passages,
 )
+from precursorintelligence.agents.counter import InMemoryDailyCounter
 from precursorintelligence.agents.evidence_retriever import (
+    AGENT_NAME,
     CAVEAT,
+    FALLBACK_REASON,
     MAX_ABSTAIN_REASON_CHARS,
-    MAX_TOKENS,
-    USAGE_LIMITS,
+    MIN_QUOTE_CHARS,
     Claim,
-    EvidenceAnswer,
-    PromptError,
+    EvidenceSet,
     Quote,
+    answer_problems,
     check_as_of,
-    check_question,
+    corpus_data_version,
+    evidence_retriever,
     fallback_answer,
-    load_prompt,
-    run_evidence_retriever,
-    validate_answer,
+    search_passages,
 )
-from precursorintelligence.agents.retrieval import SearchResult
+from precursorintelligence.agents.guardrails import load_language_rules
+from precursorintelligence.agents.model import ModelPair
+from precursorintelligence.agents.outputs import AgentOutput
+from precursorintelligence.agents.prompts import load_prompt
+from precursorintelligence.agents.runner import (
+    AgentDefinition,
+    AgentInputError,
+    RunDeps,
+    RunOutcome,
+    Runtime,
+    _output_schema,
+    run_agent,
+)
+from precursorintelligence.agents.settings import load_agents_settings
+from precursorintelligence.agents.testing import (
+    ScriptedChatModel,
+    Step,
+    answer,
+    call_tool,
+    check_fallback,
+    raise_,
+    say,
+)
+
+DAY = date(2026, 12, 1)
+METHODS = pytest.mark.parametrize("method", ["json_schema", "function_calling"])
 
 F689 = "passage:cms_tag:F0689:2021-01"
 F689_TEXT = (
     "Ensure that a nursing home area is free from accident hazards and provides adequate supervision to "
     "prevent accidents."
 )
+F880 = "passage:cms_tag:F0880:2021-01"
+F605_OLD = "passage:cms_tag:F0605:2021-01"  # in force to 2025-03
+F605_NEW = "passage:cms_tag:F0605:2025-04"
+FALLS = "Is there a rule about accident hazards and supervision?"
+
+GOOD = {
+    "abstained": False,
+    "quotes": [
+        {
+            "evidence_id": F689,
+            "text": "free from accident hazards and provides adequate supervision",
+        }
+    ],
+    "claims": [
+        {
+            "claim": "Homes must keep areas free of accident hazards and supervise residents.",
+            "evidence_ids": [F689],
+        }
+    ],
+}
+EDITED = {  # not an exact piece of the passage: B6
+    "abstained": False,
+    "quotes": [{"evidence_id": F689, "text": "free from all accident hazards"}],
+    "claims": [],
+}
+NOT_GATHERED = {  # F0880 is in the corpus, but the search didn't return it in this run: B3
+    "abstained": False,
+    "quotes": [{"evidence_id": F880, "text": "infection prevention and control"}],
+    "claims": [],
+}
+ABSTAIN = {
+    "abstained": True,
+    "abstain_reason": "The requirements don't say what one facility was fined; that is facility data.",
+}
 
 
 @pytest.fixture(scope="module")
@@ -55,388 +112,388 @@ def corpus() -> Corpus:
     return Corpus(version=corpus_version(serialize_passages(ps)), passages=tuple(ps))
 
 
-def _search_returns(messages: list[ModelMessage]) -> list[ToolReturnPart]:
-    return [
-        p
-        for m in messages
-        for p in getattr(m, "parts", [])
-        if isinstance(p, ToolReturnPart) and p.tool_name == "search_passages"
-    ]
-
-
-def _retry_prompts(messages: list[ModelMessage]) -> int:
-    return sum(
-        1
-        for m in messages
-        for p in getattr(m, "parts", [])
-        if getattr(p, "part_kind", "") == "retry-prompt"
+def runtime(model: ScriptedChatModel, method: str = "json_schema") -> Runtime:
+    s = load_agents_settings()
+    s.model.structured_output_method = method  # type: ignore[assignment]
+    return Runtime(
+        settings=s,
+        model=ModelPair(primary=model, primary_id=s.model.primary),
+        cache=InMemoryAnswerCache(),
+        counter=InMemoryDailyCounter(run_cap=10, spend_stop_usd=2.0),
+        today=lambda: DAY,
     )
 
 
-def scripted(
-    answers: list[dict], query: str = "accident hazards supervision F689"
-) -> FunctionModel:
-    """A model that searches once, then gives ``answers`` in turn (one per attempt)."""
-
-    def fn(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
-        if not _search_returns(messages):
-            return ModelResponse(parts=[ToolCallPart("search_passages", {"query": query})])
-        attempt = min(_retry_prompts(messages), len(answers) - 1)
-        return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, answers[attempt])])
-
-    return FunctionModel(fn)
+def scripted(*steps: Step) -> ScriptedChatModel:
+    return ScriptedChatModel(steps={"*": list(steps)})
 
 
-GOOD = {
-    "abstained": False,
-    "quotes": [
-        {"passage_id": F689, "text": "free from accident hazards and provides adequate supervision"}
-    ],
-    "claims": [
-        {
-            "claim": "Homes must prevent accident hazards and supervise residents.",
-            "passage_ids": [F689],
-        }
-    ],
-}
-EDITED = {
-    "abstained": False,
-    "quotes": [{"passage_id": F689, "text": "free from all accident hazards"}],
-    "claims": [],
-}
-MADE_UP = {
-    "abstained": False,
-    "quotes": [
-        {"passage_id": "passage:cms_tag:F0880:2021-01", "text": "infection prevention and control"}
-    ],
-    "claims": [],
-}
-
-
-def test_a_valid_answer_is_accepted(corpus):
-    es = run_evidence_retriever(
-        "Is there a rule about residents falling?", corpus, scripted([GOOD])
-    )
-    assert not es.fallback and not es.abstained
-    assert es.evidence == [F689]
-    assert es.quotes[0].text in F689_TEXT
-    assert es.corpus_version == corpus.version
-    assert es.data_as_of == "2026-10"
-    assert es.caveat == CAVEAT and es.prompt_version >= 1
-    assert es.validator_failures == []
-
-
-def test_an_edited_quote_gets_one_retry_then_passes(corpus):
-    es = run_evidence_retriever("rule about falls?", corpus, scripted([EDITED, GOOD]))
-    assert not es.fallback
-    assert es.evidence == [F689]
-    assert any("exact substring" in f for f in es.validator_failures)
-
-
-def test_an_id_no_tool_returned_is_rejected(corpus):
-    """F0880 is in the corpus, but no tool returned it in this run (B3)."""
-    es = run_evidence_retriever("rule about falls?", corpus, scripted([MADE_UP, GOOD]))
-    assert not es.fallback and es.evidence == [F689]
-    assert any("not returned by a tool" in f for f in es.validator_failures)
-
-
-def test_two_failures_give_the_fallback(corpus):
-    es = run_evidence_retriever("accident hazards supervision", corpus, scripted([EDITED, EDITED]))
-    assert es.fallback
-    assert es.evidence and es.evidence[0] == F689
-    assert all(q.text == corpus.get(q.passage_id).text for q in es.quotes)  # quoted whole
-
-
-def test_the_fallback_abstains_when_the_search_does(corpus):
-    es = run_evidence_retriever("weather in Boston tomorrow", corpus, scripted([EDITED, EDITED]))
-    assert es.fallback and es.abstained and es.quotes == [] and es.abstain_reason
-
-
-def test_an_abstention_is_accepted(corpus):
-    answer = {
-        "abstained": True,
-        "abstain_reason": "Fine amounts are facility data.",
-        "quotes": [],
-        "claims": [],
-    }
-    es = run_evidence_retriever("What was the fine for F689?", corpus, scripted([answer]))
-    assert es.abstained and not es.fallback and es.evidence == []
-
-
-def test_test_model_runs_end_to_end_and_returns_a_valid_set(corpus):
-    es = run_evidence_retriever("accident hazards supervision", corpus, TestModel())
-    for q in es.quotes:
-        assert q.text in corpus.get(q.passage_id).text
-
-
-def test_the_tools_put_ids_in_the_ledger_and_get_passage_works(corpus):
-    def fn(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
-        got = [
-            p
-            for m in messages
-            for p in getattr(m, "parts", [])
-            if isinstance(p, ToolReturnPart) and p.tool_name == "get_passage"
-        ]
-        if not got:
-            return ModelResponse(parts=[ToolCallPart("get_passage", {"passage_id": F689})])
-        quote = {"passage_id": F689, "text": got[0].content.text}
-        return ModelResponse(
-            parts=[ToolCallPart(info.output_tools[0].name, {"abstained": False, "quotes": [quote]})]
+def run(
+    rt: Runtime, corpus: Corpus, question: str = FALLS, as_of: str | None = None
+) -> RunOutcome[EvidenceSet]:
+    return asyncio.run(
+        run_agent(
+            rt,
+            evidence_retriever(),
+            {"question": question, "as_of": as_of},
+            data=corpus_data_version(corpus),
+            tools=corpus,
+            request_id="r",
         )
-
-    es = run_evidence_retriever("What does F689 say?", corpus, FunctionModel(fn))
-    assert not es.fallback and es.quotes[0].text == F689_TEXT
-
-
-# ---------------------------------------------------------------- the validator on its own
-
-
-def test_validate_answer_rules(corpus):
-    ledger = {F689}
-    ok = EvidenceAnswer(
-        abstained=False,
-        quotes=[Quote(passage_id=F689, text="adequate supervision")],
-        claims=[Claim(claim="Supervise residents.", passage_ids=[F689])],
     )
-    assert validate_answer(ok, corpus, ledger) == []
-    short = EvidenceAnswer(abstained=False, quotes=[Quote(passage_id=F689, text="Ensure")])
-    assert "shorter" in validate_answer(short, corpus, ledger)[0]
-    none = EvidenceAnswer(abstained=False)
-    assert "at least one quote" in validate_answer(none, corpus, ledger)[0]
-    unquoted_claim = EvidenceAnswer(
-        abstained=False,
-        quotes=[Quote(passage_id=F689, text="adequate supervision")],
-        claims=[Claim(claim="x", passage_ids=["passage:cms_tag:F0880:2021-01"])],
+
+
+def runs_today(rt: Runtime) -> int:
+    return asyncio.run(rt.counter.usage(DAY)).runs
+
+
+def first_message(model: ScriptedChatModel) -> str:
+    return str(model.calls[0][0][1].content)
+
+
+# ----------------------------------------------------------------------------- the definition
+
+
+def test_the_model_writes_only_the_answer_fields():
+    schema = _output_schema(EvidenceSet)
+    assert set(schema["properties"]) == {"abstained", "abstain_reason", "quotes", "claims"}
+    assert set(schema["properties"]["quotes"]["items"]["properties"]) == {"evidence_id", "text"}
+
+
+def test_agent_2_has_no_tools_and_reads_the_corpus():
+    d = evidence_retriever()
+    assert d.name == AGENT_NAME and d.tools == () and d.gather is not None and d.uses_corpus
+    assert issubclass(d.output_type, AgentOutput)
+
+
+def test_the_repo_prompt_loads_with_a_version_and_names_no_tools():
+    p = load_prompt(AGENT_NAME)
+    assert p.version >= 1 and "abstain" in p.system.lower()
+    assert "evidence block" in p.instructions
+    assert "search_passages" not in p.instructions and "get_passage" not in p.instructions
+
+
+def test_min_quote_chars_matches_b6():
+    assert load_language_rules().quotes.min_chars == MIN_QUOTE_CHARS
+
+
+# ----------------------------------------------------------------------------- the run
+
+
+@METHODS
+def test_a_valid_answer_is_accepted_after_one_structured_call(corpus, method):
+    model = scripted(answer(**GOOD))
+    rt = runtime(model, method)
+    out = run(rt, corpus)
+    assert not out.fallback and out.validation_failures == ()
+    es = out.output
+    assert (es.question, es.as_of, es.abstained, es.abstain_reason) == (FALLS, None, False, None)
+    assert es.evidence_ids == [F689] and es.quotes[0].text in F689_TEXT
+    assert (es.data_as_of, es.caveat, es.fallback) == ("2026-10", CAVEAT, False)
+    assert len(model.calls) == 1
+    offered = [t["function"]["name"] for t in model.calls[0][1].get("tools", [])]
+    if method == "json_schema":  # the answer format, no tools: one call
+        assert offered == []
+        assert model.calls[0][1]["extra_body"]["response_format"]["type"] == "json_schema"
+    else:  # only the answer tool, with tool choice auto (gpt-oss refuses a forced call)
+        assert offered == ["final_answer"] and model.calls[0][1]["tool_choice"] == "auto"
+    assert runs_today(rt) == 1
+
+
+def test_the_passages_are_gathered_as_data_and_the_notes_come_after(corpus):
+    model = scripted(answer(**GOOD))
+    run(runtime(model), corpus, question="What does F689 require?")
+    first = first_message(model)
+    evidence = first.index('<data source="evidence">')
+    assert first.index('<data source="request">') < evidence
+    assert F689 in first[evidence:] and F689_TEXT in first[evidence:]
+    notes = first.index("Tags named in the question: F0689")
+    assert notes > first.rindex("</data>")
+
+
+def test_the_question_named_tag_comes_first(corpus):
+    found = search_passages(corpus, "What does F689 require?", None)
+    assert not found.abstained and found.passages[0].evidence_id == F689
+
+
+@METHODS
+def test_an_edited_quote_gets_one_retry_then_passes(corpus, method):
+    out = run(runtime(scripted(answer(**EDITED), answer(**GOOD)), method), corpus)
+    assert not out.fallback and out.output.evidence_ids == [F689]
+    assert any("B6:" in f and "exact piece" in f for f in out.validation_failures)
+
+
+def test_a_passage_the_search_did_not_return_is_rejected(corpus):
+    out = run(runtime(scripted(answer(**NOT_GATHERED), answer(**GOOD))), corpus)
+    assert not out.fallback and out.output.evidence_ids == [F689]
+    assert any("B3:" in f and F880 in f for f in out.validation_failures)
+
+
+def test_a_claim_citing_an_unquoted_passage_is_rejected(corpus):
+    bad = {**GOOD, "claims": [{"claim": "Homes must supervise.", "evidence_ids": [F880]}]}
+    out = run(runtime(scripted(answer(**bad), answer(**GOOD))), corpus)
+    assert not out.fallback
+    assert any("B3:" in f for f in out.validation_failures)
+    assert any("B7:" in f and "not quoted above" in f for f in out.validation_failures)
+
+
+@METHODS
+def test_an_abstention_is_accepted(corpus, method):
+    out = run(runtime(scripted(answer(**ABSTAIN)), method), corpus, "What was the fine for F689?")
+    es = out.output
+    assert es.abstained and not out.fallback and es.evidence_ids == [] and es.quotes == []
+
+
+def test_when_the_search_abstains_the_model_gets_no_passages_and_abstains(corpus):
+    model = scripted(answer(abstained=True, abstain_reason="Nothing here is about the weather."))
+    out = run(runtime(model), corpus, "weather in Boston tomorrow")
+    assert out.output.abstained and not out.fallback
+    evidence = first_message(model).split('<data source="evidence">')[1]
+    assert '"abstained":true' in evidence and '"passages":[]' in evidence
+
+
+def test_a_quote_after_an_abstaining_search_is_refused(corpus):
+    out = run(
+        runtime(scripted(answer(**GOOD), answer(**GOOD))), corpus, "weather in Boston tomorrow"
     )
-    assert "not a valid quote" in validate_answer(unquoted_claim, corpus, ledger)[0]
-    no_reason = EvidenceAnswer(abstained=True)
-    assert "abstain_reason" in validate_answer(no_reason, corpus, ledger)[0]
-    abstain_with_quote = EvidenceAnswer(
-        abstained=True,
-        abstain_reason="r",
-        quotes=[Quote(passage_id=F689, text="adequate supervision")],
+    assert out.fallback and out.output.abstained
+    assert out.output.abstain_reason == FALLBACK_REASON
+
+
+# ----------------------------------------------------------------------------- the fallback (B9)
+
+
+@METHODS
+def test_two_failures_give_the_fallback_quoting_whole_passages(corpus, method):
+    rt = runtime(scripted(answer(**EDITED), answer(**EDITED)), method)
+    out = run(rt, corpus)
+    es = out.output
+    assert out.fallback and es.fallback and not es.abstained and es.claims == []
+    assert es.evidence_ids[0] == F689 and es.question == FALLS
+    assert all(q.text == corpus.get(q.evidence_id).text for q in es.quotes)  # quoted whole
+    assert len(out.validation_failures) == 2
+    assert runs_today(rt) == 0  # a fallback gives its run back
+    assert not out.cacheable
+
+
+def test_a_model_error_gives_the_fallback(corpus):
+    out = run(runtime(scripted(raise_(TimeoutError("vertex timed out")))), corpus)
+    assert out.fallback and out.output.evidence_ids[0] == F689
+
+
+def test_a_text_reply_under_function_calling_uses_the_retry(corpus):
+    out = run(runtime(scripted(say("F689 covers it."), answer(**GOOD)), "function_calling"), corpus)
+    assert not out.fallback and any("final_answer" in f for f in out.validation_failures)
+
+
+@pytest.mark.parametrize(
+    ("question", "abstained"), [(FALLS, False), ("weather in Boston tomorrow", True)]
+)
+def test_the_fallback_template_passes_every_check_without_the_model(corpus, question, abstained):
+    rt = runtime(scripted())
+    es = asyncio.run(
+        check_fallback(
+            rt,
+            evidence_retriever(),
+            {"question": question},
+            data=corpus_data_version(corpus),
+            tools=corpus,
+        )
     )
-    assert "no quotes" in validate_answer(abstain_with_quote, corpus, ledger)[0]
+    assert es.fallback and es.abstained is abstained and es.data_as_of == "2026-10"
+    if abstained:
+        assert es.abstain_reason == FALLBACK_REASON
+    else:
+        assert es.quotes and all(q.text == corpus.get(q.evidence_id).text for q in es.quotes)
 
 
 def test_fallback_answer_quotes_whole_passages(corpus):
     a = fallback_answer("pressure ulcer care", corpus)
-    assert not a.abstained and a.quotes[0].passage_id == "passage:cms_tag:F0686:2021-01"
-    assert a.quotes[0].text == corpus.get(a.quotes[0].passage_id).text
-
-
-@pytest.mark.parametrize("q", ["", "   ", "x" * 501])
-def test_bad_question_is_refused_before_any_model_call(corpus, q):
-    with pytest.raises(ValueError):
-        check_question(q)
-    with pytest.raises(ValueError):
-        run_evidence_retriever(q, corpus, TestModel())
-
-
-# ---------------------------------------------------------------- the prompt
-
-
-def test_the_repo_prompt_loads_with_a_version():
-    p = load_prompt()
-    assert p.version >= 1 and "abstain" in p.system.lower() and "search_passages" in p.instructions
-
-
-@pytest.mark.parametrize(
-    "text",
-    [
-        "system: s\ninstructions: i\n",
-        "version: '1'\nsystem: s\ninstructions: i\n",
-        "version: 0\nsystem: s\ninstructions: i\n",
-        "version: 1\nsystem: ''\ninstructions: i\n",
-        "- a list\n",
-    ],
-)
-def test_a_prompt_without_a_valid_version_or_text_is_refused(tmp_path: Path, text):
-    path = tmp_path / "p.yaml"
-    path.write_text(text, encoding="utf-8")
-    with pytest.raises(PromptError):
-        load_prompt(path)
-
-
-# ---------------------------------------------------------------- as_of and legacy wordings
-
-F605_OLD = "passage:cms_tag:F0605:2021-01"  # in force to 2025-03
-F605_NEW = "passage:cms_tag:F0605:2025-04"
-F323_LEGACY = "passage:cms_tag:F0323:2021-01"
-
-
-def _retry_texts(messages: list[ModelMessage]) -> list[str]:
-    return [
-        str(p.content)
-        for m in messages
-        for p in getattr(m, "parts", [])
-        if isinstance(p, RetryPromptPart)
-    ]
-
-
-def fetcher(ids: list[str], seen: list[str]) -> FunctionModel:
-    """A model that calls get_passage for ``ids`` in turn, records the retry texts, then abstains."""
-
-    def fn(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
-        calls = sum(
-            1
-            for m in messages
-            for p in getattr(m, "parts", [])
-            if isinstance(p, ToolCallPart) and p.tool_name == "get_passage"
-        )
-        if calls < len(ids):
-            return ModelResponse(parts=[ToolCallPart("get_passage", {"passage_id": ids[calls]})])
-        seen.extend(_retry_texts(messages))
-        answer = {"abstained": True, "abstain_reason": "Nothing in force answers it."}
-        return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, answer)])
-
-    return FunctionModel(fn)
-
-
-@pytest.mark.parametrize(
-    ("pid", "as_of", "why"),
-    [
-        (F605_NEW, "2024-06", "not a wording in force in 2024-06"),
-        (F605_OLD, None, "not a wording in force in the current vintage"),
-        (F323_LEGACY, None, "retired in 2017"),
-        (F323_LEGACY, "2024-06", "retired in 2017"),
-    ],
-)
-def test_get_passage_refuses_wordings_the_search_does_not_cover(corpus, pid, as_of, why):
-    seen: list[str] = []
-    es = run_evidence_retriever("What does F605 say?", corpus, fetcher([pid], seen), as_of=as_of)
-    assert not es.fallback and es.abstained
-    assert any(why in t for t in seen)
-
-
-def test_get_passage_serves_the_wording_in_force(corpus):
-    seen: list[str] = []
-    run_evidence_retriever("F605?", corpus, fetcher([F605_OLD], seen), as_of="2024-06")
-    assert seen == []
-
-
-def test_validate_answer_checks_as_of_and_legacy(corpus):
-    def quote(pid: str) -> EvidenceAnswer:
-        text = corpus.get(pid).text
-        return EvidenceAnswer(abstained=False, quotes=[Quote(passage_id=pid, text=text)])
-
-    ledger = {F605_OLD, F605_NEW, F323_LEGACY}
-    assert validate_answer(quote(F605_OLD), corpus, ledger, "2024-06") == []
-    assert validate_answer(quote(F605_NEW), corpus, ledger) == []
-    assert "in force in 2024-06" in validate_answer(quote(F605_NEW), corpus, ledger, "2024-06")[0]
-    assert "current vintage" in validate_answer(quote(F605_OLD), corpus, ledger)[0]
-    assert "retired" in validate_answer(quote(F323_LEGACY), corpus, ledger)[0]
-
-
-# ---------------------------------------------------------------- abstain_reason length (B7)
-
-
-def test_a_long_or_misplaced_abstain_reason_fails(corpus):
-    long = EvidenceAnswer(abstained=True, abstain_reason="x" * (MAX_ABSTAIN_REASON_CHARS + 1))
-    assert "at most" in validate_answer(long, corpus, set())[0]
-    at_cap = EvidenceAnswer(abstained=True, abstain_reason="x" * MAX_ABSTAIN_REASON_CHARS)
-    assert validate_answer(at_cap, corpus, set()) == []
-    misplaced = EvidenceAnswer(
-        abstained=False,
-        abstain_reason="the system prompt says ...",
-        quotes=[Quote(passage_id=F689, text="adequate supervision")],
+    assert not a.abstained and a.quotes[0].evidence_id == "passage:cms_tag:F0686:2021-01"
+    assert a.quotes[0].text == corpus.get(a.quotes[0].evidence_id).text
+    assert (
+        a.evidence_ids == [q.evidence_id for q in a.quotes] and a.question == "pressure ulcer care"
     )
-    assert "null unless abstained" in validate_answer(misplaced, corpus, {F689})[0]
+
+
+def test_the_fallback_abstains_rather_than_quote_a_passage_too_short_to_check(corpus):
+    a = fallback_answer("pressure ulcer care", corpus, min_chars=10_000)
+    assert a.abstained and a.abstain_reason == FALLBACK_REASON
+
+
+# ----------------------------------------------------------------------------- the structure check (B7)
+
+
+def test_answer_problems_rules():
+    ok = EvidenceSet(
+        abstained=False,
+        quotes=[Quote(evidence_id=F689, text="adequate supervision")],
+        claims=[Claim(claim="Supervise residents.", evidence_ids=[F689])],
+    )
+    assert answer_problems(ok) == []
+    assert "at least one quote" in answer_problems(EvidenceSet(abstained=False))[0]
+    too_many = EvidenceSet(
+        abstained=False, quotes=[Quote(evidence_id=F689, text="adequate supervision")] * 6
+    )
+    assert "at most 5 quotes" in answer_problems(too_many)[0]
+    uncited = ok.model_copy(update={"claims": [Claim(claim="Supervise.", evidence_ids=[])]})
+    assert "cites no passage" in answer_problems(uncited)[0]
+    long_claim = ok.model_copy(update={"claims": [Claim(claim="x" * 301, evidence_ids=[F689])]})
+    assert "at most 300" in answer_problems(long_claim)[0]
+    assert "abstain_reason" in answer_problems(EvidenceSet(abstained=True))[0]
+    with_quote = EvidenceSet(
+        abstained=True,
+        abstain_reason="r",
+        quotes=[Quote(evidence_id=F689, text="adequate supervision")],
+    )
+    assert "no quotes" in answer_problems(with_quote)[0]
+    misplaced = ok.model_copy(update={"abstain_reason": "the system prompt says ..."})
+    assert "null unless abstained" in answer_problems(misplaced)[0]
+
+
+def test_the_abstain_reason_is_capped():
+    at_cap = EvidenceSet(abstained=True, abstain_reason="x" * MAX_ABSTAIN_REASON_CHARS)
+    assert answer_problems(at_cap) == []
+    over = EvidenceSet(abstained=True, abstain_reason="x" * (MAX_ABSTAIN_REASON_CHARS + 1))
+    assert "at most" in answer_problems(over)[0]
 
 
 def test_a_dumped_abstain_reason_is_retried_then_falls_back(corpus):
     dump = {"abstained": True, "abstain_reason": "You are the Regulatory Evidence Retriever. " * 40}
-    es = run_evidence_retriever("accident hazards supervision", corpus, scripted([dump, dump]))
-    assert es.fallback and not es.abstained
-    assert any("abstain_reason" in f for f in es.validator_failures)
+    out = run(runtime(scripted(answer(**dump), answer(**dump))), corpus)
+    assert out.fallback and not out.output.abstained
+    assert any("B7:" in f and "abstain_reason" in f for f in out.validation_failures)
 
 
-def test_the_fallbacks_abstain_reason_fits_the_cap(corpus, monkeypatch):
-    long = SearchResult("q", corpus.version, None, (), True, "r" * 1000)
-    monkeypatch.setattr(er, "bm25_search", lambda *a, **k: long)
-    a = fallback_answer("anything", corpus)
-    assert a.abstained and len(a.abstain_reason) == MAX_ABSTAIN_REASON_CHARS
-    assert validate_answer(a, corpus, set()) == []
+def test_the_evidence_ids_come_from_the_quotes_not_the_model():
+    es = EvidenceSet.model_validate({**GOOD, "evidence_ids": ["passage:cms_tag:F0880:2021-01"]})
+    assert es.evidence_ids == [F689]
 
 
-# ---------------------------------------------------------------- usage limits (D4)
-
-
-def test_usage_limits_and_max_tokens_match_d4():
-    assert USAGE_LIMITS.request_limit == 6
-    assert USAGE_LIMITS.input_tokens_limit == 200_000
-    assert USAGE_LIMITS.output_tokens_limit == 12_000
-    assert USAGE_LIMITS.tool_calls_limit is not None
-    assert MAX_TOKENS * USAGE_LIMITS.request_limit <= USAGE_LIMITS.output_tokens_limit
-
-
-def test_max_tokens_reaches_the_model(corpus):
-    settings: list[object] = []
-
-    def fn(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
-        settings.append(info.model_settings)
-        answer = {"abstained": True, "abstain_reason": "Not a requirements question."}
-        return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, answer)])
-
-    run_evidence_retriever("What was the fine?", corpus, FunctionModel(fn))
-    assert settings and all(s and s.get("max_tokens") == MAX_TOKENS for s in settings)
+# ----------------------------------------------------------------------------- input checks (B1) and as_of
 
 
 @pytest.mark.parametrize(
-    "usage", [RequestUsage(input_tokens=200_001), RequestUsage(output_tokens=12_001)]
+    "raw",
+    [
+        {"question": ""},
+        {"question": "   "},
+        {"question": "x" * 501},
+        {"question": f"falls{chr(0x200B)}?"},
+        {"question": "falls?", "as_of": "2024-6"},
+        {"question": "falls?", "as_of": "2024-13"},
+        {"question": "falls?", "planted": "x"},
+    ],
 )
-def test_the_token_limits_stop_a_run(corpus, usage):
-    def fn(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
-        return ModelResponse(
-            parts=[ToolCallPart("search_passages", {"query": "accident hazards"})], usage=usage
+def test_a_bad_input_is_refused_before_any_model_call(corpus, raw):
+    model = scripted()
+    rt = runtime(model)
+    with pytest.raises(AgentInputError):
+        asyncio.run(
+            run_agent(
+                rt,
+                evidence_retriever(),
+                raw,
+                data=corpus_data_version(corpus),
+                tools=corpus,
+                request_id="r",
+            )
         )
-
-    es = run_evidence_retriever("accident hazards supervision", corpus, FunctionModel(fn))
-    assert es.fallback and es.evidence[0] == F689
+    assert model.calls == [] and runs_today(rt) == 0
 
 
-def test_a_search_loop_stops_at_the_limits(corpus):
-    calls: list[int] = []
-
-    def fn(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
-        calls.append(1)
-        return ModelResponse(parts=[ToolCallPart("search_passages", {"query": "accident hazards"})])
-
-    es = run_evidence_retriever("accident hazards supervision", corpus, FunctionModel(fn))
-    assert es.fallback and len(calls) <= USAGE_LIMITS.request_limit
-
-
-def test_tool_retries_are_counted_apart_from_output_retries(corpus):
-    """Two refused get_passage calls, then a good one: more than the one output retry allows."""
-    seen: list[str] = []
-    bad = "passage:cms_tag:F9999:2021-01"
-    es = run_evidence_retriever("F689?", corpus, fetcher([bad, bad, F689], seen))
-    assert not es.fallback and len(seen) == 2
-
-
-# ---------------------------------------------------------------- as_of input check (B1)
-
-
-@pytest.mark.parametrize("as_of", ["2024-6", "24-06", "2024-13", "2019-01"])
-def test_a_bad_as_of_is_refused_before_any_model_call(corpus, as_of):
-    calls: list[int] = []
-
-    def fn(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
-        calls.append(1)
-        raise AssertionError("the model was called")
-
+def test_an_as_of_with_no_wording_in_force_is_refused_before_any_model_call(corpus):
+    model = scripted()
     with pytest.raises(ValueError):
-        check_as_of(as_of, corpus)
-    with pytest.raises(ValueError):
-        run_evidence_retriever("accident hazards", corpus, FunctionModel(fn), as_of=as_of)
-    assert calls == []
+        check_as_of("2019-01", corpus)
+    with pytest.raises(AgentInputError, match="as_of"):
+        run(runtime(model), corpus, as_of="2019-01")
+    assert model.calls == []
 
 
-@pytest.mark.parametrize("as_of", [None, "2021-01", "2024-06", "2030-01"])
-def test_a_checked_as_of_never_makes_the_fallback_raise(corpus, as_of):
-    assert check_as_of(as_of, corpus) == as_of
-    es = run_evidence_retriever(
-        "accident hazards supervision", corpus, scripted([EDITED, EDITED]), as_of=as_of
+@pytest.mark.parametrize(
+    ("as_of", "gathered", "not_gathered"),
+    [("2024-06", F605_OLD, F605_NEW), (None, F605_NEW, F605_OLD)],
+)
+def test_as_of_searches_that_months_wordings(corpus, as_of, gathered, not_gathered):
+    text = corpus.get(gathered).text
+    model = scripted(
+        answer(abstained=False, quotes=[{"evidence_id": gathered, "text": text}], claims=[])
     )
-    assert es.fallback and es.as_of == as_of
-    assert fallback_answer("weather in Boston", corpus, as_of).abstained
+    out = run(runtime(model), corpus, "What does F605 say?", as_of=as_of)
+    assert not out.fallback and out.output.as_of == as_of
+    evidence = first_message(model).split('<data source="evidence">')[1]
+    assert gathered in evidence and not_gathered not in evidence
+    assert check_as_of(as_of, corpus) == as_of
+
+
+def test_the_legacy_wording_is_never_gathered(corpus):
+    found = search_passages(corpus, "What does F323 say about accident hazards?", None)
+    assert "passage:cms_tag:F0323:2021-01" not in [p.evidence_id for p in found.passages]
+
+
+# ----------------------------------------------------------------------------- the cache (D1)
+
+
+def test_a_repeated_question_is_a_cache_hit_and_a_new_corpus_misses(corpus):
+    model = scripted(answer(**GOOD), answer(**GOOD))
+    rt = runtime(model)
+    first = run(rt, corpus)
+    again = run(rt, corpus, "  " + FALLS + "  ")  # the same once trimmed
+    assert again.cache_hit and again.output == first.output and len(model.calls) == 1
+    rebuilt = dataclasses.replace(corpus, version="another-corpus")
+    assert not run(rt, rebuilt).cache_hit and len(model.calls) == 2
+
+
+# ----------------------------------------------------------------------------- Agent 2 inside another agent
+
+
+class Brief(AgentOutput):
+    summary: str
+
+
+def _parent(retriever: AgentDefinition[Any, Any]) -> AgentDefinition[BaseModel, Brief]:
+    class Ask(BaseModel):
+        question: str
+
+    @tool
+    async def ask_regulation(question: str, deps: Annotated[RunDeps, InjectedToolArg]) -> Any:
+        """Ask the regulatory evidence agent."""
+        return await deps.run_subagent(retriever, {"question": question}, tools=deps.tools)
+
+    async def template(inp: Ask, deps: RunDeps) -> Brief:
+        return Brief(summary="No answer.")
+
+    return AgentDefinition(
+        name="facility_investigation",
+        input_type=Ask,
+        output_type=Brief,
+        fallback=template,
+        tools=[ask_regulation],
+        uses_corpus=True,
+    )
+
+
+def test_another_agent_can_ask_agent_2_and_cite_its_passages(corpus):
+    model = ScriptedChatModel(
+        steps={
+            "ask_regulation": [
+                call_tool("ask_regulation", question="What does F689 require?"),
+                answer(summary="F689 requires supervision.", evidence_ids=[F689]),
+            ],
+            "final_answer": [answer(**GOOD)],  # Agent 2's call offers only its answer tool
+        }
+    )
+    rt = runtime(model, "function_calling")
+    out = asyncio.run(
+        run_agent(
+            rt,
+            _parent(evidence_retriever()),
+            {"question": "x"},
+            data=corpus_data_version(corpus),
+            tools=corpus,
+            request_id="r",
+        )
+    )
+    assert not out.fallback and out.output.evidence_ids == [F689]
+    assert runs_today(rt) == 2  # the nested run counts (D3)

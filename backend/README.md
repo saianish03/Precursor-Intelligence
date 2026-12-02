@@ -14,7 +14,7 @@ backend/
     frontend.py    # serves frontend/dist when it exists
     routers/       # endpoints: health.py, evidence.py (K4)
     schemas/       # Pydantic request/response models (evidence.py)
-    services/      # calls into precursorintelligence.agents (evidence.py: Agent 2 until its port), BigQuery reads
+    services/      # calls into precursorintelligence.agents (evidence.py: Agent 2's corpus), BigQuery reads
 ```
 
 ## Endpoints
@@ -22,12 +22,12 @@ backend/
 | Method and path (under `/api/v1`) | Sign-in | What it does |
 |---|---|---|
 | `GET /health` | no | `{"status": "ok"}` for Cloud Run's health checks (K1) |
-| `POST /evidence/search` | yes, LLM (429 at the cap, 503 if the shared counter is down) | Agent 2, the Regulatory Evidence Retriever (K4): body `{"question": "...", "as_of": "YYYY-MM" or null}`, the question 1-500 characters; answers an `EvidenceSet` (exact quotes with passage IDs and the claims they support, or `abstained: true` with the reason, a 200 too) |
+| `POST /evidence/search` | yes, LLM (429 at the cap, 503 if the shared counter is down) | Agent 2, the Regulatory Evidence Retriever (K4): body `{"question": "...", "as_of": "YYYY-MM" or null}`, the question 1-500 characters; answers an `EvidenceSearchResponse`: Agent 2's `EvidenceSet` (exact quotes, each with its passage ID as `evidence_id`, and the claims they support; or `abstained: true` with the reason, a 200 too), plus `corpus_version`, `prompt_version` and `validation_failures` |
 
 `POST /evidence/search` reads the corpus `agents/corpus/_current.json` points at, in the object store of
-`configs/<PI_API_ENV>.yaml` (`dev` by default), on its first call. Agent 2 still runs on Pydantic AI, so it doesn't
-go through `run_llm` yet: `services/evidence.py` gives it the same runtime, answer cache, daily cap and `agent_run`
-log line (no `llm_call` lines until the port onto `run_agent`, after which the endpoint calls `run_llm`).
+`configs/<PI_API_ENV>.yaml` (`dev` by default), on its first call. It goes through `run_llm` like every LLM
+endpoint (the answer cache, the daily cap, the fallback, the `llm_call` and `agent_run` log lines); an `as_of` with
+no wording in force is a 400 before any model call.
 
 Tests: `tests/backend/`. Image: `docker/backend.Dockerfile` (`docker/README.md`): it runs
 `uvicorn backend.app.main:app --factory --host 0.0.0.0 --port $PORT` (8080 by default, as on Cloud Run) from `/app`,

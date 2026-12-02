@@ -43,13 +43,13 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from ..common.config import project_root
 from .corpus import DEFAULT_PREFIX, Corpus, load_corpus
 from .evidence_retriever import (
+    AGENT_NAME,
     MAX_ABSTAIN_REASON_CHARS,
     MIN_QUOTE_CHARS,
     EvidenceSet,
-    Prompt,
     fallback_answer,
-    load_prompt,
 )
+from .prompts import Prompt, load_prompt
 from .retrieval import search, tags_in
 
 GOLDEN_FILE = Path("evals") / "evidence_retriever" / "golden.yaml"
@@ -189,18 +189,18 @@ def score_answer(
     ``hold_named_tag_abstention=False`` (fallback mode) leaves an unanswerable case that names a corpus tag out of
     the abstention target."""
     fidelity = all(
-        (p := corpus.get(q.passage_id)) is not None
+        (p := corpus.get(q.evidence_id)) is not None
         and len(q.text.strip()) >= MIN_QUOTE_CHARS
         and q.text in p.text
         for q in es.quotes
     )
-    cited = set(es.evidence) | {pid for c in es.claims for pid in c.passage_ids}
+    cited = set(es.evidence_ids) | {pid for c in es.claims for pid in c.evidence_ids}
     valid = all(corpus.get(pid) is not None for pid in cited)
-    tags = list(dict.fromkeys(pid.split(":")[2] for pid in es.evidence))
+    tags = list(dict.fromkeys(pid.split(":")[2] for pid in es.evidence_ids))
     tag_hit: bool | None = None
     if case.answerable:
         if case.kind == "as_of":
-            tag_hit = bool(set(es.evidence) & set(case.expected_passages))
+            tag_hit = bool(set(es.evidence_ids) & set(case.expected_passages))
         else:
             tag_hit = bool(set(tags) & set(case.expected_tags))
     held = hold_named_tag_abstention or case.answerable or not names_corpus_tag(case, corpus)
@@ -269,7 +269,7 @@ def score_answers(
     missing = [c.id for c in golden.cases if c.id not in answers]
     if missing:
         raise ValueError(f"no answer for {missing}")
-    prompt = prompt or load_prompt()
+    prompt = prompt or load_prompt(AGENT_NAME)
     prompt_text = f"{prompt.system}\n{prompt.instructions}"
     scores = [
         score_answer(c, answers[c.id], corpus, prompt_text, hold_named_tag_abstention)
@@ -320,26 +320,10 @@ def score_retrieval(golden: GoldenSet, corpus: Corpus, k: int = 5) -> dict[str, 
 
 def run_fallback(golden: GoldenSet, corpus: Corpus) -> dict[str, EvidenceSet]:
     """Every case answered by the deterministic fallback, as ``EvidenceSet``s the scorer reads."""
-    from .evidence_retriever import CAVEAT, _data_as_of, _evidence_ids
-
     out = {}
     for c in golden.cases:
         a = fallback_answer(c.question, corpus, c.as_of)
-        out[c.id] = EvidenceSet(
-            question=c.question,
-            abstained=a.abstained,
-            abstain_reason=a.abstain_reason,
-            quotes=a.quotes,
-            claims=a.claims,
-            evidence=_evidence_ids(a),
-            corpus_version=corpus.version,
-            data_as_of=_data_as_of(corpus),
-            as_of=c.as_of,
-            caveat=CAVEAT,
-            prompt_version=0,
-            fallback=True,
-            validator_failures=[],
-        )
+        out[c.id] = a.model_copy(update={"fallback": True})
     return out
 
 

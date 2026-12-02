@@ -1,5 +1,5 @@
-"""K4 contract tests: ``POST /api/v1/evidence/search`` runs Agent 2 on a scripted Pydantic AI model and a small
-in-memory corpus, so no network, no object store and no paid model."""
+"""K4 contract tests: ``POST /api/v1/evidence/search`` runs Agent 2 through ``run_llm`` on the scripted chat model and a
+small in-memory corpus, so no network, no object store and no paid model."""
 
 from __future__ import annotations
 
@@ -10,13 +10,9 @@ from typing import Any
 
 import pytest
 from backend.app.main import create_app
-from backend.app.services.evidence import vertex_retriever_model
+from backend.app.schemas.evidence import EvidenceSearchResponse
 from backend.app.settings import ApiSettings
 from fastapi.testclient import TestClient
-from openai import AsyncOpenAI
-from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart, ToolReturnPart
-from pydantic_ai.models.function import AgentInfo, FunctionModel
-from pydantic_ai.models.openai import OpenAIChatModel
 
 from precursorintelligence.agents.cache import InMemoryAnswerCache
 from precursorintelligence.agents.corpus import (
@@ -25,13 +21,13 @@ from precursorintelligence.agents.corpus import (
     corpus_version,
     serialize_passages,
 )
-from precursorintelligence.agents.counter import InMemoryDailyCounter
-from precursorintelligence.agents.evidence_retriever import CAVEAT, EvidenceSet
+from precursorintelligence.agents.counter import CounterUnavailable, InMemoryDailyCounter
+from precursorintelligence.agents.evidence_retriever import CAVEAT, FALLBACK_REASON
 from precursorintelligence.agents.logline import JsonLogHooks
-from precursorintelligence.agents.model import ModelPair, build_chat_model
+from precursorintelligence.agents.model import ModelPair
 from precursorintelligence.agents.runner import Runtime
 from precursorintelligence.agents.settings import load_agents_settings
-from precursorintelligence.agents.testing import ScriptedChatModel
+from precursorintelligence.agents.testing import ScriptedChatModel, answer
 
 CLIENT_ID = "client-123.apps.googleusercontent.com"
 NOW = datetime(2026, 11, 29, 23, 0, 0, tzinfo=UTC)  # an hour before the counter's UTC day ends
@@ -70,12 +66,15 @@ CORPUS = Corpus(version=corpus_version(serialize_passages(PASSAGES)), passages=P
 GOOD = {
     "abstained": False,
     "quotes": [
-        {"passage_id": F689, "text": "free from accident hazards and provides adequate supervision"}
+        {
+            "evidence_id": F689,
+            "text": "free from accident hazards and provides adequate supervision",
+        }
     ],
     "claims": [
         {
             "claim": "Homes must keep areas free of accident hazards and supervise residents.",
-            "passage_ids": [F689],
+            "evidence_ids": [F689],
         }
     ],
 }
@@ -83,9 +82,9 @@ ABSTAIN = {
     "abstained": True,
     "abstain_reason": "The requirements don't say what a facility was fined; that is facility data.",
 }
-EDITED = {  # not an exact substring: refused by the quote-fidelity check (B6)
+EDITED = {  # not an exact piece of the passage: refused by the quote-fidelity check (B6)
     "abstained": False,
-    "quotes": [{"passage_id": F689, "text": "free from all accident hazards"}],
+    "quotes": [{"evidence_id": F689, "text": "free from all accident hazards"}],
     "claims": [],
 }
 
@@ -98,54 +97,34 @@ def fake_verifier(token: str) -> dict[str, Any]:
     return {"email": "ana@example.com", "email_verified": True, "aud": CLIENT_ID}
 
 
-class Script:
-    """A Pydantic AI model that searches once per run, then gives ``answers`` in turn (one per attempt)."""
+class UnreachableCounter(InMemoryDailyCounter):
+    """A shared counter that can't be reached (D3)."""
 
-    def __init__(self, answers: list[dict[str, Any]]) -> None:
-        self.answers = answers
-        self.calls = 0
-
-    def model(self) -> FunctionModel:
-        def fn(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
-            self.calls += 1
-            searched = any(
-                isinstance(p, ToolReturnPart) and p.tool_name == "search_passages"
-                for m in messages
-                for p in getattr(m, "parts", [])
-            )
-            if not searched:
-                return ModelResponse(
-                    parts=[ToolCallPart("search_passages", {"query": "accident hazards F689"})]
-                )
-            retries = sum(
-                1
-                for m in messages
-                for p in getattr(m, "parts", [])
-                if getattr(p, "part_kind", "") == "retry-prompt"
-            )
-            answer = self.answers[min(retries, len(self.answers) - 1)]
-            return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, answer)])
-
-        return FunctionModel(fn)
+    async def reserve_run(self, day: date) -> Any:
+        raise CounterUnavailable("gs://fake: unreachable")
 
 
 class Harness:
     def __init__(
-        self, tmp_path, answers: list[dict[str, Any]], *, run_cap: int = 5, docs: bool = False
+        self,
+        tmp_path,
+        answers: list[dict[str, Any]],
+        *,
+        run_cap: int = 5,
+        docs: bool = False,
+        counter: InMemoryDailyCounter | None = None,
     ) -> None:
-        self.script = Script(answers)
+        # each answer is one model call: Agent 2 makes one structured call per attempt
+        self.model = ScriptedChatModel(steps={"*": [answer(**a) for a in answers]})
         self.lines: list[dict[str, Any]] = []
         self.corpus_loads = 0
         settings = load_agents_settings()
-        self.counter = InMemoryDailyCounter(run_cap=run_cap, spend_stop_usd=2.0)
+        self.counter = counter or InMemoryDailyCounter(run_cap=run_cap, spend_stop_usd=2.0)
 
         def runtime() -> Runtime:
             return Runtime(
                 settings=settings,
-                # unused by Agent 2 (the scripted Pydantic AI model below answers); nothing may call it
-                model=ModelPair(
-                    primary=ScriptedChatModel(steps={"*": []}), primary_id=settings.model.primary
-                ),
+                model=ModelPair(primary=self.model, primary_id=settings.model.primary),
                 cache=InMemoryAnswerCache(),
                 counter=self.counter,
                 hooks=JsonLogHooks(write=lambda text: self.lines.append(json.loads(text))),
@@ -168,14 +147,20 @@ class Harness:
                 runtime_factory=runtime,
                 now=lambda: NOW,
                 corpus_factory=corpus,
-                retriever_model=lambda rt: self.script.model(),
             ),
             raise_server_exceptions=False,
         )
 
+    @property
+    def calls(self) -> int:
+        return len(self.model.calls)
+
     def post(self, body: Any, token: str | None = "good"):
         headers = {"Authorization": f"Bearer {token}"} if token else {}
         return self.client.post(URL, json=body, headers=headers)
+
+    def runs(self) -> list[dict[str, Any]]:
+        return [line for line in self.lines if line["event"] == "agent_run"]
 
 
 def error_of(response) -> dict[str, Any]:
@@ -186,7 +171,8 @@ def error_of(response) -> dict[str, Any]:
     return body["error"]
 
 
-QUESTION = {"question": "Is there a rule about residents falling?"}
+# names its tag, so the search finds F0689 first even on this two-passage corpus
+QUESTION = {"question": "What does F689 say about accident hazards and supervision?"}
 
 # ----------------------------------------------------------------------------- sign-in
 
@@ -197,7 +183,7 @@ def test_no_token_or_a_bad_token_is_a_401_with_no_model_call(tmp_path, token):
     r = h.post(QUESTION, token=token)
     assert r.status_code == 401
     assert error_of(r)["code"] in {"unauthenticated", "invalid_token"}
-    assert h.script.calls == 0 and h.corpus_loads == 0
+    assert h.calls == 0 and h.corpus_loads == 0
 
 
 # ----------------------------------------------------------------------------- input checks (B1)
@@ -225,47 +211,52 @@ def test_bad_input_is_a_400_naming_the_field_without_echoing_it(tmp_path, body, 
     error = error_of(r)
     assert error["code"] == "invalid_request" and field in error["message"]
     assert SECRET not in r.text and "steal" not in r.text
-    assert h.script.calls == 0
+    assert h.calls == 0
 
 
 def test_an_as_of_with_no_wording_in_force_is_a_400_before_any_model_call(tmp_path):
     h = Harness(tmp_path, [GOOD])
-    r = h.post({"question": "falls?", "as_of": "2015-01"})
+    r = h.post({**QUESTION, "as_of": "2015-01"})
     assert r.status_code == 400
     error = error_of(r)
     assert error["code"] == "invalid_input" and "as_of" in error["message"]
     assert "2015-01" not in r.text
-    assert h.script.calls == 0 and h.lines == []
+    assert h.calls == 0 and h.lines == []
+    assert asyncio.run(h.counter.usage(TODAY)).runs == 0
 
 
 # ----------------------------------------------------------------------------- answers
 
 
-def test_the_happy_path_is_a_200_with_the_evidence_set_and_one_log_line(tmp_path):
+def test_the_happy_path_is_a_200_with_the_evidence_set_and_its_log_lines(tmp_path):
     h = Harness(tmp_path, [GOOD])
     r = h.post(QUESTION)
     assert r.status_code == 200
     body = r.json()
-    assert set(body) == set(EvidenceSet.model_fields)
-    es = EvidenceSet.model_validate(body)
+    assert set(body) == set(EvidenceSearchResponse.model_fields)
+    es = EvidenceSearchResponse.model_validate(body)
     assert es.question == QUESTION["question"]
     assert not es.abstained and es.abstain_reason is None and not es.fallback
     assert [q.model_dump() for q in es.quotes] == GOOD["quotes"]
-    assert es.claims[0].passage_ids == [F689] and es.evidence == [F689]
+    assert es.claims[0].evidence_ids == [F689] and es.evidence_ids == [F689]
     assert es.corpus_version == CORPUS.version and es.data_as_of == "2026-10" and es.as_of is None
-    assert es.caveat == CAVEAT and es.prompt_version >= 1 and es.validator_failures == []
+    assert es.caveat == CAVEAT and es.prompt_version >= 1 and es.validation_failures == []
 
-    [line] = h.lines
-    assert line["event"] == "agent_run" and line["agent"] == "evidence_retriever"
-    assert line["outcome"] == "answered" and line["request_id"] == r.headers["X-Request-ID"]
-    assert line["requests"] == h.script.calls == 2 and line["cost_usd"] > 0
+    # one llm_call line per model call and one agent_run line, each with the request id (C2)
+    rid = r.headers["X-Request-ID"]
+    assert [line["event"] for line in h.lines] == ["llm_call", "agent_run"]
+    assert all(
+        line["request_id"] == rid and line["agent"] == "evidence_retriever" for line in h.lines
+    )
+    [run] = h.runs()
+    assert run["outcome"] == "answered" and run["requests"] == h.calls == 1 and run["cost_usd"] > 0
 
 
 def test_the_run_counts_against_the_day_and_its_cost_is_added(tmp_path):
     h = Harness(tmp_path, [GOOD])
     assert h.post(QUESTION).status_code == 200
     day = asyncio.run(h.counter.usage(TODAY))
-    assert day.runs == 1 and day.cost_usd == pytest.approx(h.lines[-1]["cost_usd"])
+    assert day.runs == 1 and day.cost_usd == pytest.approx(h.runs()[-1]["cost_usd"])
 
 
 def test_an_as_of_searches_that_months_wordings(tmp_path):
@@ -280,24 +271,34 @@ def test_an_abstention_is_a_normal_200(tmp_path):
     assert r.status_code == 200
     body = r.json()
     assert body["abstained"] is True and body["abstain_reason"] == ABSTAIN["abstain_reason"]
-    assert body["quotes"] == [] and body["claims"] == [] and body["evidence"] == []
+    assert body["quotes"] == [] and body["claims"] == [] and body["evidence_ids"] == []
     assert body["fallback"] is False
 
 
 def test_two_rejected_answers_give_the_fallback_and_its_run_back(tmp_path):
-    h = Harness(tmp_path, [EDITED, EDITED])
-    r = h.post({"question": "accident hazards supervision"})
+    h = Harness(tmp_path, [EDITED, EDITED, EDITED, EDITED])
+    r = h.post(QUESTION)
     assert r.status_code == 200
     body = r.json()
-    # the search alone answers (on this two-passage corpus BM25 abstains, which is still a 200)
-    assert body["fallback"] is True and body["validator_failures"]
-    assert h.lines[-1]["outcome"] == "fallback" and h.lines[-1]["fallback"] is True
+    # the search alone answers: F0689's passage, quoted whole
+    assert body["fallback"] is True and len(body["validation_failures"]) == 2
+    assert body["quotes"][0] == {"evidence_id": F689, "text": F689_TEXT}
+    assert h.runs()[-1]["outcome"] == "fallback" and h.runs()[-1]["fallback"] is True
     day = asyncio.run(h.counter.usage(TODAY))
     assert day.runs == 0 and day.cost_usd > 0  # the run is given back; its cost stays
     # a fallback is never cached: asking again runs the model again
-    calls = h.script.calls
-    assert h.post({"question": "accident hazards supervision"}).json()["fallback"] is True
-    assert h.script.calls > calls
+    calls = h.calls
+    assert h.post(QUESTION).json()["fallback"] is True
+    assert h.calls > calls
+
+
+def test_the_fallback_abstains_when_the_search_does(tmp_path):
+    h = Harness(tmp_path, [GOOD, GOOD])  # quotes a passage the search didn't return: B3, twice
+    r = h.post({"question": "weather in Boston tomorrow"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["fallback"] is True and body["abstained"] is True
+    assert body["abstain_reason"] == FALLBACK_REASON and body["quotes"] == []
 
 
 # ----------------------------------------------------------------------------- the cache and the daily cap
@@ -306,29 +307,39 @@ def test_two_rejected_answers_give_the_fallback_and_its_run_back(tmp_path):
 def test_a_repeated_search_is_a_cache_hit_with_no_model_call(tmp_path):
     h = Harness(tmp_path, [GOOD])
     first = h.post(QUESTION)
-    calls = h.script.calls
+    calls = h.calls
     again = h.post({"question": "  " + QUESTION["question"] + "  "})  # the same once trimmed
     assert again.status_code == 200 and again.json() == first.json()
-    assert h.script.calls == calls and h.lines[-1]["outcome"] == "cache_hit"
+    assert h.calls == calls and h.runs()[-1]["outcome"] == "cache_hit"
     assert h.corpus_loads == 1
 
 
 def test_over_the_daily_cap_is_a_429_with_retry_after_and_no_model_call(tmp_path):
     h = Harness(tmp_path, [GOOD], run_cap=1)
     assert h.post(QUESTION).status_code == 200
-    calls = h.script.calls
+    calls = h.calls
     r = h.post({"question": "What does F880 require for infection control?"})
     assert r.status_code == 429
     error = error_of(r)
     assert error["code"] == "daily_cap" and "daily limit" in error["message"]
     assert error["retry_after_s"] == 3600 and r.headers["Retry-After"] == "3600"
-    assert h.script.calls == calls
-    assert h.lines[-1]["outcome"] == "capped"
+    assert h.calls == calls
+    assert h.runs()[-1]["outcome"] == "capped"
     # a cache hit is free, so it is still served over the cap
     assert h.post(QUESTION).status_code == 200
 
 
-# ----------------------------------------------------------------------------- the OpenAPI document and the model
+def test_when_the_shared_counter_cant_be_reached_it_is_a_503_and_no_model_call(tmp_path):
+    h = Harness(tmp_path, [GOOD], counter=UnreachableCounter(run_cap=5, spend_stop_usd=2.0))
+    r = h.post(QUESTION)
+    assert r.status_code == 503
+    assert error_of(r)["code"] == "daily_cap_unavailable"
+    assert h.calls == 0
+    [run] = h.runs()
+    assert run["outcome"] == "error" and "CounterUnavailable" in run["error"]
+
+
+# ----------------------------------------------------------------------------- the OpenAPI document
 
 
 def test_the_openapi_document_has_the_endpoint_with_sign_in_and_the_429(tmp_path):
@@ -336,42 +347,16 @@ def test_the_openapi_document_has_the_endpoint_with_sign_in_and_the_429(tmp_path
     op = doc["paths"][URL]["post"]
     assert op["security"] == [{"GoogleIdToken": []}]
     error_ref = {"$ref": "#/components/schemas/ErrorBody"}
-    for code in ("400", "401", "403", "429", "500"):
+    for code in ("400", "401", "403", "429", "500", "503"):
         assert op["responses"][code]["content"]["application/json"]["schema"] == error_ref, code
     assert "422" not in op["responses"]
     ok = op["responses"]["200"]["content"]["application/json"]["schema"]
-    assert ok == {"$ref": "#/components/schemas/EvidenceSet"}
+    assert ok == {"$ref": "#/components/schemas/EvidenceSearchResponse"}
+    response = doc["components"]["schemas"]["EvidenceSearchResponse"]
+    # the stamped fields the model never sees are part of the API's contract
+    assert set(response["properties"]) == set(EvidenceSearchResponse.model_fields)
     request = doc["components"]["schemas"]["EvidenceSearchRequest"]
     assert set(request["properties"]) == {"question", "as_of"}
-
-
-def test_agent_2_uses_the_runtimes_primary_model_on_its_own_openai_client():
-    settings = load_agents_settings()
-    client = AsyncOpenAI(base_url="https://vertex.invalid/v1", api_key="unused")  # never called
-    runtime = Runtime(
-        settings=settings,
-        model=ModelPair(
-            primary=build_chat_model(settings.model.primary, client),
-            primary_id=settings.model.primary,
-        ),
-        cache=InMemoryAnswerCache(),
-        counter=InMemoryDailyCounter(run_cap=1, spend_stop_usd=1.0),
-    )
-    model = vertex_retriever_model(runtime)
-    assert isinstance(model, OpenAIChatModel) and model.model_name == settings.model.primary
-    assert model.client is client
-
-
-def test_a_runtime_without_an_openai_client_is_refused():
-    settings = load_agents_settings()
-    runtime = Runtime(
-        settings=settings,
-        model=ModelPair(primary=ScriptedChatModel(steps={}), primary_id=settings.model.primary),
-        cache=InMemoryAnswerCache(),
-        counter=InMemoryDailyCounter(run_cap=1, spend_stop_usd=1.0),
-    )
-    with pytest.raises(RuntimeError, match="OpenAI client"):
-        vertex_retriever_model(runtime)
 
 
 # --- the corpus on Cloud Run: only the env's object_store block is read --------------------------------------------
