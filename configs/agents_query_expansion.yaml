@@ -51,7 +51,7 @@ terms:
   - when: [wander, wanders, wandering, wandered, wanders off, wandered off, elope, elopes, eloped, elopement,
            elopements, gets lost, got lost, walk out, walks out, walked out, run away, runs away, ran away]
     add: adequate supervision prevent accidents
-  - when: [complain, complains, complaining, complained, complaint, complaints, punish, punished, punishment,
+  - when: [complain, complains, complaining, complained, complaint, complaints,
            retaliate, retaliated, retaliation, get back at]
     add: grievances reprisal
   - when: [be told, been told, are told, is told, get told, tell them, tell him, tell her, tell my, explain to,
