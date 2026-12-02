@@ -17,8 +17,10 @@ gives the endpoint what ``run_llm`` gives every other LLM endpoint, on the app's
   ``DailyCapReached``, which the app answers with its 429 (``CounterUnavailable``, when the shared counter can't
   count the run, is its 503). A fallback gives its run back; the run's estimated cost
   (C3, ``settings.cost_usd``) is added either way;
-- **the log line** (C2): one ``agent_run`` line through ``runtime.hooks`` with the request id. Pydantic AI's calls
-  aren't seen one by one, so there are no ``llm_call`` lines for this agent until the port.
+- **the log lines** (C2): one ``agent_run`` line through ``runtime.hooks`` with the request id and, for a run that
+  called the model, one ``llm_call`` line with the run's totals (``call: 1``, ``phase: "answer"``), so C4's call
+  and spend metrics and the spend alert, which sum ``llm_call`` lines, include Agent 2. Pydantic AI's calls aren't
+  seen one by one, so it is one line per run until the port brings a line per call.
 
 The model is the runtime's primary model, through the same OpenAI client (and Google token) LangChain uses, with no
 fallback model: Agent 2 has its own deterministic fallback answer (B9). This module goes when the port lands; the
@@ -53,7 +55,7 @@ from precursorintelligence.agents.evidence_retriever import (
     load_prompt,
 )
 from precursorintelligence.agents.guardrails import rules_digest
-from precursorintelligence.agents.runner import RunLog, Runtime, _safe_hook
+from precursorintelligence.agents.runner import CallLog, RunLog, Runtime, _safe_hook
 
 from ..errors import ApiError
 from ..request_id import request_id_of
@@ -149,15 +151,17 @@ def install_retriever(
     app.state.retriever = RetrieverHolder(corpus_factory, model_factory)
 
 
-def _cost_usd(runtime: Runtime, usage: RunUsage) -> tuple[int, int, float]:
-    """The run's tokens and estimated cost on the primary model. A run whose calls reported no tokens is priced at
-    its limits, never at $0, so it can't slip past the spend stop (as ``run_agent`` does)."""
+def _cost_usd(runtime: Runtime, usage: RunUsage) -> tuple[int, int, float, bool]:
+    """The run's tokens, estimated cost on the primary model, and whether the tokens are an estimate. A run whose
+    calls reported no tokens is priced at its limits, never at $0, so it can't slip past the spend stop (as
+    ``run_agent`` does)."""
     tokens_in, tokens_out = usage.input_tokens, usage.output_tokens
-    if usage.requests and not (tokens_in or tokens_out):
+    estimated = bool(usage.requests and not (tokens_in or tokens_out))
+    if estimated:
         tokens_in = USAGE_LIMITS.input_tokens_limit or 0
         tokens_out = usage.requests * MAX_TOKENS
     model = runtime.settings.model.primary
-    return tokens_in, tokens_out, runtime.settings.cost_usd(model, tokens_in, tokens_out)
+    return tokens_in, tokens_out, runtime.settings.cost_usd(model, tokens_in, tokens_out), estimated
 
 
 async def search_evidence(request: Request, body: EvidenceSearchRequest) -> EvidenceSet:
@@ -174,7 +178,28 @@ async def search_evidence(request: Request, body: EvidenceSearchRequest) -> Evid
         failures: list[str] | None = None,
         error: str | None = None,
     ) -> float:
-        tokens_in, tokens_out, cost = _cost_usd(runtime, usage) if usage else (0, 0, 0.0)
+        tokens_in, tokens_out, cost, estimated = (
+            _cost_usd(runtime, usage) if usage else (0, 0, 0.0, False)
+        )
+        latency_ms = (time.perf_counter() - started) * 1000
+        if usage and usage.requests:
+            call = CallLog(
+                agent=AGENT_NAME,
+                prompt_version=prompt.version,
+                model=runtime.settings.model.primary,
+                request_id=rid,
+                parent=None,
+                call=1,
+                phase="answer",
+                input_tokens=tokens_in,
+                output_tokens=tokens_out,
+                cost_usd=cost,
+                latency_ms=latency_ms,
+                estimated=estimated,
+                tool_calls=usage.tool_calls,
+                error=error,
+            )
+            _safe_hook("call", runtime.hooks.call, call)
         line = RunLog(
             agent=AGENT_NAME,
             prompt_version=prompt.version,
@@ -188,7 +213,7 @@ async def search_evidence(request: Request, body: EvidenceSearchRequest) -> Evid
             input_tokens=tokens_in,
             output_tokens=tokens_out,
             cost_usd=cost,
-            latency_ms=(time.perf_counter() - started) * 1000,
+            latency_ms=latency_ms,
             validation_failures=tuple(failures or ()),
             error=error,
         )

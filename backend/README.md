@@ -29,8 +29,9 @@ backend/
 
 `POST /evidence/search` reads the corpus `agents/corpus/_current.json` points at, in the object store of
 `configs/<PI_API_ENV>.yaml` (`dev` by default), on its first call. Agent 2 still runs on Pydantic AI, so it doesn't
-go through `run_llm` yet: `services/evidence.py` gives it the same runtime, answer cache, daily cap and `agent_run`
-log line (no `llm_call` lines until the port onto `run_agent`, after which the endpoint calls `run_llm`).
+go through `run_llm` yet: `services/evidence.py` gives it the same runtime, answer cache, daily cap, language check
+(B8) and log lines: an `agent_run` line and one `llm_call` line with the run's totals, until the port onto
+`run_agent`, after which the endpoint calls `run_llm`.
 A corpus that can't be read is a 503 `evidence_unavailable` (the reason is in the log).
 
 **Before K4 answers in prod, the corpus must be published.** The data bucket holds `agents/evidence/` but no

@@ -265,10 +265,20 @@ def test_the_happy_path_is_a_200_with_the_evidence_set_and_one_log_line(tmp_path
     assert es.corpus_version == CORPUS.version and es.data_as_of == "2026-10" and es.as_of is None
     assert es.caveat == CAVEAT and es.prompt_version >= 1 and es.validator_failures == []
 
-    [line] = h.lines
+    call, line = h.lines
     assert line["event"] == "agent_run" and line["agent"] == "evidence_retriever"
     assert line["outcome"] == "answered" and line["request_id"] == r.headers["X-Request-ID"]
     assert line["requests"] == h.script.calls == 2 and line["cost_usd"] > 0
+    # one llm_call line with the run's totals, so C4's call and spend metrics see Agent 2
+    assert call["event"] == "llm_call" and call["agent"] == "evidence_retriever"
+    assert call["call"] == 1 and call["phase"] == "answer" and call["error"] is None
+    assert call["request_id"] == line["request_id"]
+    assert call["cost_usd"] == line["cost_usd"]
+    assert (call["input_tokens"], call["output_tokens"]) == (
+        line["input_tokens"],
+        line["output_tokens"],
+    )
+    assert call["tool_calls"] == 1  # the one search
 
 
 def test_the_run_counts_against_the_day_and_its_cost_is_added(tmp_path):
@@ -355,6 +365,8 @@ def test_a_repeated_search_is_a_cache_hit_with_no_model_call(tmp_path):
     again = h.post({"question": "  " + QUESTION["question"] + "  "})  # the same once trimmed
     assert again.status_code == 200 and again.json() == first.json()
     assert h.script.calls == calls and h.lines[-1]["outcome"] == "cache_hit"
+    # a hit calls no model, so it writes no llm_call line
+    assert [x["event"] for x in h.lines] == ["llm_call", "agent_run", "agent_run"]
     assert h.corpus_loads == 1
 
 
