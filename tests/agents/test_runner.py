@@ -854,6 +854,7 @@ def _key(**change: Any) -> str:
         "evidence_manifest_sha": "a" * 64,
         "corpus_version": "corpus-1",
         "guardrails_sha": "c" * 64,
+        "query_expansion_sha": "e" * 64,
     }
     parts.update(change)
     return CacheKey(**parts).digest()
@@ -870,6 +871,7 @@ def _key(**change: Any) -> str:
         {"evidence_manifest_sha": "b" * 64},
         {"corpus_version": "corpus-2"},
         {"guardrails_sha": "d" * 64},
+        {"query_expansion_sha": "f" * 64},
     ],
 )
 def test_each_named_part_of_the_cache_key_changes_it(change):
@@ -890,6 +892,31 @@ def test_tightening_a_language_rule_misses_the_cache(tmp_path):
     assert after.digest() != before.digest()
     # the rules are per agent, so the digest is too
     assert rules_digest(rules, "model_ops") != rules_digest(rules, "facility_investigation")
+
+
+def test_editing_the_query_expansion_map_misses_the_cache(tmp_path, monkeypatch):
+    # the map decides which passages Agent 2 gets, so an answer found with the old map mustn't be served under a new
+    # one; Agent 1 calls Agent 2, so its key carries the map too, and an agent that doesn't read the corpus doesn't
+    from precursorintelligence.agents import query_expansion as qx
+
+    rt, _ = runtime(tmp_path, scripted(any=[]))
+    before = build_cache_key(rt, parent_definition(), Question(ccn="015009"), DATA)
+    assert before.query_expansion_sha == qx.expansion_digest(qx.load_query_expansion())
+    plain = build_cache_key(rt, demo_definition(), Question(ccn="015009"), DATA)
+    assert plain.query_expansion_sha is None
+
+    edited = qx.load_query_expansion()
+    edited = edited.model_copy(
+        update={"terms": [*edited.terms, qx.ExpansionTerm(when=["wander off"], add="supervision")]}
+    )
+    monkeypatch.setattr(qx, "_default", lambda: edited)
+    after = build_cache_key(rt, parent_definition(), Question(ccn="015009"), DATA)
+    assert after.query_expansion_sha == qx.expansion_digest(edited) != before.query_expansion_sha
+    assert after.digest() != before.digest()
+    assert (
+        build_cache_key(rt, demo_definition(), Question(ccn="015009"), DATA).digest()
+        == plain.digest()
+    )
 
 
 def test_the_cache_key_is_stable():

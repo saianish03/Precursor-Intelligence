@@ -12,6 +12,7 @@ bedsores from forming?" would still abstain on coverage, "bedsores" and "forming
 
 from __future__ import annotations
 
+import hashlib
 import re
 from dataclasses import dataclass
 from functools import lru_cache
@@ -64,6 +65,12 @@ def load_query_expansion(path: str | Path | None = None) -> QueryExpansion:
 @lru_cache(maxsize=1)
 def _default() -> QueryExpansion:
     return load_query_expansion()
+
+
+def expansion_digest(expansion: QueryExpansion | None = None) -> str:
+    """sha256 of the map ``expand_query`` uses (the loaded file when ``expansion`` is None). Part of the cache key
+    (D1) of every agent that reads the corpus, so editing the map stops serving answers found with the old one."""
+    return hashlib.sha256((expansion or _default()).model_dump_json().encode("utf-8")).hexdigest()
 
 
 @dataclass(frozen=True)

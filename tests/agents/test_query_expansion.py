@@ -17,6 +17,7 @@ from precursorintelligence.agents.query_expansion import (
     ExpansionTerm,
     QueryExpansion,
     expand_query,
+    expansion_digest,
     load_query_expansion,
 )
 from precursorintelligence.agents.retrieval import MAX_QUERY_CHARS, search
@@ -119,3 +120,13 @@ def test_additions_never_take_the_query_past_the_limit():
 
 def test_the_raw_question_is_kept_when_nothing_matches():
     assert expand_query("infection control program").text == "infection control program"
+
+
+def test_the_map_digest_changes_with_the_map():
+    # part of the answer cache key (D1): two maps, the same question, two digests
+    repo = load_query_expansion()
+    assert expansion_digest() == expansion_digest(repo) == expansion_digest(load_query_expansion())
+    one = QueryExpansion(version=1, terms=[ExpansionTerm(when=["bedsores"], add="pressure ulcer")])
+    two = QueryExpansion(version=1, terms=[ExpansionTerm(when=["bedsores"], add="pressure ulcers")])
+    assert expansion_digest(one) != expansion_digest(two) != expansion_digest(repo)
+    assert expand_query("bedsores?", one).text != expand_query("bedsores?", two).text

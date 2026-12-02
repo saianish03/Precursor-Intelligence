@@ -112,6 +112,7 @@ from .ledger import EvidenceLedger, check_evidence_ids, check_evidence_months
 from .model import Bind, ModelAnswer, ModelPair
 from .outputs import AgentOutput
 from .prompts import Prompt, load_prompt
+from .query_expansion import expansion_digest
 from .settings import AgentsSettings
 from .tools.evidence import ToolInputError
 
@@ -176,9 +177,7 @@ class AgentDefinition(Generic[InT, OutT]):
     tools: Sequence[BaseTool] = ()
     gather: Gather[InT] | None = None
     validators: Sequence[Validator[OutT]] = ()
-    uses_corpus: bool = (
-        False  # Agent 2, and Agent 1 (it calls Agent 2): the corpus version joins the cache key
-    )
+    uses_corpus: bool = False  # Agent 2, and Agent 1 (it calls Agent 2): the corpus version and the query expansion map join the cache key
     # the user's input as the model reads it, inside the request <data> block: only what came from the user
     user_prompt: Callable[[InT], str] = lambda inp: inp.model_dump_json()
     # our own text for this run, from the validated input ("Tags named in the question: ..."), sent after the data
@@ -573,6 +572,7 @@ def build_cache_key(
         evidence_manifest_sha=data.evidence_manifest_sha,
         corpus_version=data.corpus_version if definition.uses_corpus else None,
         guardrails_sha=rules_digest(runtime.language, definition.name, runtime.numbers),
+        query_expansion_sha=expansion_digest() if definition.uses_corpus else None,
     )
 
 

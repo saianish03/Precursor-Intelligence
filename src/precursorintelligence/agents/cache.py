@@ -22,7 +22,8 @@ class CacheKey:
     ``question_type`` from its fixed list). ``corpus_version`` is set for the agents that read the corpus (Agent 2,
     and Agent 1 because it calls Agent 2), else None. ``guardrails_sha`` covers what an answer's wording was checked
     against (``guardrails.rules_digest``: the language rules, ``DATA_RULE`` and the prompt's wording rule), since a
-    hit isn't checked again.
+    hit isn't checked again. ``query_expansion_sha`` is set with ``corpus_version``: the search's query expansion map
+    (``query_expansion.expansion_digest``), since a changed map finds different passages for the same question.
     """
 
     agent: str
@@ -33,6 +34,7 @@ class CacheKey:
     evidence_manifest_sha: str
     corpus_version: str | None
     guardrails_sha: str
+    query_expansion_sha: str | None
 
     def parts(self) -> dict[str, Any]:
         return {
@@ -44,6 +46,7 @@ class CacheKey:
             "evidence_manifest_sha": self.evidence_manifest_sha,
             "corpus_version": self.corpus_version,
             "guardrails_sha": self.guardrails_sha,
+            "query_expansion_sha": self.query_expansion_sha,
         }
 
     def digest(self) -> str:
