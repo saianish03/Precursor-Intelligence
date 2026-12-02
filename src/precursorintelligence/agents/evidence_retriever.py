@@ -59,6 +59,10 @@ CAVEAT = (
 )
 FALLBACK_REASON = "The search found no passage in the CMS requirements that answers the question."
 """The fallback's abstention: fixed and without numbers, so B4 and B8 pass it."""
+STANDARD_REASON = "The CMS requirement passages do not answer this question."
+"""The reason given to a model's abstention that came without one. The model also abstains on passages it did find
+(one facility's data, legal or medical advice, an off-topic question), so unlike ``FALLBACK_REASON`` it doesn't say
+the search found nothing."""
 
 
 # ----------------------------------------------------------------------------- input (B1)
@@ -118,10 +122,10 @@ class EvidenceSet(AgentOutput):
     def _quoted_ids(self) -> EvidenceSet:
         self.evidence_ids = list(dict.fromkeys(q.evidence_id for q in self.quotes))
         # gpt-oss abstains correctly but often leaves the reason empty, twice in a row (live golden pass, 2026-12-02:
-        # 22 of 40 B7 failures, every unanswerable case sent to the fallback). The reason is one fixed sentence the
-        # fallback already uses, so an empty one gets that sentence instead of costing the retry and the fallback.
+        # 22 of 40 B7 failures, every unanswerable case sent to the fallback). An empty one gets one fixed sentence
+        # that is true whatever the model abstained on, instead of costing the retry and the fallback.
         if self.abstained and not (self.abstain_reason or "").strip():
-            self.abstain_reason = FALLBACK_REASON
+            self.abstain_reason = STANDARD_REASON
         return self
 
 

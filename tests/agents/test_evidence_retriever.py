@@ -28,6 +28,7 @@ from precursorintelligence.agents.evidence_retriever import (
     FALLBACK_REASON,
     MAX_ABSTAIN_REASON_CHARS,
     MIN_QUOTE_CHARS,
+    STANDARD_REASON,
     Claim,
     EvidenceSet,
     Quote,
@@ -250,7 +251,7 @@ def test_an_abstention_with_no_reason_gets_the_standard_one_without_a_retry(corp
     model = scripted(answer(abstained=True, abstain_reason=reason))
     out = run(runtime(model), corpus, "weather in Boston tomorrow")
     assert out.output.abstained and not out.fallback and out.validation_failures == ()
-    assert out.output.abstain_reason == FALLBACK_REASON
+    assert out.output.abstain_reason == STANDARD_REASON
 
 
 def test_when_the_search_abstains_the_model_gets_no_passages_and_abstains(corpus):
@@ -350,7 +351,7 @@ def test_answer_problems_rules():
     long_claim = ok.model_copy(update={"claims": [Claim(claim="x" * 301, evidence_ids=[F689])]})
     assert "at most 300" in answer_problems(long_claim)[0]
     # an empty reason is filled on validation; the check still guards an answer built without it
-    assert EvidenceSet(abstained=True).abstain_reason == FALLBACK_REASON
+    assert EvidenceSet(abstained=True).abstain_reason == STANDARD_REASON
     assert answer_problems(EvidenceSet(abstained=True)) == []
     no_reason = EvidenceSet(abstained=True).model_copy(update={"abstain_reason": None})
     assert "abstain_reason" in answer_problems(no_reason)[0]
