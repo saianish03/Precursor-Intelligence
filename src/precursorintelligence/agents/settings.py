@@ -71,6 +71,16 @@ class ToolsCfg(_Strict):
     run_timeout_s: float = Field(gt=0)  # a run's whole conversation, under Cloud Run's timeout
     evidence_recheck_s: float = Field(gt=0)  # D2: how often an instance re-reads _current.json
 
+    @model_validator(mode="after")
+    def _subagent_within_run(self) -> ToolsCfg:
+        # a sub-run is a tool call inside its parent's conversation, which run_timeout_s already ends
+        if self.subagent_timeout_s > self.run_timeout_s:
+            raise ValueError(
+                f"subagent_timeout_s ({self.subagent_timeout_s:g}) is more than run_timeout_s "
+                f"({self.run_timeout_s:g}), so it could never fire"
+            )
+        return self
+
 
 class CostControlCfg(_Strict):
     daily_run_cap: int = Field(ge=1)
