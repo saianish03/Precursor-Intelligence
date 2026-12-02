@@ -247,6 +247,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ops/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The Model Ops Analyst's report on the scoring model, an AI answer (K5)
+         * @description Agent 3 explains the state of the model that scored the month; it never recommends promoting, rolling back, deploying, retraining or re-tuning. 429 past the daily cap of AI answers. 503 (evidence_outdated) only when none of the month's ops files is in its evidence build; when some are missing, the report says which in `missing`. Unlike /api/v1/ops, which answers 503 whenever the gates or the evaluation file is missing.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OpsReport"];
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -492,6 +532,65 @@ export interface components {
                     reason: string;
                 }[];
             };
+        };
+        Section: {
+            title: string;
+            body: string;
+            evidence_ids: string[];
+        };
+        /** @description The facts (champion, last_decision, gates, drift, missing) come from the ops records in code; summary and sections are written by the model, or by a fixed template when fallback is true. */
+        OpsReport: {
+            summary: string;
+            /** @description one section, "What a person should check" */
+            sections: components["schemas"]["Section"][];
+            /** @description the version that scored the month; null when there is no champion yet */
+            champion: null | {
+                version: number;
+                /** @description months from the month its gate run registered it */
+                age_months: number | null;
+                registered_v: string | null;
+                evidence_id: string;
+            };
+            /** @description the monitor's last decision; null when the build has no status file */
+            last_decision: null | {
+                /** @description SKIP, RETRAIN, RETUNE, SCORE, PROMOTE or REFUSE */
+                decision: string | null;
+                /** @description pass or hold */
+                gate_outcome: string | null;
+                /** @description the status file's own month */
+                status_v: string | null;
+                status_from_other_month: boolean;
+                retune_requested: boolean | null;
+                evidence_id: string;
+            };
+            gates: {
+                gate: string;
+                /** @enum {string} */
+                status: "pass" | "fail" | "skip";
+                /** @description the gate's own reason */
+                why: string;
+                evidence_id: string;
+            }[];
+            drift: null | {
+                /** @description false when the build has no monitor status; then nothing was checked */
+                checked: boolean;
+                feature_drift: string[];
+                skew: string[];
+                regime: string[];
+                score_drift_flags: ("psi" | "mean")[];
+                lift_drop_months: string[];
+                stale_champion_lag_months: number | null;
+                evidence_id: string;
+            };
+            /** @description the ops files the build lacks */
+            missing: ("status" | "gates" | "evaluation")[];
+            /** @description whether the gold this month's scores came from passed the data checks; false means it was published unverified */
+            gold_verified: boolean | null;
+            evidence_ids: string[];
+            caveat: string;
+            /** @description true when the fixed template wrote the summary and section */
+            fallback: boolean;
+            data_as_of: components["schemas"]["DataAsOf"];
         };
     };
     responses: {

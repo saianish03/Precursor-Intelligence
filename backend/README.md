@@ -15,6 +15,7 @@ backend/
     frontend.py    # serves frontend/dist when it exists
     routers/       # endpoints: health.py, data.py (K6: GET /status, /facilities, /facilities/{ccn}, /overview, /ops),
                    # evidence.py (K4: POST /evidence/search)
+                   # ops_report.py (K5: GET /ops/report, Agent 3)
     schemas/       # Pydantic request/response models
     services/      # BigQuery reads, calls into precursorintelligence.serving / precursorintelligence.agents
                    # (evidence.py: Agent 2's corpus and its search through run_llm)
@@ -72,14 +73,25 @@ so a CI `/api/v1/health` check must set them too (any non-empty values).
   reads a secret exposed as an environment variable when an instance starts. So: add a secret version, then deploy
   a new revision (or restart the instances).
 
+## `/ops` and `/ops/report` answer 503 differently
+
+Both read the month's ops files (`ops_status`, `ops_gates`, `ops_evaluation`).
+
+- `GET /api/v1/ops` (no LLM, the model page) answers **503** `evidence_outdated` when the gates **or** the
+  evaluation file is missing: its page shows both.
+- `GET /api/v1/ops/report` (Agent 3, an AI answer) answers **503** `evidence_outdated` only when **none** of the
+  three files is there. When some are missing it still answers, and the report says which (`missing`) and what
+  that leaves unknown (with no `ops_status`, drift wasn't checked). The 503 comes before the run, so it isn't
+  counted against the daily cap.
+
 ## Adding an endpoint
 
 1. Write an `APIRouter` in `routers/`, with paths relative to `/api/v1` (`@router.get("/status")`).
 2. Add it to one list in `main.py`:
-   - `DATA_ROUTERS`: no LLM call (K5, K6). Sign-in is added for you. Read the month with
+   - `DATA_ROUTERS`: no LLM call (K6). Sign-in is added for you. Read the month with
      `evidence = await evidence_of(request)` (`evidence.tools`, the agents' tools; `evidence.source`, the tables,
      manifest and ops files).
-   - `LLM_ROUTERS`: runs an agent (K3, K4). Sign-in and the 429 are added for you. Run the agent with
+   - `LLM_ROUTERS`: runs an agent (K3, K4, K5). Sign-in and the 429 are added for you. Run the agent with
      `await run_llm(request, definition, body, data=...)`: it uses the shared runtime and the request id, so the
      daily cap and the JSON log lines (one per model call, one per run) come with it.
 3. Raise `errors.ApiError(status, code, message)` for an error the user should see; `message` is shown to them.

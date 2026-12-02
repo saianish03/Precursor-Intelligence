@@ -37,7 +37,8 @@ In order:
    agent's ``data_as_of`` (by default the score month), its output type's caveat and ``fallback=False``; on any
    output, the fields marked ``ECHOES_INPUT``, copied from the validated input). The model never writes these and
    never sees them in its schema. What an item takes from the record it cites is copied from the ledger
-   (``FROM_RECORD``: a ``Driver``'s label, from its ``Reason``). Then every check runs: validator 1 (its evidence
+   (``FROM_RECORD``: a ``Driver``'s label, from its ``Reason``), and the facts an agent fills in code from its evidence
+   (``FROM_EVIDENCE``, by ``AgentDefinition.complete``: Agent 3's). Then every check runs: validator 1 (its evidence
    IDs are in the ledger, also reading IDs written in the text), the month check (every cited record that carries
    a ``v`` is from the run's month; passages are skipped), the language check (B8: banned phrases and band words,
    ``configs/agents_language.yaml``) and the agent's own (B7's structure among them). The agent's validators run
@@ -91,6 +92,7 @@ from .errors import AgentRunError, ModelCallFailed, ModelRetry, OutputRejected, 
 from .guardrails import (
     DATA_RULE,
     ECHOES_INPUT,
+    FROM_EVIDENCE,
     FROM_RECORD,
     VERBATIM,
     EvidenceInconsistent,
@@ -186,6 +188,9 @@ class AgentDefinition(Generic[InT, OutT]):
     # where the answer's data_as_of comes from (A5), given the run's DataVersion and its tools object: by default
     # the score month. Agent 2 dates its answers by its corpus instead
     data_as_of: Callable[[DataVersion, Any], str] = lambda data, tools: data.v
+    # fills the answer's FROM_EVIDENCE fields in code from the run's evidence (Agent 3's champion, decision, gates
+    # and drift, I2), over anything the model put there: on every answer before the checks, the fallback's included
+    complete: Callable[[OutT, RunDeps], OutT] | None = None
 
     def __post_init__(self) -> None:
         if any(t.name == ANSWER_TOOL for t in self.tools):
@@ -198,6 +203,13 @@ class AgentDefinition(Generic[InT, OutT]):
                 f"{self.name}: {unsourced} are marked VERBATIM, but their item has no evidence_id, so B6 can't "
                 "check the quote against its source"
             )
+        for path in fields_with_role(self.output_type, FROM_EVIDENCE):
+            filled = self.output_type.model_fields.get(path)
+            if filled is None or filled.is_required() or self.complete is None:
+                raise ValueError(
+                    f"{self.name}: {path} is marked FROM_EVIDENCE, so it must be a top-level field with a default, "
+                    "filled by the definition's `complete`"
+                )
         for path in fields_with_role(self.output_type, ECHOES_INPUT):
             echo = self.output_type.model_fields.get(path)
             if echo is None:
@@ -799,6 +811,8 @@ async def run_fallback(definition: AgentDefinition[InT, OutT], inp: InT, deps: R
         echo=inp,
     )
     output, copied = copy_from_records(output, deps.ledger)
+    if definition.complete is not None:
+        output = definition.complete(output, deps)
     problems = [f"B3: {p}" for p in copied] + answer_problems(definition, output, deps)
     if problems:
         log.error(
@@ -826,6 +840,8 @@ def _validate(
     # stamped before the checks, so they see data_as_of and the copied text
     output = stamp(output, definition.data_as_of(deps.data, deps.tools), fallback=False, echo=inp)
     output, copied = copy_from_records(output, deps.ledger)
+    if definition.complete is not None:
+        output = definition.complete(output, deps)
     problems = [f"B3: {p}" for p in copied] + answer_problems(definition, output, deps)
     if len(problems) == 1:
         raise ModelRetry(problems[0])
