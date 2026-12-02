@@ -235,8 +235,9 @@ Error: Error creating AlertPolicy: googleapi: Error 400: The following PromQL me
 - **Seen:** 2026-12-01, the apply of #142 (run 46773675744): 8 of 9 resources were created, and
   `google_monitoring_alert_policy.agents_capped_runs` was refused, though `agents_failed_runs` on the same metric was
   created at the same moment. The re-run (attempt 2) created it: "1 added, 1 changed". The change was the "Agents"
-  dashboard: the API rewrites its JSON (it adds `targetAxis`, drops empty `thresholds` and zero positions), so an
-  apply can show it as changed. That's harmless.
+  dashboard: the API rewrites its JSON (it adds `targetAxis`, drops empty `thresholds` and zero positions), so every
+  plan shows `google_monitoring_dashboard.agents` as changed (#150's plan did too). That's harmless, until
+  `observability.tf` writes the JSON the way the API stores it.
 
 ## How changes reach GCP
 
