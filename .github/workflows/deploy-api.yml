@@ -1,0 +1,238 @@
+name: Deploy API
+
+# Deploys one commit's API image to Cloud Run's precursor-api (docs/AGENTS_PLAN.md L9; runbook docs/runbooks/agents.md).
+# Three steps, so a bad revision never gets traffic:
+#   1. `gcloud run deploy --no-traffic --tag`: a new revision of api:<sha> (pushed by CD, cd.yml), 0% of the traffic,
+#      reachable only at its own tagged URL;
+#   2. a smoke test of that URL;
+#   3. `gcloud run services update-traffic --to-latest`: 100% to it, and the service follows "latest" again, as
+#      Terraform expects (infra/README.md, "The API: first apply").
+# A rollback is the same run with an older sha (a new revision of the old image). Start it from a laptop (the Actions
+# tab's button needs this file on the default branch, main):
+#   gh workflow run deploy-api.yml --ref dev                  # dev's newest commit with images, i.e. its last green CD run
+#   gh workflow run deploy-api.yml --ref dev -f sha=<sha>     # a given commit of dev, e.g. to roll back
+#   gh workflow run deploy-api.yml --ref main -f sha=<sha>    # main's releases (image api:main-<sha>): use the image's branch
+# The run's branch decides which commits it may deploy, and only runs on dev and main can log in as sa-api-deployer.
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Commit to deploy (default: this branch's newest commit with images, i.e. its last green CD run)"
+        required: false
+        default: ""
+  # A PR that changes this file dry-runs the checks that need no Google login, against dev. That run also makes GitHub
+  # list the workflow, which `gh workflow run` needs while the file isn't on the default branch.
+  pull_request:
+    paths:
+      - ".github/workflows/deploy-api.yml"
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash # -eo pipefail
+
+# The group `terraform`, shared with terraform.yml's applies and deploy.yml: one at a time, never cancelled halfway.
+# This workflow changes a Terraform-managed resource (google_cloud_run_v2_service.api), so an apply and an API deploy
+# must not race on the service (a newer revision mid-run, or a conflict on its generation); two deploys at once would
+# each move the traffic to whichever revision came last. GitHub keeps one pending run per group and a newer one
+# replaces it: a queued deploy can cancel a queued apply, and the reverse (rerun whichever shows as cancelled), as
+# for deploy.yml. A dry run, or a dispatch from anything but dev or main (it fails its first step), stays out.
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && contains(fromJSON('["refs/heads/dev", "refs/heads/main"]'), github.ref) && 'terraform' || format('deploy-api-{0}', github.run_id) }}
+  cancel-in-progress: false
+
+env:
+  # api:<sha> per commit, and main-<sha> too for main's releases (cd.yml)
+  REGISTRY: us-central1-docker.pkg.dev/precursor-intel-mlops/precursor
+  WIF_PROVIDER: projects/852874974077/locations/global/workloadIdentityPools/github/providers/github-repo
+  DEPLOYER_SA: sa-api-deployer@precursor-intel-mlops.iam.gserviceaccount.com
+  PROJECT: precursor-intel-mlops
+  REGION: us-central1
+  SERVICE: precursor-api
+
+jobs:
+  deploy:
+    name: deploy, smoke-test, move traffic
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read # the newest successful CD run
+      id-token: write # the OIDC token that workload identity federation exchanges for Google credentials
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the ancestry check below
+          persist-credentials: false # nothing here pushes to git
+
+      - name: Pick and check the commit
+        id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WANT: ${{ inputs.sha }}
+          REF: ${{ github.event_name == 'pull_request' && 'refs/heads/dev' || github.ref }}
+        run: |
+          case "$REF" in
+            refs/heads/dev | refs/heads/main) branch=${REF#refs/heads/} ;;
+            *) echo "::error::API deploys run from the dev or main branch (only those can log in as sa-api-deployer), not $REF"; exit 1 ;;
+          esac
+          if [ -n "$WANT" ]; then
+            [[ "$WANT" =~ ^[0-9a-f]{7,40}$ ]] || { echo "::error::${WANT@Q} is not a commit sha"; exit 1; }
+            sha=$(git rev-parse --verify --quiet "$WANT^{commit}") || { echo "::error::no commit $WANT here"; exit 1; }
+          else
+            # CD runs only when an image input changed, so its last green run is the newest commit with images
+            sha=$(gh run list --workflow cd.yml --branch "$branch" --status success --limit 1 --json headSha -q '.[0].headSha')
+            [ -n "$sha" ] || { echo "::error::no successful CD run on $branch, so nothing has images"; exit 1; }
+          fi
+          git merge-base --is-ancestor "$sha" "origin/$branch" || { echo "::error::$sha is not on $branch"; exit 1; }
+          # The floor, checked on content: a commit whose CD didn't build the API image (before L8, #132) has none.
+          cd=$(git show "$sha:.github/workflows/cd.yml" 2> /dev/null) || cd=""
+          grep -q 'REGISTRY/api:' <<< "$cd" \
+            || { echo "::error::$sha is older than the first commit with an API image (L8, #132: cd.yml builds api:<sha>)"; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+          echo "Release \`$sha\`: $(git log -1 --format='%cs %s' "$sha") (branch $branch)" >> "$GITHUB_STEP_SUMMARY"
+
+      # A pull request stops here: it can't log in (only dev and main can), and it must not deploy.
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOYER_SA }}
+
+      # main's releases carry main-<sha>, which the registry's cleanup keeps whatever its age; <sha> alone is deleted
+      # after 7 days beyond the 5 newest. So main-<sha> when it exists, else <sha>.
+      - name: The image in the registry
+        id: image
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          SHA: ${{ steps.pick.outputs.sha }}
+          BRANCH: ${{ steps.pick.outputs.branch }}
+        run: |
+          tags=("$SHA")
+          [ "$BRANCH" != main ] || tags=("main-$SHA" "$SHA")
+          for tag in "${tags[@]}"; do
+            if gcloud artifacts docker images describe "$REGISTRY/api:$tag" --quiet > /dev/null 2>&1; then
+              echo "ref=$REGISTRY/api:$tag" >> "$GITHUB_OUTPUT"
+              echo "Image \`$REGISTRY/api:$tag\`" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          done
+          echo "::error::no api image for $SHA: never built (no CD run), or deleted (the registry drops versions older than 7 days beyond the 5 newest; main-<sha> is kept)"
+          exit 1
+
+      # Every run makes a new revision (gcloud adds a fresh client.knative.dev/nonce label to the template), so
+      # redeploying the running sha also works: that is how a new allowlist version reaches the service (it is read
+      # when an instance starts). Cloud Run names the revision (precursor-api-000NN-xyz); the sha is in the image tag
+      # and the traffic tag. Not --revision-suffix or --tag on the deploy: with either, gcloud writes the revision name
+      # into the template, and Terraform's next template change then reuses that name and fails with a 409 (provider
+      # issue #17218). So the tag goes on in a second call: update-traffic changes only the traffic block. The tag
+      # sha-<12> gives the revision its own URL, https://sha-<12>---<the service's host>, while it has no traffic; a
+      # tag already on an older revision (the same sha deployed before) moves to this one. gcloud waits until the
+      # revision is ready, so a revision whose startup probe (/api/v1/health) fails stops the run here, with no traffic.
+      # Nothing can make a newer revision between the two calls: the group `terraform` keeps applies out.
+      - name: Deploy with no traffic
+        id: deploy
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          SHA: ${{ steps.pick.outputs.sha }}
+          IMAGE: ${{ steps.image.outputs.ref }}
+        run: |
+          tag="sha-${SHA:0:12}"
+          gcloud run deploy "$SERVICE" --project "$PROJECT" --region "$REGION" --image "$IMAGE" --no-traffic --quiet
+          revision=$(gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" \
+            --format='value(status.latestCreatedRevisionName)')
+          [ -n "$revision" ] || { echo "::error::no revision after the deploy"; exit 1; }
+          gcloud run services update-traffic "$SERVICE" --project "$PROJECT" --region "$REGION" \
+            --update-tags "$tag=$revision" --quiet
+          url=$(gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" --format=json \
+            | jq -r --arg tag "$tag" --arg rev "$revision" \
+                '.status.traffic[] | select(.tag == $tag and .revisionName == $rev) | .url')
+          [ -n "$url" ] || { echo "::error::the tag $tag is not on $revision"; exit 1; }
+          {
+            echo "revision=$revision"
+            echo "tag=$tag"
+            echo "url=$url"
+          } >> "$GITHUB_OUTPUT"
+          echo "Revision \`$revision\` (no traffic), tagged \`$tag\`: $url" >> "$GITHUB_STEP_SUMMARY"
+
+      # The tagged URL reaches only the new revision. /api/v1/health is the one API path open without sign-in, and /
+      # must serve the React app (L7). Retries cover a cold start: the service scales to zero.
+      #
+      # TODO(L9, after K3 and L11): also ask for one cached brief (POST /api/v1/facilities/{ccn}/brief for a CCN that
+      # L11 pre-builds). Not done yet because (a) no LLM endpoint exists yet: LLM_ROUTERS in backend/app/main.py is
+      # still empty; (b) every endpoint but health needs a Google ID token for the OAuth client whose email is on the
+      # allowlist. The likely way: google-github-actions/auth with token_format: id_token and id_token_audience set to
+      # the OAuth client ID mints such a token for sa-api-deployer, whose email then goes on the allowlist (check that
+      # backend/app/auth.py accepts a service account's token: issuer, email_verified); (c) the CCN must be one whose
+      # brief is in the cache, so the check is free and never counts toward the daily cap (a miss would call Vertex).
+      - name: Smoke test the new revision
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          # the HTTP status of GET $URL$1 into $2, after up to 5 tries while it isn't 200
+          get() {
+            local code
+            for _ in 1 2 3 4 5; do
+              code=$(curl -sS --max-time 60 -o "$2" -w '%{http_code}' "$URL$1") || code="no answer"
+              [ "$code" != 200 ] || break
+              sleep 5
+            done
+            echo "$code"
+          }
+          code=$(get /api/v1/health health.json)
+          [ "$code" = 200 ] || { echo "::error::$URL/api/v1/health answered $code, not 200"; exit 1; }
+          [ "$(jq -r .status health.json)" = ok ] || { echo "::error::/api/v1/health said $(head -c 200 health.json)"; exit 1; }
+          code=$(get / index.html)
+          [ "$code" = 200 ] || { echo "::error::$URL/ answered $code, not 200"; exit 1; }
+          grep -q '<div id="root">' index.html || { echo "::error::$URL/ doesn't serve the React app"; exit 1; }
+          echo "Smoke test passed: \`/api/v1/health\` 200 ok, \`/\` serves the app" >> "$GITHUB_STEP_SUMMARY"
+
+      # --to-latest sends 100% to the newest ready revision. Check first that it is this run's: a Terraform apply that
+      # changed the service meanwhile would have made a newer revision, untested, and the traffic would go to it.
+      - name: Move the traffic to it
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          REVISION: ${{ steps.deploy.outputs.revision }}
+          TAG: ${{ steps.deploy.outputs.tag }}
+        run: |
+          describe() { gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" --format=json; }
+          latest=$(describe | jq -r '.status.latestCreatedRevisionName + " " + .status.latestReadyRevisionName')
+          [ "$latest" = "$REVISION $REVISION" ] || {
+            echo "::error::the newest revisions (created, ready) are '$latest', not $REVISION: something else changed the service; no traffic was moved"
+            exit 1
+          }
+          gcloud run services update-traffic "$SERVICE" --project "$PROJECT" --region "$REGION" --to-latest --quiet
+          svc=$(describe)
+          served=$(jq -r '[.status.traffic[] | select(.percent > 0) | "\(.revisionName)=\(.percent)"] | join(",")' <<< "$svc")
+          [ "$served" = "$REVISION=100" ] || { echo "::error::the traffic is '$served', not $REVISION=100"; exit 1; }
+          url=$(jq -r .status.url <<< "$svc")
+          test "$(curl -sS --max-time 60 -o /dev/null -w '%{http_code}' "$url/api/v1/health")" = 200 \
+            || { echo "::error::$url/api/v1/health doesn't answer 200 after the traffic moved: roll back (run this workflow with the previous sha)"; exit 1; }
+          echo "✅ 100% of the traffic on \`$REVISION\`: $url" >> "$GITHUB_STEP_SUMMARY"
+          # Older revisions' tags would keep their URLs open (and pile up in the traffic list): keep only this one.
+          old=$(jq -r --arg tag "$TAG" '[.status.traffic[] | select(.tag != null and .tag != $tag) | .tag] | join(",")' <<< "$svc")
+          if [ -n "$old" ]; then
+            gcloud run services update-traffic "$SERVICE" --project "$PROJECT" --region "$REGION" --remove-tags "$old" --quiet \
+              || echo "::warning::couldn't remove the old tags $old (the deploy itself succeeded)"
+          fi
+
+      # `gcloud run deploy --no-traffic` first turns "latest" into a pin on the revision that was latest, and only the
+      # last step's --to-latest undoes that. So a run that fails after the deploy leaves the old revision serving
+      # (safe) but pinned: a later Terraform change to the service then makes a revision with 0% of the traffic, and
+      # the apply is green (traffic is in ignore_changes). Say so. Not an automatic --to-latest: if this run's revision
+      # became ready, "latest" would send the traffic to it untested.
+      - name: Say where the traffic is
+        if: failure() && github.event_name == 'workflow_dispatch'
+        run: |
+          svc=$(gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" --format=json 2> /dev/null) || exit 0
+          if jq -e '[.spec.traffic[]? | select(.latestRevision == true and (.percent // 0) > 0)] | length > 0' <<< "$svc" > /dev/null; then
+            echo "Traffic still follows 'latest': nothing pinned by this failed run" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          served=$(jq -r '[.status.traffic[]? | select((.percent // 0) > 0) | "\(.revisionName // "LATEST")=\(.percent)"] | join(",")' <<< "$svc")
+          echo "::error title=Traffic is pinned::the service serves $served and doesn't follow 'latest': a Terraform change to it won't reach users until a deploy succeeds. Fix the cause and run this workflow again."
+          echo "Traffic after this failed run: \`$served\` (pinned, not on 'latest')" >> "$GITHUB_STEP_SUMMARY"

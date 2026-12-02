@@ -38,7 +38,8 @@ idle shutdown).
 - the API (`docs/AGENTS_PLAN.md` L1-L3, section "The API: first apply"): `sa-api`; the cache bucket
   `precursor-intel-mlops-agents-cache` (no versioning, every object deleted after 45 days); the empty secret
   `api-email-allowlist`; and, once `api_image_tag` is set, the Cloud Run service `precursor-api`, open to `allUsers`
-  because FastAPI checks sign-in (ADR 0001);
+  because FastAPI checks sign-in (ADR 0001); `sa-api-deployer`, only the Deploy API workflow's runs on `dev` and `main`
+  (`deploy-api.yml`, L9): `run.developer` on that one service, actAs `sa-api`, and read on the image repository;
 - the agents' log-based metrics, four alerts and the "Agents" dashboard (`observability.tf`; section "The agents'
   metrics and alerts");
 - the agents' calls in BigQuery (`agents_logs.tf`; section "The agents' calls in BigQuery"): the dataset
@@ -79,7 +80,12 @@ After that, `deploy-api.yml` (L9) owns the image and the traffic: Terraform igno
 back or moves traffic. `api_image_tag` stays as it is; changing it does nothing. Everything else on the service
 (scaling, resources, environment variables, the probe) is still Terraform's, and changing it makes a new revision with
 the image that's running. That revision gets traffic only if the service's traffic is on "latest", so L9 should end
-with `gcloud run services update-traffic precursor-api --to-latest`, not pin a named revision.
+with `gcloud run services update-traffic precursor-api --to-latest`, not pin a named revision. It does
+(`docs/runbooks/agents.md`). Terraform also ignores the template's `annotations` and `labels`, where `gcloud run
+deploy` stamps `client.knative.dev/*` keys (the nonce label). It does not ignore `template[0].revision`: L9 lets Cloud
+Run name each revision and tags it in a separate `update-traffic` call, so the template carries no name. A name there
+would show up as a plan diff whose apply makes a new revision of the running image; had Terraform ignored the field,
+its next template change would fail with a 409 instead (provider issue #17218).
 
 ## The VM
 - **What Terraform builds:** the machine only. A 30 GB boot disk, plus a 10 GB data disk for Postgres that outlives the
@@ -317,6 +323,7 @@ file. A compromised action in one workflow can't act as another workflow's accou
 | `sa-deployer` | `cd.yml` (`deployer_from_workflow`) |
 | `sa-release` | `deploy.yml` (`release_from_workflow`) |
 | `sa-llm-eval` | `llm-eval.yml` (`llm_eval_from_workflow`) |
+| `sa-api-deployer` | `deploy-api.yml` (`api_deployer_from_workflow`) |
 | `sa-tf-plan` | any pull request (read-only; a PR controls its own workflow files anyway) |
 
 **How it got here (#106, 2026-11-22).** Before, each account was bound to the branch subject, so any workflow on `dev`
@@ -338,7 +345,7 @@ minutes to apply a removal). After each wait, a check logged in through the new 
 - **New CI accounts start workflow-bound:** bind them with `module.wif.workflow_principal_set` (as
   `deployer_from_workflow` does), never `subject_prefix`. E.g. the agents plan's `sa-api-deployer` (`deploy-api.yml`,
   L9) and `sa-llm-eval` (`llm-eval.yml`, J3).
-- **Renaming `terraform.yml`, `cd.yml` or `deploy.yml`,** or moving its login into a reusable workflow (whose file
+- **Renaming `terraform.yml`, `cd.yml`, `deploy.yml` or `deploy-api.yml`,** or moving its login into a reusable workflow (whose file
   `job_workflow_ref` then names), breaks that account's login; for `terraform.yml` CI can't repair it itself. Add the
   new binding in one PR, rename in the next.
 - **`main` is untested:** it has never run these workflows, so its bindings are first exercised by the first run there
