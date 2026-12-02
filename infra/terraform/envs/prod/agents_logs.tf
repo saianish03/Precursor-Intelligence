@@ -20,7 +20,7 @@ variable "agents_llm_calls_view" {
 }
 
 variable "agents_logs_retention_days" {
-  description = "Days each daily partition of the exported call lines is kept; Cloud Logging itself keeps them 30 days."
+  description = "Days each daily partition of the exported call lines is kept; Cloud Logging itself keeps them 30 days. Applies only to tables created after a change; see infra/README.md for the existing table."
   type        = number
   default     = 90
 }
@@ -30,7 +30,9 @@ locals {
 }
 
 # Its own dataset: the score datasets are loaded by sa-pipeline, while this one is written only by the sink, and its
-# partitions expire.
+# partitions expire. default_partition_expiration_ms is copied into a table only when the table is created, so a later
+# change to agents_logs_retention_days leaves run_googleapis_com_stdout at its old value (and the plan shows no change
+# to it); infra/README.md has the `bq update` that changes it.
 resource "google_bigquery_dataset" "agents" {
   dataset_id                      = "precursorintelligence_agents"
   location                        = var.region
@@ -38,11 +40,13 @@ resource "google_bigquery_dataset" "agents" {
   default_partition_expiration_ms = var.agents_logs_retention_days * 24 * 60 * 60 * 1000
 }
 
+# Only the stdout log, the one table the view reads: lines under the service in any other log (the C4 test-fire's
+# `c4-test`) are not exported. sa-tf-apply creates the sink with roles/logging.configWriter (gcp-bootstrap.md step 8).
 resource "google_logging_project_sink" "agents_llm_calls" {
   name                   = "agents-llm-calls"
   description            = "C2 llm_call lines from ${local.agents_service} to BigQuery (docs/AGENTS_PLAN.md L5)"
   destination            = "bigquery.googleapis.com/projects/${var.project_id}/datasets/${google_bigquery_dataset.agents.dataset_id}"
-  filter                 = "${local.agents_log_filter} AND jsonPayload.event=\"llm_call\""
+  filter                 = "${local.agents_log_filter} AND log_id(\"run.googleapis.com/stdout\") AND jsonPayload.event=\"llm_call\""
   unique_writer_identity = true
 
   bigquery_options {

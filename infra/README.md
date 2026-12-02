@@ -224,12 +224,21 @@ the calls can be queried with SQL; the C4 metrics only count them. It uses the C
 | What | Details |
 |---|---|
 | Dataset `precursorintelligence_agents` | us-central1, like the score datasets. Its own dataset, because only the sink writes it and its daily partitions expire after `agents_logs_retention_days` (90; Cloud Logging keeps the lines 30) |
-| Log sink `agents-llm-calls` | filter: `precursor-api`'s Cloud Run lines with `jsonPayload.event="llm_call"`; partitioned tables; its own writer identity (`service-<number>@gcp-sa-logging.iam.gserviceaccount.com`), which has `bigquery.dataEditor` on this dataset and nothing else |
+| Log sink `agents-llm-calls` | filter: `precursor-api`'s Cloud Run stdout lines (`log_id("run.googleapis.com/stdout")`) with `jsonPayload.event="llm_call"`; partitioned tables; its own writer identity (`service-<number>@gcp-sa-logging.iam.gserviceaccount.com`), which has `bigquery.dataEditor` on this dataset and nothing else |
 | Table `run_googleapis_com_stdout` | made by the sink, not Terraform, from the first line it exports. A sink names the table after the log (Cloud Run's stdout), not `llm_calls`. Partitioned by day on `timestamp`; the fields are under `jsonPayload` |
 | View `llm_calls` | one row per call with the fields of `logline.CallLine` and their types (Cloud Logging stores every JSON number as a double), plus `timestamp`, `severity` and `revision`. `tests/agents/test_agents_logs_tf.py` checks its fields against `CallLine` |
 
-`sa-tf-apply` (`roles/editor`) can create the dataset and the sink, and set the dataset's IAM, as it does for the
-score datasets; nothing is done by hand.
+`sa-tf-apply` (`roles/editor`) can create the dataset and set its IAM (BigQuery makes the creator a dataset's OWNER),
+as it does for the score datasets. **The sink needs `roles/logging.configWriter`**, which `editor` lacks (it has only
+`logging.sinks.get` and `.list`). A project Owner grants it by hand once, before this apply
+(`docs/runbooks/gcp-bootstrap.md` step 8); `modules/wif` then manages it with the other `sa-tf-apply` roles.
+
+**Retention of the existing table.** `agents_logs_retention_days` sets the dataset's default partition expiration,
+which BigQuery copies into a table only when it creates it. Changing the variable later changes only that default:
+`run_googleapis_com_stdout` keeps its old value and the plan shows no change to it. To change the table too:
+```bash
+bq update --time_partitioning_expiration=$((DAYS * 86400)) precursor-intel-mlops:precursorintelligence_agents.run_googleapis_com_stdout
+```
 
 **The view comes second.** BigQuery refuses a view over a table that doesn't exist, and the table exists only once
 the sink has exported a line. So:
@@ -257,7 +266,8 @@ LIMIT 20'
 Before the view exists, read the table: `jsonPayload.agent`, `jsonPayload.cost_usd`, ... from
 `precursorintelligence_agents.run_googleapis_com_stdout`. Always filter on `timestamp`, the partition column, so
 the query reads only those days. The C4 test lines written with `gcloud logging write c4-test` (above) go to the log
-`c4-test`, so the sink puts any `llm_call` among them in a table `c4_test`, not in the view. The agents runbook
+`c4-test`, which the sink doesn't export: its filter takes only `run.googleapis.com/stdout`, the one table the view
+reads. The C4 metrics keep their own filter, so the test lines still count there. The agents runbook
 (`docs/runbooks/agents.md`, coming in #147) will link here for these queries.
 
 ## When an apply fails

@@ -15,7 +15,7 @@ that holds the $300 trial credit. The project has no organisation, so Owner can 
 | State bucket | `precursor-intel-mlops-tfstate` | Terraform state. Versioned, public access blocked |
 | `sa-pipeline` | service account | What the pipeline VM runs as. `storage.objectAdmin` and `storage.legacyBucketReader` on the data bucket only. The reader role is needed because gcsfs checks the bucket itself (`storage.buckets.get`); without it every write fails with "bucket does not exist" |
 | `sa-tf-plan` | service account | Terraform `plan` on pull requests. Project `viewer` and `iam.securityReviewer` (plan must read IAM policies), and only `objectViewer` on the state bucket. Usable only by the `pull_request` workflow identity of the repo |
-| `sa-tf-apply` | service account | Terraform `apply`. Project `editor`, `resourcemanager.projectIamAdmin` and `iam.securityAdmin` (step 6), `objectAdmin` on the state bucket. Usable only by workflow runs on `dev` or `main` |
+| `sa-tf-apply` | service account | Terraform `apply`. Project `editor`, `resourcemanager.projectIamAdmin`, `iam.securityAdmin` (step 6) and `logging.configWriter` (step 8), `objectAdmin` on the state bucket. Usable only by workflow runs on `dev` or `main` |
 | Workload identity pool `github`, provider `github-repo` | keyless CI login | Accepts only tokens from the repository `saianish03/Precursor-Intelligence` |
 | Budget `pi-trial-credit` | $300 | Alerts at about $25, $50, $100 and $150. It only sends emails and does not stop spending |
 
@@ -100,6 +100,16 @@ drops the colon.
    gcloud iam roles create piReleasePointer --project=$PROJECT --title="pi-airflow release pointer" --description="Read pi-airflow and set its metadata: the Deploy workflow (sa-release) sets pi-release. Granted on that one instance." --permissions=compute.instances.get,compute.instances.setMetadata --stage=GA
    ```
    By hand because no CI account has `iam.roles.create`. Terraform only grants it, so it must exist before that apply.
+8. **Log sinks for `sa-tf-apply`** (before the merge of #160, the agents' log sink; by a project Owner)
+   ```bash
+   gcloud projects add-iam-policy-binding $PROJECT --member=serviceAccount:sa-tf-apply@$PROJECT.iam.gserviceaccount.com --role=roles/logging.configWriter --condition=None
+   ```
+   `editor` has `logging.sinks.get` and `.list` but not `.create`, `.update` or `.delete`, so without this the apply
+   fails with a 403 on `logging.sinks.create`, and so does every later apply on `dev` (PR plans don't show it:
+   `sa-tf-plan` only reads). Granted by hand for the same reason as step 6: the same apply uses it. Run it before
+   the next `plan` of that PR: the import in `imports.tf` fails while the binding is missing. `logging.configWriter`
+   covers sinks, log-based metrics, exclusions and log views, with no access to log contents, and adds no real power
+   (`projectIamAdmin` could already grant any role). Editors can't run this; an Owner must.
 
 ### Two corrections to step 4, after the first review
 
@@ -148,11 +158,11 @@ gcloud projects get-iam-policy $PROJECT --flatten="bindings[].members" --filter=
 The `sa-tf-apply` policy lists exactly two members: `principalSet://…/attribute.workflow/…/terraform.yml@refs/heads/dev`
 and `…@refs/heads/main`, each with the numeric ids in the subject part. **Never remove these**: they are how CI's
 Terraform logs in. The bootstrap's `:ref:refs/heads/…` members were removed on 2026-11-22 (`infra/README.md`, "Which
-workflow can act as which account"). Its project roles must be exactly three:
+workflow can act as which account"). Its project roles must be exactly four:
 ```bash
 gcloud projects get-iam-policy $PROJECT --flatten="bindings[].members" --filter="bindings.members:sa-tf-apply@" --format="value(bindings.role)"
 ```
-`roles/editor`, `roles/iam.securityAdmin` and `roles/resourcemanager.projectIamAdmin`.
+`roles/editor`, `roles/iam.securityAdmin`, `roles/logging.configWriter` and `roles/resourcemanager.projectIamAdmin`.
 
 ## Why two Terraform accounts
 
