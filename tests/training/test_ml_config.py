@@ -35,7 +35,7 @@ def test_the_repo_config_has_the_spec_defaults():
     assert cfg.features.exclude[:2] == ["era", "penalty_regime_2025_10"]
     assert cfg.calibration.method == "platt" and cfg.ensemble.weights == {"lgbm": 0.5, "lr": 0.5}
     assert cfg.outputs.root_prefix == "" and cfg.outputs.run_prefix == "ml/runs"
-    assert cfg.allow_unverified is True  # until the data spec's §11 gate exists (ML-9)
+    assert cfg.allow_unverified is False  # ML-9: gold must pass the data spec's §11 gate
 
 
 def test_the_repo_config_names_files_and_features_that_exist():

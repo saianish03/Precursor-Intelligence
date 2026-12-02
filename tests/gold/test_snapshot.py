@@ -1,7 +1,7 @@
 """`snapshot-gold`: the published gold copied out for DVC (docs/runbooks/gold-snapshot.md).
 
-The toy world publishes a real gold; its manifest is then edited to stand in for a verified gold (the §11 gate that
-sets `verified` is not built, so every real manifest says false today).
+The toy world publishes a real, verified gold (the toy gold_checks.yaml); its manifest is then edited to stand in for
+an unverified or dirty-tree gold.
 """
 
 import io
@@ -68,7 +68,7 @@ def test_a_gold_built_from_a_dirty_tree_is_refused_unless_allowed(toy, tmp_path)
     published(toy, git_dirty=True)
     with pytest.raises(GoldCheckError, match="dirty"):
         snapshot_gold(toy.store, tmp_path / "out")
-    # --allow-unverified is needed for every snapshot until the §11 gate exists, so it must not also cover this
+    # --allow-unverified (for a gold published in report mode) must not also let a dirty-tree gold through
     with pytest.raises(GoldCheckError, match="dirty"):
         snapshot_gold(toy.store, tmp_path / "out", allow_unverified=True)
     assert snapshot_gold(toy.store, tmp_path / "out", allow_dirty=True).tag.endswith("-dirty")
@@ -219,6 +219,7 @@ def test_the_command_exits_2_for_a_refused_gold_and_3_for_a_foreign_out_dir(
     toy, tmp_path, monkeypatch, capsys
 ):
     base = ["snapshot-gold", "--env-file", toy.env_file]
+    set_manifest(toy, verified=False)
     assert (
         run(monkeypatch, *base, "--out", str(tmp_path / "a")) == EXIT_VALIDATION
     )  # verified=false
