@@ -49,14 +49,21 @@ limits:
 
 # B1's input checks (agents/guardrails.py), before any model call: a bad input is a 400.
 inputs:
-  question_max_chars: 500          # as Agent 2's MAX_QUESTION_CHARS
+  question_max_chars: 500          # every question, Agent 2's included (guardrails.QuestionText)
   portfolio_max_ccns: 500          # an insurer's book, Agent 4 (H2)
 
 tools:
   timeout_s: 10
   # A tool that runs another agent (Agent 2 from Agent 1, marked with subagent_tool) makes model calls of its own,
   # several at Vertex latency, so it gets its own timeout. Its run has its own D4 limits; this only stops a hang.
-  subagent_timeout_s: 180
+  # At most run_timeout_s (settings.ToolsCfg checks it): the sub-run sits inside its parent's run_timeout_s, so a
+  # longer value could never fire.
+  subagent_timeout_s: 90
+  # The whole conversation of one run (the gather step, every model call and tool call, the retry): past it the run
+  # ends in its fallback answer, as for a tool timeout. Under the precursor-api Cloud Run service's 120 s request
+  # timeout (infra/terraform/envs/prod/main.tf), leaving time for the fallback, so a slow run is the fallback answer
+  # rather than Cloud Run's 504. A nested run (Agent 2 from Agent 1) has the same bound, inside its parent's.
+  run_timeout_s: 100
   # D2: each instance keeps the month's evidence in memory and re-reads only _current.json this often, to pick up a
   # new month or a rebuild
   evidence_recheck_s: 300
@@ -83,6 +90,13 @@ prebuild:
   book_top_n: 10                   # N, as Agent 4's top N (H2)
   concurrency: 5
   spend_stop_usd: 3.0              # about $1 a month expected (section 7); (50 + 10) x 3 runs at $0.04 is the worst case, $7.20
+
+# The traces (C1, agents/tracing.py). none (the default: tests and local runs) sends nothing; Cloud Run sets
+# PI_AGENTS_TRACE_EXPORTER=cloud_trace; mlflow is for evaluation runs, whose harness passes its own exporter.
+# sample_ratio is the share of traces kept: all of them while traffic is low.
+tracing:
+  exporter: ${PI_AGENTS_TRACE_EXPORTER:-none}
+  sample_ratio: ${PI_AGENTS_TRACE_SAMPLE_RATIO:-1.0}
 
 # USD per million tokens (C3). Every model above needs a price (20b is listed for when it becomes the fallback). Launch prices (§7): check Google's page before relying
 # on them.

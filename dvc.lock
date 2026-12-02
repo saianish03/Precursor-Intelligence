@@ -3,7 +3,7 @@ stages:
   toy_gold:
     cmd: rm -rf data/toy && python tests/gold/make_toy_silver.py data/toy && 
       precursor-pipeline gold --env-file data/toy/env.yaml --splits-config 
-      data/toy/splits.yaml
+      data/toy/splits.yaml --checks-config data/toy/gold_checks.yaml
     deps:
     - path: configs/calibration.yaml
       hash: md5
@@ -51,18 +51,18 @@ stages:
       size: 1718
     - path: src/precursorintelligence/common
       hash: md5
-      md5: 2b235546b65e587a3abdd4af43edcf45.dir
-      size: 86589
+      md5: fb582464e54011887d100836c1325327.dir
+      size: 88811
       nfiles: 12
     - path: src/precursorintelligence/gold
       hash: md5
-      md5: a4f8c22c93f268253d7abafe455cbbe7.dir
-      size: 90065
-      nfiles: 17
+      md5: 16ae737931dd7e4e018a10ba0aa63e4b.dir
+      size: 119909
+      nfiles: 18
     - path: src/precursorintelligence/harmonize
       hash: md5
-      md5: 5426c6eaa37343457861bf4dd8f7c6c8.dir
-      size: 115894
+      md5: 5239255071da93b8ceea8396eacd0e13.dir
+      size: 116039
       nfiles: 18
     - path: src/precursorintelligence/ingestion
       hash: md5
@@ -71,16 +71,16 @@ stages:
       nfiles: 19
     - path: tests/gold/make_toy_silver.py
       hash: md5
-      md5: 5f7635ad0f8318717a08932e3ad2dc57
-      size: 4010
+      md5: 9f3b8123433d963d7e711d8b29bdcbfb
+      size: 5095
     - path: tests/gold/silver_fakes.py
       hash: md5
       md5: cce6e8817980973912e4bb75f00b7e1d
       size: 28062
     - path: uv.lock
       hash: md5
-      md5: 7a551c28d7bb202fdfdc0c974353aae6
-      size: 769201
+      md5: ed0a2a9fd7615e41348c7a0df042e4f0
+      size: 764925
     outs:
     - path: data/toy/gold/dim_facility_latest
       hash: md5
@@ -189,8 +189,8 @@ stages:
       size: 1117
     - path: configs/ml.yaml
       hash: md5
-      md5: 48f679cb618130567a7050c524f8b2be
-      size: 6790
+      md5: b67a5c689464725cbb48fda707276931
+      size: 6820
     - path: configs/reason_labels.yaml
       hash: md5
       md5: f1587168ff337a2da37ba01d4ed164ab
@@ -205,9 +205,9 @@ stages:
       size: 3985
     - path: src/precursorintelligence/agents
       hash: md5
-      md5: 43111bf18fab810ea5b41554e2ef6f54.dir
-      size: 284901
-      nfiles: 26
+      md5: d0710ae999e3713864a62d4399247f42.dir
+      size: 364325
+      nfiles: 37
     - path: src/precursorintelligence/bias
       hash: md5
       md5: 4f39f56019ddc6d2d2c66c4ac3b2700e.dir
@@ -215,8 +215,8 @@ stages:
       nfiles: 13
     - path: src/precursorintelligence/common
       hash: md5
-      md5: 2b235546b65e587a3abdd4af43edcf45.dir
-      size: 86589
+      md5: fb582464e54011887d100836c1325327.dir
+      size: 88811
       nfiles: 12
     - path: src/precursorintelligence/evaluation
       hash: md5
@@ -230,13 +230,13 @@ stages:
       nfiles: 5
     - path: src/precursorintelligence/gold
       hash: md5
-      md5: a4f8c22c93f268253d7abafe455cbbe7.dir
-      size: 90065
-      nfiles: 17
+      md5: 16ae737931dd7e4e018a10ba0aa63e4b.dir
+      size: 119909
+      nfiles: 18
     - path: src/precursorintelligence/harmonize
       hash: md5
-      md5: 5426c6eaa37343457861bf4dd8f7c6c8.dir
-      size: 115894
+      md5: 5239255071da93b8ceea8396eacd0e13.dir
+      size: 116039
       nfiles: 18
     - path: src/precursorintelligence/ingestion
       hash: md5
@@ -265,12 +265,12 @@ stages:
       nfiles: 7
     - path: tests/ml/make_ml_gold.py
       hash: md5
-      md5: bd79ed99793a3efe8086acb6dd5b4a4e
-      size: 10348
+      md5: aa5cf4ebd5aa973d3ca05c9f9497f654
+      size: 10582
     - path: uv.lock
       hash: md5
-      md5: 7a551c28d7bb202fdfdc0c974353aae6
-      size: 769201
+      md5: ed0a2a9fd7615e41348c7a0df042e4f0
+      size: 764925
     outs:
     - path: metrics/toy_ml.json
       hash: md5
@@ -290,8 +290,8 @@ stages:
       size: 1117
     - path: configs/ml.yaml
       hash: md5
-      md5: 48f679cb618130567a7050c524f8b2be
-      size: 6790
+      md5: b67a5c689464725cbb48fda707276931
+      size: 6820
     - path: metrics/toy_ml.json
       hash: md5
       md5: 5aa3caf67bfa6cb56ac38bbd561a6d33
@@ -302,9 +302,9 @@ stages:
       size: 3656
     - path: src/precursorintelligence/agents
       hash: md5
-      md5: 43111bf18fab810ea5b41554e2ef6f54.dir
-      size: 284901
-      nfiles: 26
+      md5: d0710ae999e3713864a62d4399247f42.dir
+      size: 364325
+      nfiles: 37
     - path: src/precursorintelligence/bias
       hash: md5
       md5: 4f39f56019ddc6d2d2c66c4ac3b2700e.dir
@@ -312,8 +312,8 @@ stages:
       nfiles: 13
     - path: src/precursorintelligence/common
       hash: md5
-      md5: 2b235546b65e587a3abdd4af43edcf45.dir
-      size: 86589
+      md5: fb582464e54011887d100836c1325327.dir
+      size: 88811
       nfiles: 12
     - path: src/precursorintelligence/evaluation
       hash: md5
@@ -327,13 +327,13 @@ stages:
       nfiles: 5
     - path: src/precursorintelligence/gold
       hash: md5
-      md5: a4f8c22c93f268253d7abafe455cbbe7.dir
-      size: 90065
-      nfiles: 17
+      md5: 16ae737931dd7e4e018a10ba0aa63e4b.dir
+      size: 119909
+      nfiles: 18
     - path: src/precursorintelligence/harmonize
       hash: md5
-      md5: 5426c6eaa37343457861bf4dd8f7c6c8.dir
-      size: 115894
+      md5: 5239255071da93b8ceea8396eacd0e13.dir
+      size: 116039
       nfiles: 18
     - path: src/precursorintelligence/ingestion
       hash: md5
@@ -366,8 +366,8 @@ stages:
       size: 9716
     - path: uv.lock
       hash: md5
-      md5: 7a551c28d7bb202fdfdc0c974353aae6
-      size: 769201
+      md5: ed0a2a9fd7615e41348c7a0df042e4f0
+      size: 764925
     outs:
     - path: metrics/toy_evidence.json
       hash: md5

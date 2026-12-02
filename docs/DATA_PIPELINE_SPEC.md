@@ -793,6 +793,20 @@ Label windows overlap, so every split leaves a **purge gap of H months** between
 
 Gold therefore only ever holds validated data. *(Verified: a forced gate failure left `gold/`, `silver/` and the warehouse byte-unchanged.)*
 
+**Implemented 2026-12-02** (`gold/verify.py`, thresholds in `configs/gold_checks.yaml`, report in
+`reports/step10/run=<run_id>/10_verification.md` with its CSVs). `verified: true` means every blocking check passed.
+`--checks report` (DAG param `gold_checks`) publishes a gold that failed one, as `verified: false`, which ML refuses.
+`precursor-pipeline verify-gold` runs the checks on the published gold, read-only. Measured on the production gold
+`t25-gold-2` (V 2026-10): every blocking check passes in 2.6 s. Where it differs from the list below:
+- **Not repeated in the gate, because they are enforced on every run elsewhere** (the report lists them):
+  - the in-gate time-travel test: every month's features are built through a reader that refuses any vintage after t;
+  - the single-feature scan: ML prepare flags it, and G2 holds promotion until a flag is cleared;
+  - the shuffled-label check: G2, on the mean of 10 shuffles in [0.44, 0.56]; a single shuffle in [0.48, 0.52] holds good models by chance, since one shuffle has SD 0.03 on the real gold (`ml.yaml`, #74 B20);
+  - "no §9 column as `model`": a committed-config property, tested on every pull request.
+- **Flags, not blocking:** coverage "non-null from the documented start". Change features are legitimately empty where the month 6 or 12 back was never published.
+- **Labels:** checked in both directions (every positive has a qualifying event, no other labelled row does). Nesting is `y_g6 ⇒ y_g12` only, since there is no `y_ij12` label.
+- **Sanity vs prior:** measured G+ 13.00 %, IJ 4.76 %, same-day penalty 78.5 % (the 73 % above is the older figure); each band is centred on the measured value, in `gold_checks.yaml`.
+
 ### 11.1 Structural
 - [ ] `(ccn, t)` is unique. Every spine row has exactly one dataset row.
 - [ ] Rows per t are within the `checks.yaml` range (full data: 14,000–15,600). Flag any month that changes by more than 2% from the previous one.

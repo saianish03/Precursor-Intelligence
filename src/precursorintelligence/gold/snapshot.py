@@ -46,8 +46,8 @@ class Snapshot:
 def _refusals(
     manifest: dict[str, Any], *, allow_unverified: bool, allow_dirty: bool
 ) -> tuple[list[str], str]:
-    """(refusals not overridden, tag suffix of the overridden ones). The flags are separate: --allow-unverified is
-    needed for every snapshot until the §11 gate exists, so it must not also let a dirty-tree gold through."""
+    """(refusals not overridden, tag suffix of the overridden ones). The flags are separate: --allow-unverified (for a
+    gold published with --checks report) must not also let a dirty-tree gold through."""
     refused, suffix = [], ""
     if manifest.get("verified") is not True:
         if allow_unverified:

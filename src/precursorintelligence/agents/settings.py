@@ -68,7 +68,18 @@ class InputsCfg(_Strict):
 class ToolsCfg(_Strict):
     timeout_s: float = Field(gt=0)
     subagent_timeout_s: float = Field(gt=0)  # a tool marked with runner.subagent_tool
+    run_timeout_s: float = Field(gt=0)  # a run's whole conversation, under Cloud Run's timeout
     evidence_recheck_s: float = Field(gt=0)  # D2: how often an instance re-reads _current.json
+
+    @model_validator(mode="after")
+    def _subagent_within_run(self) -> ToolsCfg:
+        # a sub-run is a tool call inside its parent's conversation, which run_timeout_s already ends
+        if self.subagent_timeout_s > self.run_timeout_s:
+            raise ValueError(
+                f"subagent_timeout_s ({self.subagent_timeout_s:g}) is more than run_timeout_s "
+                f"({self.run_timeout_s:g}), so it could never fire"
+            )
+        return self
 
 
 class CostControlCfg(_Strict):
@@ -94,6 +105,16 @@ class PrebuildCfg(_Strict):
     spend_stop_usd: float = Field(gt=0)  # the job's own spend stop, beside its run limit
 
 
+class TracingCfg(_Strict):
+    """C1: where the spans go (agents/tracing.py). none: no tracing (tests and local runs); cloud_trace: Cloud Run;
+    mlflow: evaluation runs, whose harness passes its own exporter."""
+
+    exporter: Literal["none", "cloud_trace", "mlflow"]
+    sample_ratio: float = Field(
+        ge=0, le=1
+    )  # the share of traces kept; a nested run follows its parent
+
+
 class PriceCfg(_Strict):
     """USD per million tokens."""
 
@@ -114,6 +135,7 @@ class AgentsSettings(_Strict):
     cost_control: CostControlCfg
     cache: CacheCfg
     prebuild: PrebuildCfg
+    tracing: TracingCfg
     prices: dict[str, PriceCfg]
 
     @model_validator(mode="after")

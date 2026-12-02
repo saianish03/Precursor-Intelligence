@@ -12,8 +12,9 @@ citing the records it rests on. ``data_as_of``, the caveat and ``fallback`` are 
 - The model then calls the E3 tools in a loop. They are **bound to the input's CCN** (``InvestigationTools``), so
   they take no CCN and the model can't pull another facility's records into the run; ``get_chain`` reads the
   facility's own chain.
-- With Agent 2's definition, the model can also ask ``ask_regulation`` (at most ``limits.max_subagent_calls`` a run,
-  D4). Until Agent 2 runs on ``run_agent`` the agent is built without it.
+- Built with Agent 2's definition (``facility_investigation(evidence_retriever())``), the model can also ask
+  ``ask_regulation`` (at most ``limits.max_subagent_calls`` a run, D4); the caller passes the loaded ``Corpus`` as
+  ``InvestigationTools.regulation``. Without it, the agent has no regulation tool and no corpus in its cache key.
 - Checks beyond ``run_agent``'s own (B3 to B8): the structure (B7), the drivers, that ``risk`` cites and copies the
   run's own score record whenever the facility has one, and that a section with records behind it cites them.
 - The fallback (B9) writes the brief from the tool data alone, with lists cut short to fit the section limits.

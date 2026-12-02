@@ -45,6 +45,7 @@ STATES = ("CA", "TX", "NY", "FL", "OH", "PA")
 OWNERSHIP = ("For profit", "Non profit", "Government")
 RUN_ID = "20261111T000000Z-fixture"
 TOY_ML = {  # merged over configs/ml.yaml
+    "allow_unverified": True,  # the fixture's gold is synthetic: no gold run ever verified it
     "windows": {"train_months": 4, "min_train_months": 2},
     "folds": {"k": 2},
     "members": {"lgbm": {"n_estimators": 50}},
@@ -81,10 +82,13 @@ def published_months(spine_start: str, v: str) -> list[str]:
 
 
 def ml_config(**checks: object) -> MlConfig:
-    """The repo's ml.yaml, with checks fitted to the fixture's size (it has hundreds of facilities, not 15k)."""
+    """The repo's ml.yaml, with checks fitted to the fixture's size (it has hundreds of facilities, not 15k), and
+    unverified gold allowed: the fixture's gold is synthetic, so no gold run ever verified it."""
     cfg = load_ml_config()
     merged = {**cfg.checks.model_dump(), "min_score_facilities": 50, **checks}
-    return cfg.model_copy(update={"checks": type(cfg.checks).model_validate(merged)})
+    return cfg.model_copy(
+        update={"checks": type(cfg.checks).model_validate(merged), "allow_unverified": True}
+    )
 
 
 def write_toy_ml_config(path: Path) -> MlConfig:

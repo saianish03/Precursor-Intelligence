@@ -81,3 +81,8 @@ output "api_url" {
   description = "precursor-api's URL; null until var.api_image_tag is set."
   value       = one(google_cloud_run_v2_service.api[*].uri)
 }
+
+output "api_deployer_service_account" {
+  description = "What the Deploy API workflow (deploy-api.yml, L9) logs in as."
+  value       = google_service_account.api_deployer.email
+}
