@@ -11,6 +11,7 @@ stages:
       rm -rf data/toy &&
       python tests/gold/make_toy_silver.py data/toy &&
       precursor-pipeline gold --env-file data/toy/env.yaml --splits-config data/toy/splits.yaml
+      --checks-config data/toy/gold_checks.yaml
     deps:
       - tests/gold/make_toy_silver.py
       - tests/gold/silver_fakes.py

@@ -28,7 +28,7 @@ from ..agents.cli import agents_app
 from ..bias.cli import bias_report
 from ..common.config import ConfigError
 from ..common.io.run_lock import RunLockHeldError, RunLockNotHeldError
-from ..gold.cli import gold, snapshot_gold_command
+from ..gold.cli import gold, snapshot_gold_command, verify_gold_command
 from ..ingestion.cli import ENV_FILE_OPT, ENV_OPT, RUN_ID_OPT, _init, _ship_log
 from ..ingestion.context import build_context
 from ..ingestion.http import DownloadValidationError, RetryableHTTPError, UnsafeUrlError
@@ -59,6 +59,8 @@ app = typer.Typer(
 app.command()(gold)  # the gold node; its code lives in src/precursorintelligence/gold/
 # copy the published gold out for DVC (docs/runbooks/gold-snapshot.md)
 app.command("snapshot-gold")(snapshot_gold_command)
+# the verification checks (data spec §11) on the published gold, read-only
+app.command("verify-gold")(verify_gold_command)
 # data bias slicing on gold (src/precursorintelligence/bias/)
 app.command("bias-report")(bias_report)
 # schema and drift checks of silver or gold; src/precursorintelligence/validation/

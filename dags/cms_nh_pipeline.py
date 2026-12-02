@@ -108,6 +108,10 @@ def run(task_id: str, command: str, **kwargs) -> PipelineDockerOperator:
             pattern=r"^[A-Za-z0-9_.:,\-]*$",  # catalog entry ids only: nothing that adds CLI arguments
             description="development only: comma-separated catalog entry ids; empty = every in-scope zip",
         ),
+        # report: a gold that fails a verification check (data spec §11) is still published, as verified=false,
+        # so an outgrown threshold can't hold back a release; the ML DAG then refuses it unless its own run sets
+        # allow_unverified (docs/runbooks/vm.md)
+        "gold_checks": Param("enforce", enum=["enforce", "report"]),
     },
     tags=["data-pipeline", "cms"],
     doc_md=__doc__,
@@ -211,7 +215,10 @@ def cms_nh_pipeline():
         # execution_timeout: a hung gold run would hold the lock and queue the next runs. The heavy pool's one slot
         # keeps it from running next to ML training.
         build = run(
-            "build_gold", f"{PIPELINE} gold", execution_timeout=GOLD_TIMEOUT, pool=HEAVY_POOL
+            "build_gold",
+            f"{PIPELINE} gold --checks {{{{ params.gold_checks }}}}",
+            execution_timeout=GOLD_TIMEOUT,
+            pool=HEAVY_POOL,
         )
         # Every gold month against its schema. It runs after the publish, so a failure fails the run and holds
         # back cms_nh_gold (which starts the ML DAGs) but cannot unpublish: cms_nh_gold means published and valid.

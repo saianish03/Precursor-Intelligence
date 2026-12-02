@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 import polars as pl
 import pytest
 import yaml
-from make_toy_silver import TOY_SPLITS, VINTAGES, make_toy, no_gate_splits
+from make_toy_silver import TOY_CHECKS, TOY_SPLITS, VINTAGES, make_toy, no_gate_splits
 
 from precursorintelligence.common.config import (
     ConfigError,
@@ -46,6 +46,7 @@ class Toy:
         self.root = root
         self.env_file = str(make_toy(root, stale))
         self.splits_file = str(root / TOY_SPLITS)
+        self.checks_file = str(root / TOY_CHECKS)
         self.store = LocalObjectStore(root, immutable=None)
         self.meta = SqlAlchemyMetadataStore(
             f"sqlite:///{(root / 'ops' / 'metadata.db').as_posix()}"
@@ -59,6 +60,8 @@ class Toy:
             self.env_file,
             "--splits-config",
             self.splits_file,
+            "--checks-config",
+            self.checks_file,
             *extra,
         )
 
@@ -121,13 +124,102 @@ def test_gold_builds_the_features_and_the_dataset(toy, monkeypatch, capsys):
     assert set(manifest["partitions_sha256"]) == {f"facility_month_dataset/t={t}" for t in months}
 
 
-def test_gold_marks_its_outputs_unverified_until_the_section_11_gate_exists(toy, monkeypatch):
+def test_gold_verifies_its_outputs_and_writes_the_report(toy, monkeypatch):
     assert toy.gold(monkeypatch) == EXIT_OK
     manifest = json.loads((toy.root / "gold" / "dataset_manifest.json").read_text())
-    assert manifest["verified"] is False
+    assert manifest["verified"] is True
+    assert read_current_gold(toy.store)["verified"] is True
+    (m,) = toy.manifests()
+    assert m["verified"] is True and m["verification"]["passed"] is True
+    assert m["verification"]["mode"] == "enforce" and m["verification"]["failures"] == []
+    report = toy.root / m["verification"]["report"]
+    assert report.name == "10_verification.md" and "**PASSED**" in report.read_text()
+    assert {p.name for p in report.parent.iterdir()} == {
+        "10_verification.md", "10_base_rates.csv", "10_null_rates.csv", "10_censoring.csv", "10_hand_trace.csv",
+    }  # fmt: skip
+
+
+def test_gold_without_a_checks_config_stays_unverified(toy):
+    ctx = build_context(load_settings("toy", env_path=toy.env_file), run_id=new_run_id())
+    res = run_gold(
+        ctx, labels_cfg=load_labels_config(), splits_cfg=load_splits_config(toy.splits_file)
+    )
+    assert res.exit_code == EXIT_OK and res.promoted and res.verified is False
     assert read_current_gold(toy.store)["verified"] is False
     (m,) = toy.manifests()
-    assert m["verified"] is False
+    assert m["verified"] is False and m["verification"] is None
+    assert not toy.store.list("reports/step10")
+
+
+def strict_checks(toy, path):
+    """The toy checks with a row range the toy world (4-5 facilities a month) fails."""
+    cfg = yaml.safe_load((toy.root / TOY_CHECKS).read_text())
+    cfg["rows_per_t"] = {"min": 100, "max": 200}
+    path.write_text(yaml.safe_dump(cfg))
+    return str(path)
+
+
+def test_a_failed_check_stops_gold_and_keeps_its_report(toy, monkeypatch, tmp_path):
+    code = toy.gold(monkeypatch, "--checks-config", strict_checks(toy, tmp_path / "strict.yaml"))
+    assert code == EXIT_VALIDATION
+    assert not toy.store.exists("gold/_current.json")  # nothing promoted
+    (m,) = toy.manifests()
+    assert m["promoted"] is False and m["verified"] is False
+    assert "rows_per_t" in m["failures"][0] and m["verification"]["passed"] is False
+    assert "**FAILED**" in (toy.root / m["verification"]["report"]).read_text()
+
+
+def test_report_mode_promotes_a_failed_gold_as_unverified(toy, monkeypatch, tmp_path):
+    strict = strict_checks(toy, tmp_path / "strict.yaml")
+    assert toy.gold(monkeypatch, "--checks-config", strict, "--checks", "report") == EXIT_OK
+    assert read_current_gold(toy.store)["verified"] is False
+    (m,) = toy.manifests()
+    assert m["promoted"] is True and m["failures"] == []
+    assert m["verification"]["mode"] == "report" and m["verification"]["passed"] is False
+
+
+def test_an_unknown_checks_mode_is_a_config_error(toy, monkeypatch):
+    assert toy.gold(monkeypatch, "--checks", "skip") == EXIT_CONFIG
+    assert not toy.store.exists("gold/_current.json")
+
+
+def store_hashes(store):
+    """sha256 of every object under the layers a pipeline run writes (the toy root also holds local logs)."""
+    out = {}
+    for prefix in ("silver", "gold", "reports", "metadata"):
+        for key in store.list(prefix):
+            with store.open_read(key) as f:
+                out[key] = hashlib.sha256(f.read()).hexdigest()
+    return out
+
+
+def test_verify_gold_checks_the_published_gold_without_changing_anything(
+    toy, monkeypatch, tmp_path
+):
+    assert toy.gold(monkeypatch) == EXIT_OK
+    before = store_hashes(toy.store)
+    out = tmp_path / "report"
+    base = [
+        "verify-gold",
+        "--env-file",
+        toy.env_file,
+        "--splits-config",
+        toy.splits_file,
+        "--out",
+        str(out),
+    ]
+    assert run(monkeypatch, *base, "--checks-config", toy.checks_file) == EXIT_OK
+    assert "**PASSED**" in (out / "10_verification.md").read_text()
+    assert (
+        run(monkeypatch, *base, "--checks-config", strict_checks(toy, tmp_path / "s.yaml"))
+        == EXIT_VALIDATION
+    )
+    assert "**FAILED**" in (out / "10_verification.md").read_text()
+    # checked against other split settings than the gold was built with: a config error, not a verdict
+    other = ["--splits-config", str(no_gate_splits(toy.root)), "--checks-config", toy.checks_file]
+    assert run(monkeypatch, *base, *other) == EXIT_CONFIG
+    after = store_hashes(toy.store)
+    assert after == before  # read-only: nothing written to, or removed from, the store
 
 
 def test_a_rerun_with_the_same_silver_gives_byte_identical_gold(toy, monkeypatch):

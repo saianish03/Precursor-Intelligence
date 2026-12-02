@@ -1,0 +1,21 @@
+# Thresholds of the gold verification gate (docs/DATA_PIPELINE_SPEC.md §11, Checkpoint 5; gold/verify.py).
+# A gold run checks the staged dataset against them before promoting it: when every blocking check passes, the
+# manifest says verified: true. "measured" = the production gold t25-gold-2 (V 2026-10, 775,400 rows), 2026-12-02.
+# The toy world (tests/gold/make_toy_silver.py) writes its own copy, fitted to its size.
+
+rows_per_t: {min: 14000, max: 15600}   # §11.1, full data; measured 14,686-15,238
+max_month_change_pct: 2                # §11.1 flag, not blocking; measured at most 0.25
+min_non_null_rate_train: 0.05          # §11.1: model features, in each required label's training months
+sparse_ok: []                          # [{feature: ..., reason: ...}]: model features allowed below that rate
+base_rate_jump_pp: 5                   # §11.2 flag: a jump this large between consecutive months needs explaining
+hand_trace: {per_class: 20, months_around: 15, seed: 0}   # §11.2: positive + negative rows per label, for a person
+
+# §11.2 sanity vs the prior analysis (full data only; null skips it). Mature = surveyed at least the citations
+# buffer before the label vintage. A large deviation means a parsing bug.
+prior:
+  surveys_from: "2023-08"
+  survey_type: HEALTH_STANDARD
+  ij_severities: [J, K, L]
+  g_plus_share: {expected: 0.13, tolerance: 0.03}             # measured 0.1300
+  ij_share: {expected: 0.047, tolerance: 0.015}               # measured 0.0476
+  same_day_penalty_share: {expected: 0.73, tolerance: 0.10}   # G+ surveys with a penalty dated that day; measured 0.7852
