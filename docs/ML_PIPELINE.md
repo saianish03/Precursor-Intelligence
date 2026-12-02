@@ -420,7 +420,7 @@ difference excludes zero.
 ## 12. CI/CD, notifications and containers
 
 - **CI on every pull request** (`.github/workflows/ci.yml`): ruff and the offline test suite (1,500+ tests, with a
-  leakage suite) on Python 3.11 and 3.12, and `dvc repro` of the **`toy_ml` stage: the whole chain**, prepare →
+  leakage suite) on Python 3.12, and `dvc repro` of the **`toy_ml` stage: the whole chain**, prepare →
   train → evaluate → gate → register (a SQLite MLflow store) → score → publish, **on a synthetic gold**
   (`tests/ml/make_ml_gold.py`). A failed step or a gate that holds the model (validation or bias) fails the check, and
   the `ci-ok` check is required to merge. The images job builds the three images, runs the DAG tests in the Airflow

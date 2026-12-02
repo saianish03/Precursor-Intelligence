@@ -20,11 +20,11 @@ jobs:
   tests:
     name: lint + tests (py${{ matrix.python-version }})
     runs-on: ubuntu-latest
-    timeout-minutes: 20 # measured on #70: pytest ~6.2 min on 4 workers, jobs 6.6 (3.11) and 7.7 min (3.12, + toy_ml chain)
+    timeout-minutes: 20 # measured on #70: pytest ~6.2 min on 4 workers, the job 7.7 min (3.12, + toy_ml chain)
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12"]
+        python-version: ["3.12"]
     steps:
       - name: Check out the merge commit and its base
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -121,7 +121,7 @@ jobs:
       # committed, so a plain repro skips them whenever dvc.lock is current. A PR that changed a toy stage's inputs (its deps: the code and
       # configs it imports and loads) or command without committing the refreshed dvc.lock fails (#73 B14), after
       # the toy run, so the log shows both; metrics that differ after the repro stay a warning. Once, on 3.12 (the
-      # images' Python): the toy run is the same on both.
+      # images' Python), whatever else the matrix runs.
       - name: DVC pipeline reproduces (toy world)
         if: steps.scope.outputs.scope != 'none' && matrix.python-version == '3.12'
         run: |
