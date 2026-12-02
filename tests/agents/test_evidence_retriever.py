@@ -244,6 +244,15 @@ def test_an_abstention_is_accepted(corpus, method):
     assert es.abstained and not out.fallback and es.evidence_ids == [] and es.quotes == []
 
 
+@pytest.mark.parametrize("reason", [None, "", "   "])
+def test_an_abstention_with_no_reason_gets_the_standard_one_without_a_retry(corpus, reason):
+    # gpt-oss abstains but leaves abstain_reason empty (live golden pass, 2026-12-02): no retry, no fallback
+    model = scripted(answer(abstained=True, abstain_reason=reason))
+    out = run(runtime(model), corpus, "weather in Boston tomorrow")
+    assert out.output.abstained and not out.fallback and out.validation_failures == ()
+    assert out.output.abstain_reason == FALLBACK_REASON
+
+
 def test_when_the_search_abstains_the_model_gets_no_passages_and_abstains(corpus):
     model = scripted(answer(abstained=True, abstain_reason="Nothing here is about the weather."))
     out = run(runtime(model), corpus, "weather in Boston tomorrow")
@@ -340,7 +349,11 @@ def test_answer_problems_rules():
     assert "cites no passage" in answer_problems(uncited)[0]
     long_claim = ok.model_copy(update={"claims": [Claim(claim="x" * 301, evidence_ids=[F689])]})
     assert "at most 300" in answer_problems(long_claim)[0]
-    assert "abstain_reason" in answer_problems(EvidenceSet(abstained=True))[0]
+    # an empty reason is filled on validation; the check still guards an answer built without it
+    assert EvidenceSet(abstained=True).abstain_reason == FALLBACK_REASON
+    assert answer_problems(EvidenceSet(abstained=True)) == []
+    no_reason = EvidenceSet(abstained=True).model_copy(update={"abstain_reason": None})
+    assert "abstain_reason" in answer_problems(no_reason)[0]
     with_quote = EvidenceSet(
         abstained=True,
         abstain_reason="r",

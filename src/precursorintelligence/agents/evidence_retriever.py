@@ -117,6 +117,11 @@ class EvidenceSet(AgentOutput):
     @model_validator(mode="after")
     def _quoted_ids(self) -> EvidenceSet:
         self.evidence_ids = list(dict.fromkeys(q.evidence_id for q in self.quotes))
+        # gpt-oss abstains correctly but often leaves the reason empty, twice in a row (live golden pass, 2026-12-02:
+        # 22 of 40 B7 failures, every unanswerable case sent to the fallback). The reason is one fixed sentence the
+        # fallback already uses, so an empty one gets that sentence instead of costing the retry and the fallback.
+        if self.abstained and not (self.abstain_reason or "").strip():
+            self.abstain_reason = FALLBACK_REASON
         return self
 
 
