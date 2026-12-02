@@ -30,6 +30,7 @@ from precursorintelligence.agents.evidence_retriever import (
 from precursorintelligence.agents.runner import Runtime
 
 from ..errors import ApiError
+from ..evidence import object_store
 from ..llm import run_llm
 from ..schemas.evidence import EvidenceSearchRequest, EvidenceSearchResponse
 
@@ -41,26 +42,9 @@ RETRIEVER = evidence_retriever()
 
 
 def load_current_corpus(env: str = "dev", *, env_path: str | Path | None = None) -> Corpus:
-    """The corpus ``agents/corpus/_current.json`` points at, in the object store of ``configs/<env>.yaml``.
-
-    Only the ``object_store`` block is read: the full settings would also expand prod's ``${PI_DATABASE_URL}``,
-    which Cloud Run, with no metadata store, doesn't set."""
-    from precursorintelligence.common.config import load_object_store_cfg
-    from precursorintelligence.common.io.object_store import (
-        FsspecObjectStore,
-        LocalObjectStore,
-        ObjectStore,
-    )
-
-    cfg = load_object_store_cfg(env, env_path=env_path)
-    store: ObjectStore
-    if cfg.kind == "local":
-        store = LocalObjectStore(cfg.root, immutable=cfg.immutable or "chmod")
-    else:  # gcs, memory: as common/io/registry.py builds them
-        store = FsspecObjectStore(
-            cfg.root, immutable=cfg.immutable, storage_options=cfg.storage_options
-        )
-    return load_corpus(store, prefix=DEFAULT_PREFIX)
+    """The corpus ``agents/corpus/_current.json`` points at, in the object store of ``configs/<env>.yaml``: the
+    store the month's evidence is read from (``evidence.object_store``, only that file's ``object_store`` block)."""
+    return load_corpus(object_store(env, env_path=env_path), prefix=DEFAULT_PREFIX)
 
 
 class CorpusHolder:

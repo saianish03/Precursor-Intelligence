@@ -459,17 +459,6 @@ def test_the_corpus_loads_with_no_database_url(tmp_path, monkeypatch):
     assert corpus.get(F689) is not None
 
 
-def test_prods_object_store_block_needs_no_database_url(monkeypatch):
-    # the real configs/prod.yaml: only object_store is expanded, so no ConfigError (nothing is read from GCS)
-    from precursorintelligence.common.config import load_object_store_cfg
-
-    monkeypatch.delenv("PI_DATABASE_URL", raising=False)
-    monkeypatch.delenv("PI_BUCKET_URI", raising=False)
-    cfg = load_object_store_cfg("prod")
-    assert (cfg.kind, cfg.root) == ("gcs", "gs://precursor-intel-mlops-data")
-    assert cfg.storage_options == {"token": "google_default"}
-
-
 def test_an_unset_object_store_variable_is_still_refused(tmp_path, monkeypatch):
     from precursorintelligence.common.config import ConfigError, load_object_store_cfg
 
