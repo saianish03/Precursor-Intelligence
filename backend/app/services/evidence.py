@@ -28,6 +28,7 @@ endpoint then calls ``run_llm`` like the others.
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -39,7 +40,7 @@ from pydantic_ai.models import Model
 from pydantic_ai.usage import RunUsage
 
 from precursorintelligence.agents.cache import CacheKey
-from precursorintelligence.agents.corpus import DEFAULT_PREFIX, Corpus, load_corpus
+from precursorintelligence.agents.corpus import DEFAULT_PREFIX, Corpus, CorpusError, load_corpus
 from precursorintelligence.agents.counter import CounterUnavailable, DailyCapReached
 from precursorintelligence.agents.evidence_retriever import (
     AGENT_NAME,
@@ -57,6 +58,8 @@ from precursorintelligence.agents.runner import RunLog, Runtime, _safe_hook
 from ..errors import ApiError
 from ..request_id import request_id_of
 from ..schemas.evidence import EvidenceSearchRequest
+
+log = logging.getLogger(__name__)
 
 CorpusFactory = Callable[[], Corpus]
 RetrieverModelFactory = Callable[[Runtime], Model]
@@ -111,7 +114,9 @@ def vertex_retriever_model(runtime: Runtime) -> Model:
 class RetrieverHolder:
     """Loads the corpus, the prompt and the model once, on the first search, for the whole app (like the runtime:
     the app starts, and ``/api/v1/health`` answers, without the object store or Google credentials). The corpus
-    is kept for the instance's life; a rebuilt corpus is picked up by the next instance."""
+    is kept for the instance's life; a rebuilt corpus is picked up by the next instance. A corpus that can't be
+    read (none published yet, ``CorpusError``, or the object store failing) is a 503 ``evidence_unavailable``, with
+    the reason in the log; it isn't kept, so the next search tries again."""
 
     def __init__(self, corpus_factory: CorpusFactory, model_factory: RetrieverModelFactory) -> None:
         self._corpus_factory = corpus_factory
@@ -123,7 +128,16 @@ class RetrieverHolder:
         if self._loaded is None:
             async with self._lock:
                 if self._loaded is None:
-                    corpus = await asyncio.to_thread(self._corpus_factory)
+                    try:
+                        corpus = await asyncio.to_thread(self._corpus_factory)
+                    except (CorpusError, OSError):
+                        log.exception("Agent 2's corpus couldn't be loaded")
+                        raise ApiError(
+                            503,
+                            "evidence_unavailable",
+                            "Evidence search isn't available: the CMS requirements corpus can't be read. "
+                            "Try again later.",
+                        ) from None
                     prompt = await asyncio.to_thread(load_prompt)
                     self._loaded = (corpus, prompt, self._model_factory(runtime))
         return self._loaded

@@ -27,6 +27,7 @@ from pydantic_ai.models.openai import OpenAIChatModel
 from precursorintelligence.agents.cache import InMemoryAnswerCache
 from precursorintelligence.agents.corpus import (
     Corpus,
+    CorpusError,
     Passage,
     corpus_version,
     serialize_passages,
@@ -142,6 +143,7 @@ class Harness:
         self.script = Script(answers)
         self.lines: list[dict[str, Any]] = []
         self.corpus_loads = 0
+        self.corpus_missing = False
         settings = load_agents_settings()
         self.counter = InMemoryDailyCounter(run_cap=run_cap, spend_stop_usd=2.0)
 
@@ -160,6 +162,8 @@ class Harness:
 
         def corpus() -> Corpus:
             self.corpus_loads += 1
+            if self.corpus_missing:
+                raise CorpusError("agents/corpus/_current.json is missing")
             return CORPUS
 
         self.client = TestClient(
@@ -325,6 +329,20 @@ def test_a_banned_phrase_is_never_served_or_cached(tmp_path):
     calls = h.script.calls
     assert h.post(question).json()["fallback"] is True
     assert h.script.calls > calls  # not cached
+
+
+def test_no_published_corpus_is_a_503_and_the_next_search_tries_again(tmp_path):
+    h = Harness(tmp_path, [GOOD])
+    h.corpus_missing = True
+    r = h.post(QUESTION)
+    assert r.status_code == 503
+    error = error_of(r)
+    assert error["code"] == "evidence_unavailable" and "corpus" in error["message"]
+    assert "_current.json" not in r.text  # the reason goes to the log, not the user
+    assert h.script.calls == 0
+    h.corpus_missing = False
+    assert h.post(QUESTION).status_code == 200
+    assert h.corpus_loads == 2
 
 
 # ----------------------------------------------------------------------------- the cache and the daily cap

@@ -25,12 +25,19 @@ backend/
 | Method and path (under `/api/v1`) | Sign-in | What it does |
 |---|---|---|
 | `GET /health` | no | `{"status": "ok"}` for Cloud Run's health checks (K1) |
-| `POST /evidence/search` | yes, LLM (429 at the cap, 503 if the shared counter is down) | Agent 2, the Regulatory Evidence Retriever (K4): body `{"question": "...", "as_of": "YYYY-MM" or null}`, the question 1-500 characters; answers an `EvidenceSet` (exact quotes with passage IDs and the claims they support, or `abstained: true` with the reason, a 200 too) |
+| `POST /evidence/search` | yes, LLM (429 at the cap, 503 if the shared counter is down or the corpus can't be read) | Agent 2, the Regulatory Evidence Retriever (K4): body `{"question": "...", "as_of": "YYYY-MM" or null}`, the question 1-500 characters; answers an `EvidenceSet` (exact quotes with passage IDs and the claims they support, or `abstained: true` with the reason, a 200 too) |
 
 `POST /evidence/search` reads the corpus `agents/corpus/_current.json` points at, in the object store of
 `configs/<PI_API_ENV>.yaml` (`dev` by default), on its first call. Agent 2 still runs on Pydantic AI, so it doesn't
 go through `run_llm` yet: `services/evidence.py` gives it the same runtime, answer cache, daily cap and `agent_run`
 log line (no `llm_call` lines until the port onto `run_agent`, after which the endpoint calls `run_llm`).
+A corpus that can't be read is a 503 `evidence_unavailable` (the reason is in the log).
+
+**Before K4 answers in prod, the corpus must be published.** The data bucket holds `agents/evidence/` but no
+`agents/corpus/` yet. Run `precursor-pipeline agents build-corpus --env prod` (G1) once, by hand, from a machine
+with write access to the bucket: it writes `agents/corpus/<version>/` and then `_current.json`, last. From then on
+L10's `cms_nh_agents` DAG rebuilds it after each monthly publish when its version changes. A running instance keeps
+the corpus it loaded; a new one is picked up by the next instance.
 
 Tests: `tests/backend/`. Image: `docker/backend.Dockerfile` (`docker/README.md`): it runs
 `uvicorn backend.app.main:app --factory --host 0.0.0.0 --port $PORT` (8080 by default, as on Cloud Run) from `/app`,
