@@ -18,4 +18,6 @@ prior:
   ij_severities: [J, K, L]
   g_plus_share: {expected: 0.13, tolerance: 0.03}             # measured 0.1300
   ij_share: {expected: 0.047, tolerance: 0.015}               # measured 0.0476
-  same_day_penalty_share: {expected: 0.73, tolerance: 0.10}   # G+ surveys with a penalty dated that day; measured 0.7852
+  # G+ surveys with a penalty dated that day: measured 0.7852 (the spec's older figure is about 0.73). Penalties post
+  # more slowly than citations, so the window's last months read low (2025H2 0.73, 2026H1 0.68; 0.80-0.83 before).
+  same_day_penalty_share: {expected: 0.785, tolerance: 0.10}

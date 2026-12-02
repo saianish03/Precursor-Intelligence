@@ -165,6 +165,38 @@ def test_an_event_first_published_after_the_label_vintage_does_not_count(world):
     assert "pen12:" not in by_name(ver)["labels_match_ledgers"].detail  # penalties still published
 
 
+def test_a_citation_removed_by_cms_does_not_count(world):
+    silver = dict(world["silver"])
+    silver["ledger_citations"] = silver["ledger_citations"].with_columns(
+        removed_by_cms=pl.lit(True)
+    )
+    ver = verify(world, silver=silver)
+    assert "labels_match_ledgers" in failed(ver)
+    assert "g12:" in by_name(ver)["labels_match_ledgers"].detail
+    assert "pen12:" not in by_name(ver)["labels_match_ledgers"].detail
+
+
+def test_an_event_on_the_last_day_of_the_window_counts(world):
+    ds = world["dataset"]
+    last = ds.filter(pl.col("status_g12") != "immature")["t"].max()
+    row = first_row(
+        ds, t=last, status_g12="negative"
+    )  # later months are immature, so only this row is hit
+    citations = world["silver"]["ledger_citations"]
+    event = citations.head(1).with_columns(
+        ccn=pl.lit(row["ccn"]),
+        survey_date=pl.lit(row["cutoff_date"]).dt.offset_by("12mo"),
+        final_scope_severity=pl.lit("G"),
+        removed_by_cms=pl.lit(False),
+        first_seen_vintage=pl.lit(world["v_labels"]),
+    )
+    silver = dict(world["silver"]) | {"ledger_citations": pl.concat([citations, event])}
+    ver = verify(world, silver=silver)
+    assert "g12: 0 positives without an event, 1 negative or censored rows with one" in (
+        by_name(ver)["labels_match_ledgers"].detail
+    )
+
+
 def test_a_shorter_window_positive_with_a_longer_window_negative_fails(world):
     ds = world["dataset"]
     row = first_row(ds, status_g6="negative", status_g12="negative")

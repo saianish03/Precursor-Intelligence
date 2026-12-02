@@ -805,7 +805,7 @@ Gold therefore only ever holds validated data. *(Verified: a forced gate failure
   - "no §9 column as `model`": a committed-config property, tested on every pull request.
 - **Flags, not blocking:** coverage "non-null from the documented start". Change features are legitimately empty where the month 6 or 12 back was never published.
 - **Labels:** checked in both directions (every positive has a qualifying event, no other labelled row does). Nesting is `y_g6 ⇒ y_g12` only, since there is no `y_ij12` label.
-- **Sanity vs prior:** measured G+ 13.00 %, IJ 4.76 %, same-day penalty 78.5 % (the 73 % above is the older figure); tolerances in `gold_checks.yaml`.
+- **Sanity vs prior:** measured G+ 13.00 %, IJ 4.76 %, same-day penalty 78.5 % (the 73 % above is the older figure); each band is centred on the measured value, in `gold_checks.yaml`.
 
 ### 11.1 Structural
 - [ ] `(ccn, t)` is unique. Every spine row has exactly one dataset row.
