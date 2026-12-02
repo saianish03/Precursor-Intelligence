@@ -161,7 +161,11 @@ def cli(monkeypatch, *args):
 
 
 def test_ml_decide_prints_the_decision_and_exits_2_on_refuse(gold, meta, monkeypatch, capsys):
-    args = ["--env-file", str(gold.env_file), "--run-id", "manual__c"]
+    # the repo's ml.yaml refuses the synthetic gold, which no gold run verified (ML-9); one run can override
+    unverified = ["--env-file", str(gold.env_file), "--run-id", "manual__u"]
+    assert cli(monkeypatch, *unverified) == 2
+    assert "not verified" in capsys.readouterr().err
+    args = ["--env-file", str(gold.env_file), "--run-id", "manual__c", "--allow-unverified"]
     assert cli(monkeypatch, *args) == 0
     out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     assert (out["decision"], out["proceed"]) == ("RETRAIN", True)

@@ -53,3 +53,6 @@ CLAUDE.local.md
 
 # Frontend dependencies
 node_modules/
+
+# agent evaluation reports (python -m precursorintelligence.agents.eval)
+eval-reports/

@@ -60,10 +60,11 @@ part. A small **toy silver world** with hand-written answers lets you test every
 **Not built:** aux labels (§9.4), the verification
 report and warehouse publish (§11), `checks.yaml`. Who builds each is in §1.
 
-**Unverified until the §11 gate exists.** Spec §11 says gold/ holds only validated data, but the verification gate is
-not built yet. Every run therefore writes `"verified": false` (`VERIFIED` in `gold/build.py`) to
-`gold/_current.json`, `gold/dataset_manifest.json` and the run manifest. The gate sets it to `true` only when all its
-checks pass; until then nothing should train on the dataset, and the ML layer should refuse `verified: false`.
+**Verified by the §11 gate (since 2026-12-02).** Every gold run checks the staged dataset (`gold/verify.py`,
+thresholds in `configs/gold_checks.yaml`), writes `reports/step10/run=<id>/10_verification.md`, and writes
+`"verified": true` to `gold/_current.json`, `gold/dataset_manifest.json` and the run manifest only when every blocking
+check passes. A failed check stops the run (exit 2) unless the run says `--checks report`, which publishes it as
+`verified: false`. The ML layer refuses `verified: false` (`ml.yaml: allow_unverified: false`).
 
 **Features as built (this branch).** Every feature table and dataset partition is staged, checked (exactly the
 spine's rows of its month) and promoted with the spine and labels, and hashed in `gold/_current.json`, so take

@@ -1,13 +1,16 @@
 """Write the toy silver world (silver_fakes.py) to a folder, laid out like real silver, ready for gold.
 
     uv run python tests/gold/make_toy_silver.py data/toy
-    uv run precursor-pipeline gold --env-file data/toy/env.yaml --splits-config data/toy/splits.yaml
+    uv run precursor-pipeline gold --env-file data/toy/env.yaml --splits-config data/toy/splits.yaml \
+        --checks-config data/toy/gold_checks.yaml
 
 It writes <folder>/silver/... and gold/dim_facility_latest (as silver does), a metadata database
 <folder>/ops/metadata.db holding vintage_flags and the bronze_files / silver_partitions records (as bronze and
-silver do, so gold's freshness check passes), <folder>/env.yaml pointing at both, and <folder>/splits.yaml.
-The toy world's V (2025-03) is too early for y_g12 to have a training month, so its splits.yaml is the repo's
-with ``required_labels: [g6]``; with the repo's own splits.yaml, gold stops on the toy world (exit 2).
+silver do, so gold's freshness check passes), <folder>/env.yaml pointing at both, <folder>/splits.yaml and
+<folder>/gold_checks.yaml. The toy world's V (2025-03) is too early for y_g12 to have a training month, so its
+splits.yaml is the repo's with ``required_labels: [g6]``; with the repo's own splits.yaml, gold stops on the toy
+world (exit 2). Its gold_checks.yaml fits the verification thresholds to 4-5 facilities a month; the label checks
+are the repo's.
 Add ``--stale 2025-03`` to flag a vintage as a stale refresh.
 """
 
@@ -23,16 +26,22 @@ from silver_fakes import (
     write_vintage_flags,
 )
 
-from precursorintelligence.common.config import load_splits_config
+from precursorintelligence.common.config import (
+    GoldHandTraceCfg,
+    GoldRowsPerT,
+    load_gold_checks_config,
+    load_splits_config,
+)
 from precursorintelligence.common.io.metadata_store import SqlAlchemyMetadataStore
 from precursorintelligence.common.io.object_store import LocalObjectStore
 
 TOY_SPLITS = "splits.yaml"  # next to env.yaml
+TOY_CHECKS = "gold_checks.yaml"
 
 
 def make_toy(root: Path, stale: tuple[str, ...] = ()) -> Path:
-    """Write the toy silver, its vintage_flags, an env file and a toy splits.yaml under ``root``; returns the env
-    file (the splits file is ``root / TOY_SPLITS``)."""
+    """Write the toy silver, its vintage_flags, an env file, a toy splits.yaml and a toy gold_checks.yaml under
+    ``root``; returns the env file (the others are ``root / TOY_SPLITS`` and ``root / TOY_CHECKS``)."""
     root = root.resolve()
     unknown = sorted(set(stale) - set(VINTAGES))
     if unknown:
@@ -61,6 +70,20 @@ def make_toy(root: Path, stale: tuple[str, ...] = ()) -> Path:
         + yaml.safe_dump(splits.model_dump(), sort_keys=False),
         encoding="utf-8",
     )
+    checks = load_gold_checks_config().model_copy(
+        update={
+            "rows_per_t": GoldRowsPerT(min=1, max=20),
+            "min_non_null_rate_train": 0.0,
+            "hand_trace": GoldHandTraceCfg(per_class=2, months_around=15),
+            "prior": None,
+        }
+    )
+    (root / TOY_CHECKS).write_text(
+        "# The repo's configs/gold_checks.yaml fitted to the toy world: 4-5 facilities a month, short histories that\n"
+        "# leave features empty in its training months, and too few surveys for the prior-analysis shares.\n"
+        + yaml.safe_dump(checks.model_dump(), sort_keys=False),
+        encoding="utf-8",
+    )
     return env_file
 
 
@@ -83,7 +106,8 @@ if __name__ == "__main__":
     env_file = make_toy(a.folder, tuple(a.stale))
     print(f"wrote the toy silver and vintage_flags (stale: {a.stale or 'none'}) under {a.folder}")
     splits_file = (env_file.parent / TOY_SPLITS).as_posix()
+    checks_file = (env_file.parent / TOY_CHECKS).as_posix()
     print(
         f"run gold:  uv run precursor-pipeline gold --env-file {env_file.as_posix()} "
-        f"--splits-config {splits_file}"
+        f"--splits-config {splits_file} --checks-config {checks_file}"
     )
