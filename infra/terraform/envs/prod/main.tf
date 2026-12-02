@@ -721,11 +721,14 @@ resource "google_cloud_run_v2_service" "api" {
       # gcloud records itself here on each deploy.
       client,
       client_version,
-      # deploy-api.yml names each revision (precursor-api-<sha>-<run>); an apply must not try to take the name back.
-      template[0].revision,
-      # gcloud run deploy also stamps the revision template (client.knative.dev/user-image, sometimes .../nonce), and
-      # the provider doesn't treat either field as computed. Unignored, every apply after a deploy would remove them
-      # and so make a new revision that serves at once. Terraform sets neither, so ignoring them loses nothing.
+      # Not template[0].revision: deploy-api.yml lets Cloud Run name revisions, so nothing sets it. Ignored, it would
+      # keep a name that something else set (the console, gcloud --revision-suffix or --tag) and send it with the next
+      # template change, which Cloud Run refuses with a 409 (provider issue #17218). Unignored, the plan shows it and
+      # the next apply clears it.
+      # gcloud run deploy stamps the revision template: a client.knative.dev/nonce label on every deploy (older gcloud
+      # versions also wrote a client.knative.dev/user-image annotation), and the provider doesn't treat either field
+      # as computed. Unignored, every apply after a deploy would remove them and so make a new revision that serves at
+      # once. Terraform sets neither, so ignoring them loses nothing.
       template[0].annotations,
       template[0].labels,
     ]

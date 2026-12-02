@@ -123,11 +123,16 @@ jobs:
           echo "::error::no api image for $SHA: never built (no CD run), or deleted (the registry drops versions older than 7 days beyond the 5 newest; main-<sha> is kept)"
           exit 1
 
-      # Every run makes a new revision, named after the sha and the run, so redeploying the running sha also works:
-      # that is how a new allowlist version reaches the service (it is read when an instance starts). The tag
+      # Every run makes a new revision (gcloud adds a fresh client.knative.dev/nonce label to the template), so
+      # redeploying the running sha also works: that is how a new allowlist version reaches the service (it is read
+      # when an instance starts). Cloud Run names the revision (precursor-api-000NN-xyz); the sha is in the image tag
+      # and the traffic tag. Not --revision-suffix or --tag on the deploy: with either, gcloud writes the revision name
+      # into the template, and Terraform's next template change then reuses that name and fails with a 409 (provider
+      # issue #17218). So the tag goes on in a second call: update-traffic changes only the traffic block. The tag
       # sha-<12> gives the revision its own URL, https://sha-<12>---<the service's host>, while it has no traffic; a
       # tag already on an older revision (the same sha deployed before) moves to this one. gcloud waits until the
       # revision is ready, so a revision whose startup probe (/api/v1/health) fails stops the run here, with no traffic.
+      # Nothing can make a newer revision between the two calls: the group `terraform` keeps applies out.
       - name: Deploy with no traffic
         id: deploy
         if: github.event_name == 'workflow_dispatch'
@@ -135,11 +140,13 @@ jobs:
           SHA: ${{ steps.pick.outputs.sha }}
           IMAGE: ${{ steps.image.outputs.ref }}
         run: |
-          suffix="${SHA:0:7}-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          revision="$SERVICE-$suffix"
           tag="sha-${SHA:0:12}"
-          gcloud run deploy "$SERVICE" --project "$PROJECT" --region "$REGION" --image "$IMAGE" \
-            --revision-suffix "$suffix" --no-traffic --tag "$tag" --quiet
+          gcloud run deploy "$SERVICE" --project "$PROJECT" --region "$REGION" --image "$IMAGE" --no-traffic --quiet
+          revision=$(gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" \
+            --format='value(status.latestCreatedRevisionName)')
+          [ -n "$revision" ] || { echo "::error::no revision after the deploy"; exit 1; }
+          gcloud run services update-traffic "$SERVICE" --project "$PROJECT" --region "$REGION" \
+            --update-tags "$tag=$revision" --quiet
           url=$(gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" --format=json \
             | jq -r --arg tag "$tag" --arg rev "$revision" \
                 '.status.traffic[] | select(.tag == $tag and .revisionName == $rev) | .url')

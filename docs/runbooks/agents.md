@@ -29,11 +29,12 @@ What's running, from a laptop:
 ```bash
 gcloud run services describe $SERVICE --project $PROJECT --region $REGION \
   --format='value(status.url,status.latestReadyRevisionName,spec.template.spec.containers[0].image)'
-gcloud run revisions list --service $SERVICE --project $PROJECT --region $REGION --limit 5
+gcloud run revisions list --service $SERVICE --project $PROJECT --region $REGION --limit 5 \
+  --format='table(metadata.name, spec.containers[0].image, metadata.creationTimestamp)'
 curl -s "$(gcloud run services describe $SERVICE --project $PROJECT --region $REGION --format='value(status.url)')/api/v1/health"   # {"status":"ok"}
 ```
-Revision names are `precursor-api-<7-char sha>-<run id>-<attempt>`, so the revision names the commit and the
-workflow run that deployed it.
+Cloud Run names the revisions (`precursor-api-000NN-xyz`), so the name doesn't carry the commit: the image tag does
+(`api:<sha>` or `api:main-<sha>`), and so does the traffic tag `sha-<first 12 of the sha>` on the deployed revision.
 
 ## 1. Deploy
 The Deploy API workflow (`.github/workflows/deploy-api.yml`, L9) logs in as `sa-api-deployer`, which only that file's
@@ -41,8 +42,9 @@ runs on `dev` and `main` can act as. It:
 1. picks the commit: the `sha` input, or by default the branch's newest commit with images (its last green CD run).
    It refuses a commit that isn't on the branch, or that is older than L8 (#132), whose CD built no API image;
 2. finds its image: on `main` `api:main-<sha>` if it exists, else `api:<sha>`;
-3. deploys it as a new revision with **no traffic**, tagged `sha-<first 12 of the sha>`. gcloud waits until the
-   revision is ready, so one whose startup probe (`/api/v1/health`) fails stops the run here;
+3. deploys it as a new revision with **no traffic**, then tags it `sha-<first 12 of the sha>` in a separate
+   `update-traffic` call (Cloud Run names the revision; "After the first deploy" below says why). gcloud waits
+   until the revision is ready, so one whose startup probe (`/api/v1/health`) fails stops the run here;
 4. smoke-tests the revision's own tagged URL: `/api/v1/health` must answer 200 `{"status":"ok"}` and `/` must serve
    the React app;
 5. checks that this revision is still the service's newest one (nothing else changed the service meanwhile), then
@@ -74,10 +76,13 @@ without `main-`); `.../api:<sha>` → `--ref dev`. Once `dev` is fast-forwarded 
 - **After the first deploy, look at what gcloud left on the revision template:**
   ```bash
   gcloud run services describe $SERVICE --project $PROJECT --region $REGION \
-    --format='yaml(spec.template.metadata.annotations, spec.template.metadata.labels)'
+    --format='yaml(spec.template.metadata.name, spec.template.metadata.annotations, spec.template.metadata.labels)'
   ```
-  Terraform ignores the template's annotations and labels (`ignore_changes` in `main.tf`), since `gcloud run deploy`
-  stamps `client.knative.dev/*` keys there. Then check the next CI plan of any PR touching `infra/`: it should show no
+  `spec.template.metadata.name` should print nothing. A name there (set by the console, or by `gcloud run deploy`
+  with `--revision-suffix` or `--tag`) makes Terraform's next template change fail with a 409 ("Revision named ...
+  with different configuration already exists"); Terraform doesn't ignore it, so the next apply clears it. Terraform
+  ignores the template's annotations and labels (`ignore_changes` in `main.tf`), since `gcloud run deploy` stamps
+  `client.knative.dev/*` keys there (the nonce label). Then check the next CI plan of any PR touching `infra/`: it should show no
   `template` change on `google_cloud_run_v2_service.api`. One would make a new revision, serving at once, on every
   apply: add that field to `ignore_changes` too.
 - **Check with a signed-in call** after the first real deploy, and after any change to the service's environment
@@ -112,7 +117,8 @@ without `main-`); `.../api:<sha>` → `--ref dev`. Once `dev` is fast-forwarded 
 ## 2. Roll back
 A rollback is a deploy of an older commit: a new revision of the old image, through the same smoke test.
 ```bash
-gcloud run revisions list --service $SERVICE --project $PROJECT --region $REGION --limit 10   # the sha is in each name
+gcloud run revisions list --service $SERVICE --project $PROJECT --region $REGION --limit 10 \
+  --format='table(metadata.name, spec.containers[0].image, metadata.creationTimestamp)'   # the sha is in the image tag
 gh workflow run deploy-api.yml --ref dev -f sha=<the previous good sha>    # --ref main if it ran api:main-<sha> (section 1)
 ```
 - **The registry keeps** each image's 5 newest versions, and deletes any other version once it is older than 7 days.

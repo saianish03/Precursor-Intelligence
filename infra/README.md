@@ -78,8 +78,10 @@ back or moves traffic. `api_image_tag` stays as it is; changing it does nothing.
 (scaling, resources, environment variables, the probe) is still Terraform's, and changing it makes a new revision with
 the image that's running. That revision gets traffic only if the service's traffic is on "latest", so L9 should end
 with `gcloud run services update-traffic precursor-api --to-latest`, not pin a named revision. It does
-(`docs/runbooks/agents.md`); it also names each revision itself, so Terraform ignores `template[0].revision` too,
-and the template's `annotations` and `labels`, where `gcloud run deploy` stamps `client.knative.dev/*` keys.
+(`docs/runbooks/agents.md`). Terraform also ignores the template's `annotations` and `labels`, where `gcloud run
+deploy` stamps `client.knative.dev/*` keys (the nonce label). It does not ignore `template[0].revision`: L9 lets Cloud
+Run name each revision and tags it in a separate `update-traffic` call, because a revision name in the template makes
+Terraform's next template change fail with a 409 (provider issue #17218).
 
 ## The VM
 - **What Terraform builds:** the machine only. A 30 GB boot disk, plus a 10 GB data disk for Postgres that outlives the
