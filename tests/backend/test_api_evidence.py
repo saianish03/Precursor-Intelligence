@@ -83,6 +83,15 @@ ABSTAIN = {
     "abstained": True,
     "abstain_reason": "The requirements don't say what a facility was fined; that is facility data.",
 }
+BANNED = {  # exact quotes, but a claim the language check (B8) refuses: a citation forecast
+    **GOOD,
+    "claims": [
+        {
+            "claim": "This facility will be cited for its accident hazards.",
+            "evidence_ids": [F689],
+        }
+    ],
+}
 EDITED = {  # not an exact piece of the passage: refused by the quote-fidelity check (B6)
     "abstained": False,
     "quotes": [{"evidence_id": F689, "text": "free from all accident hazards"}],
@@ -298,6 +307,44 @@ def test_two_rejected_answers_give_the_fallback_and_its_run_back(tmp_path):
     calls = h.calls
     assert h.post(QUESTION).json()["fallback"] is True
     assert h.calls > calls
+
+
+def test_an_answer_failing_the_language_check_is_never_served_or_cached(tmp_path):
+    h = Harness(tmp_path, [BANNED, BANNED, BANNED, BANNED])
+    r = h.post(QUESTION)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["fallback"] is True and body["claims"] == []
+    assert "will be cited" not in r.text
+    run = h.runs()[-1]
+    assert run["outcome"] == "fallback"
+    assert [f[:3] for f in run["validation_failures"]] == ["B8:", "B8:"]
+    # the check's message quotes the refused wording: it stays in the log line
+    assert "will be cited" in run["validation_failures"][0]
+    # one llm_call line per model call (the answer and its retry), then the run's line (C2, C4's metrics)
+    rid = r.headers["X-Request-ID"]
+    assert [line["event"] for line in h.lines] == ["llm_call", "llm_call", "agent_run"]
+    calls = [line for line in h.lines if line["event"] == "llm_call"]
+    assert [c["call"] for c in calls] == [1, 2]
+    assert all(
+        c["request_id"] == rid and c["phase"] == "answer" and c["cost_usd"] > 0 for c in calls
+    )
+    assert sum(c["cost_usd"] for c in calls) == pytest.approx(run["cost_usd"])
+    # not cached: asking again runs the model again
+    before = h.calls
+    assert h.post(QUESTION).json()["fallback"] is True
+    assert h.calls > before
+
+
+def test_a_language_failure_gets_the_retry_and_the_clean_answer_is_served(tmp_path):
+    h = Harness(tmp_path, [BANNED, GOOD])
+    r = h.post(QUESTION)
+    body = r.json()
+    assert body["fallback"] is False and body["claims"] == GOOD["claims"]
+    assert "will be cited" not in r.text
+    calls = h.calls
+    # the clean answer is the one cached
+    assert h.post(QUESTION).json() == body and h.calls == calls
 
 
 def test_the_fallback_abstains_when_the_search_does(tmp_path):
