@@ -12,7 +12,11 @@ here.
   exit 2 (no retry); the pointer never moves to an older month.
 - `build_corpus` (G1) runs every time: the corpus version is the hash of its passages, so on an unchanged silver it
   publishes nothing new and only rewrites `agents/corpus/_current.json` with the same version. A new version is
-  written only when the version changes.
+  written only when the version changes. Each passage carries its `valid_to_vintage`, and a current wording's is the
+  newest CMS month, so every new month gives a new version even when no wording changed (the passage IDs stay the
+  same). That moves `_current.json` off the version `evals/evidence_retriever/golden.yaml` pins, so `retriever_eval`
+  fails its version check until the golden set is re-pinned; the answer cache misses once; and one version folder
+  (about 212 KB) is kept per month.
 - The two tasks share nothing (evidence reads the month's scores, silver citations and penalties and `ml_runs`; the
   corpus reads only silver `citation_lookup_versions`), so there is no edge: an evidence failure (e.g. exit 2 on
   changed scores) doesn't hold back the corpus, and the other way round. Either failing still fails the run.
