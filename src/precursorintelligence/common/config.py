@@ -834,7 +834,6 @@ class MlMonitorCfg(_Strict):
     mean_shift_max: _Positive
     lift_drop_max: _Positive
     champion_lag_months_max: int = Field(ge=0)
-    auto_retune: bool  # false: drift and performance flags are reported, but no re-tune starts by itself (§12.2)
 
 
 class TuningParamCfg(_Strict):

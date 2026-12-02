@@ -71,7 +71,6 @@ def test_a_drifting_key_feature_requests_a_retune_for_its_gold_run(trained):
         gold_run_id=row["gold_run_id"],
         verified=True,
         allow_unverified=True,
-        auto_retune=True,
         recipe_hash="r",
         gold_sha="g",
         champion=None,
@@ -247,18 +246,6 @@ def test_a_tuned_challenger_never_enters_the_baseline(evaluated):
     trend = out.status["performance_trend"][this["month"]]
     assert trend["n_earlier"] == 1 and trend["median_earlier"] == pytest.approx(this["pr_auc_lift"])
     assert trend["flagged"] is False and out.status["retune_requested"] is False
-
-
-def test_with_auto_retune_off_a_flag_is_reported_without_a_request(evaluated):
-    [this] = this_run_months(evaluated)
-    [a] = months_before(this["month"], 1)
-    earlier_run(evaluated, "old-1", {a: 100.0})
-    off = evaluated.cfg.monitor.model_copy(update={"auto_retune": False})
-    out = monitor(evaluated, evaluated.cfg.model_copy(update={"monitor": off}))
-    assert f"performance:lift_drop:{this['month']}" in out.status["flags"]
-    assert out.status["retune_requested"] is False
-    (row,) = [r for r in evaluated.meta().read("ml_runs") if r["action"] == "monitor"]
-    assert not row["retune_requested"]
 
 
 def test_the_latest_run_counts_for_a_month_and_later_months_never(evaluated):

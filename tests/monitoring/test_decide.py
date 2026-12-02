@@ -56,14 +56,11 @@ def published_row(id_, version=1, v="2026-10", dataset_version="dv1"):
     }
 
 
-def decide(
-    rows=(), mode="auto", champion=1, last_scored=None, allow=True, auto_retune=True, **gold
-):
+def decide(rows=(), mode="auto", champion=1, last_scored=None, allow=True, **gold):
     args = {**GOLD, **gold}
     return decision_for(
         mode=mode,
         allow_unverified=allow,
-        auto_retune=auto_retune,
         recipe_hash=RECIPE,
         gold_sha=GOLD_SHA,
         champion=champion,
@@ -102,10 +99,6 @@ DONE = [gate_row(1), published_row(2)]
             {"rows": [*DONE, request(3, mode="retrain")]},
             "SKIP",
         ),  # a manual run's request: the DAG follows up only auto runs, and so does decide
-        (
-            {"rows": [*DONE, request(3)], "auto_retune": False},
-            "SKIP",
-        ),  # ml.yaml monitor.auto_retune
         ({"rows": [request(3)]}, "RETRAIN"),  # the month's normal work comes first
         ({"rows": [gate_row(1), request(3)]}, "SCORE"),
         ({"rows": [*DONE, request(3)], "mode": "score_only"}, "SCORE"),

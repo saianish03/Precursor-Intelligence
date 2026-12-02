@@ -78,8 +78,7 @@ bias:
 
 explain: {top_raise: 5, top_lower: 3, labels: configs/reason_labels.yaml, key_features: 15}
 monitor: {psi_bins: 10, feature_psi_max: 0.25, score_psi_max: 0.1, mean_shift_max: 0.03, lift_drop_max: 0.15,
-          champion_lag_months_max: 3,
-          auto_retune: true}        # false: flags are still reported, but no re-tune starts by itself (§12.2)
+          champion_lag_months_max: 3}
 tuning:
   n_trials: 30
   folds: 3

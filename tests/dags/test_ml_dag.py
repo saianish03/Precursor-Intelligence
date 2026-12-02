@@ -283,7 +283,22 @@ def test_an_auto_run_that_requested_a_retune_starts_one_follow_up_run(
     fn = dag.get_task("retune_requested").python_callable
     monkeypatch.setitem(fn.__globals__, "get_current_context", lambda: {"params": {"mode": mode}})
     summary = {"decision": "RETRAIN", "v": "2026-10", "flags": [], "retune_requested": requested}
-    assert fn(lines(summary)) is expected
+    assert fn(lines(summary), "true") is expected
+
+
+def test_the_ml_auto_retune_variable_switches_off_only_the_follow_up_run(dag, monkeypatch):
+    # monitor's request stays in its summary, row, status file and email; only the automatic run is switched
+    check = dag.get_task("retune_requested")
+    assert check.op_args[1] == "{{ var.value.get('ml_auto_retune', 'true') }}"
+    fn = check.python_callable
+    monkeypatch.setitem(fn.__globals__, "get_current_context", lambda: {"params": {"mode": "auto"}})
+    summary = lines(
+        {"decision": "SCORE", "v": "2026-11", "flags": ["drift:x"], "retune_requested": True}
+    )
+    assert fn(summary, "false") is False and fn(summary, " False ") is False
+    assert fn(summary, "true") is True
+    with pytest.raises(ValueError, match="ml_auto_retune"):
+        fn(summary, "flase")  # a typo fails the run (and alerts) instead of leaving the re-tune on
 
 
 def test_the_follow_up_is_this_dag_in_auto_mode_and_never_twice(dag):

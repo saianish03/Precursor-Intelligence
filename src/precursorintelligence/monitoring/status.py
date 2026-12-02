@@ -224,8 +224,7 @@ def run_monitor(
             for k, iv in intervals.items()
             if k in HEADLINE
         }
-    # ml.yaml monitor.auto_retune off: the flags are still reported, but nothing asks for a re-tune
-    retune = cfg.monitor.auto_retune and any(f.startswith(RETUNE_FLAGS) for f in flags)
+    retune = any(f.startswith(RETUNE_FLAGS) for f in flags)
     gate_results = (
         json.loads(gate["gate_results_json"]) if gate and gate.get("gate_results_json") else {}
     )

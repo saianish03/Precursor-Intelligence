@@ -25,7 +25,8 @@ prints it; the branches only read it.
 - A re-tune starts from `mode=retune`, or from monitor: when an `auto` run's monitor requests one (a drift, score
   drift or performance flag), `retune_run` starts one follow-up `auto` run of this DAG; max_active_runs=1 makes it
   wait for this one. Its decide finds the month's work done and the request open, and re-tunes. A re-tune runs no
-  monitor, so it never asks again, and decide re-tunes a gold run at most once.
+  monitor, so it never asks again, and decide re-tunes a gold run at most once. The Airflow Variable
+  `ml_auto_retune` (default true) switches the follow-up off; monitor still requests and the email still says so.
 - `train`, `tune`, `evaluate` and the tuned `train` and `evaluate` take the `heavy` pool's one slot (shared with
   gold's `build_gold`, §15.6), each with a timeout a few times its measured time and no retry, so a hung fit alerts
   instead of holding the slot.
@@ -71,6 +72,9 @@ GOLD, SCORES = Asset("cms_nh_gold"), Asset("cms_nh_scores")
 ML = "precursor-pipeline ml"
 DECISION_KEYS = ("decision", "proceed")  # tell the decision from a JSON log line
 SUMMARY_KEYS = ("decision", "flags", "retune_requested")  # monitor's summary
+# The switch for the automatic re-tune (§12.2): outside ml.yaml, so flipping it isn't a new recipe (no retrain);
+# `af variables set ml_auto_retune false` on the VM stops the follow-up runs, and monitor still requests and emails
+AUTO_RETUNE = "{{ var.value.get('ml_auto_retune', 'true') }}"
 GATE_KEYS = ("decision", "gate_outcome")  # gate's summary (the tuned challenger's, on a re-tune)
 # a hung fit must not hold the heavy pool (and, on the VM, the idle shutdown): a few times the measured times
 # on the ml-dev gold, ~10 min train, ~31 min tune (Optuna stops itself at 60), and evaluate's 5 reweighting fits
@@ -198,10 +202,17 @@ def cms_nh_ml():
 
     # False skips only `retune_run`: notify still emails this run's summary
     @task.short_circuit(retries=0, ignore_downstream_trigger_rules=False)
-    def retune_requested(output: str | list[str] | None) -> bool:
-        """An automatic run whose monitor asked for a re-tune starts the follow-up run that re-tunes (§12.2)."""
+    def retune_requested(output: str | list[str] | None, auto_retune: str) -> bool:
+        """An automatic run whose monitor asked for a re-tune starts the follow-up run that re-tunes (§12.2), unless
+        the Airflow Variable ml_auto_retune is false."""
+        switch = auto_retune.strip().lower()
+        if switch not in ("true", "false"):
+            raise ValueError(
+                f"Airflow Variable ml_auto_retune must be true or false, got {auto_retune!r}"
+            )
         mode = get_current_context()["params"]["mode"]
-        return mode == "auto" and bool(last_json_object(output, SUMMARY_KEYS)["retune_requested"])
+        requested = bool(last_json_object(output, SUMMARY_KEYS)["retune_requested"])
+        return mode == "auto" and switch == "true" and requested
 
     # retries=0: a retried trigger could start a second run. No wait: max_active_runs=1 queues it behind this one
     retune_run = TriggerDagRunOperator(
@@ -235,7 +246,7 @@ def cms_nh_ml():
     score >> is_scored >> publish
     # not after `scored`: a False short-circuit skips every task directly after it, monitor too (#73 B1)
     [publish, score] >> monitor
-    retune_requested(monitor.output) >> retune_run
+    retune_requested(monitor.output, AUTO_RETUNE) >> retune_run
     summary = notify()
     [decide, monitor, tuned_gate, retune_run] >> summary
     # a no-op setup and the mirror as its teardown: it runs once every task is done (failed, skipped or not) and,
