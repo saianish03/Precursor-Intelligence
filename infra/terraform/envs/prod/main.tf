@@ -637,8 +637,13 @@ resource "google_cloud_run_v2_service" "api" {
         name  = "PI_AGENTS_CACHE_BACKEND"
         value = "gcs"
       }
-      # No data-bucket location yet: whichever of K3/K4 (#146 reads PI_API_ENV) and the PR that creates this service
-      # lands second adds the variable that code actually reads.
+      # The data bucket's evidence (K6) and corpus (K4): backend/app/evidence.py reads only the object_store block of
+      # configs/<PI_API_ENV>.yaml, so prod's root (the data bucket) without PI_DATABASE_URL. The default, dev, is
+      # ./data, which the image doesn't have.
+      env {
+        name  = "PI_API_ENV"
+        value = "prod"
+      }
       # pydantic-ai prints a banner on import; keep it out of the JSON log lines (C2).
       env {
         name  = "PYDANTIC_AI_NO_BANNER"
