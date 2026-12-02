@@ -10,6 +10,7 @@ from make_ml_gold import make_ml_gold
 from ml_eval_fixtures import small_config
 
 from precursorintelligence.harmonize.cli import main
+from precursorintelligence.training.contracts import Decision, RunPaths
 
 
 def run(monkeypatch, *args):
@@ -43,6 +44,27 @@ def test_evaluate_then_gate_without_tracking(trained, monkeypatch, capsys, tmp_p
     summary, out = last_json(capsys)
     assert summary["action"] == "hold" and summary["version"] is None
     assert "G7" in out
+    # what the run's email reads on a re-tune (dags/cms_nh_ml.py notify): the decision, its month and the outcome
+    assert (summary["decision"], summary["v"]) == ("RETRAIN", None)  # a manual gate: no decide
+    assert summary["gate_outcome"] == ("pass" if summary["passed"] else "hold")
+    assert summary["gold_run_id"] == trained.gold.run_id and summary["v_labels"]
+    assert (
+        summary["gold_verified"] is False
+        and summary["model_name"] == trained.cfg.registry.model_name
+    )
+    assert summary["reason"].startswith(("held: failed", "all gates passed"))
+
+
+def test_a_tuned_gate_summary_says_it_is_a_tuned_challenger(trained, monkeypatch, capsys, tmp_path):
+    args = common(trained.gold, write_config(tmp_path, trained.cfg), trained.run_id)
+    assert run(monkeypatch, "ml", "evaluate", *args, "--no-shuffled-label") == 0
+    paths = RunPaths.of(trained.cfg, trained.run_id)
+    decision = Decision(decision="RETUNE", proceed=True, reason="drift flag", mode="retune")
+    trained.store().put_bytes(paths.decision, decision.model_dump_json().encode(), overwrite=True)
+    assert run(monkeypatch, "ml", "gate", *args) == 0
+    summary, _ = last_json(capsys)
+    assert summary["decision"] == "RETUNE" and summary["action"] == "hold"
+    assert "tuned challenger" in summary["reason"]
 
 
 def test_gate_before_evaluate_is_a_data_refusal(trained, monkeypatch, capsys, tmp_path):

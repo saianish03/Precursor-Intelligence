@@ -92,10 +92,15 @@ def _performance_trend(
 ) -> dict[str, dict[str, Any]]:
     """Each of this run's test months: its lift vs the median lift of the earlier test months recorded by earlier
     evaluated runs (their gate rows lead to their evaluation.json; the latest run counts per month). A development
-    month (the recipe was chosen on it, §3.2) never enters the median, and is reported but never flagged."""
+    month (the recipe was chosen on it, §3.2) never enters the median, and is reported but never flagged. A tuned
+    challenger's run never enters it either: its lifts are another recipe's, not the champion's (§12.2)."""
     first_row: dict[str, int] = {}
     for r in rows:
-        if r.get("action") in GATE_ACTIONS and r["ml_run_id"] != ml_run_id:
+        if (
+            r.get("action") in GATE_ACTIONS
+            and r.get("decision") != "RETUNE"
+            and r["ml_run_id"] != ml_run_id
+        ):
             first_row.setdefault(r["ml_run_id"], r["id"])
     recorded: dict[str, float] = {}
     for run in sorted(first_row, key=first_row.__getitem__):

@@ -17,6 +17,10 @@ COMMANDS = {
     "train": "train --mode {{ params.mode }}",
     "evaluate": "evaluate --mode {{ params.mode }}",
     "gate": "gate --mode {{ params.mode }}",
+    # the tuned challenger (§12.2, §13): the same commands; the run's RETUNE decision makes them the tuned ones
+    "tuned_train": "train --mode {{ params.mode }}",
+    "tuned_evaluate": "evaluate --mode {{ params.mode }}",
+    "tuned_gate": "gate --mode {{ params.mode }}",
     "promote": "promote",
     "score": "score --mode {{ params.mode }}",
     "publish": "publish --mode {{ params.mode }}",
@@ -62,6 +66,7 @@ def test_schedule_and_params(dag):
         "promote",
     ]
     assert dag.params["mode"] == "auto" and dag.params["allow_unverified"] is None
+    assert dag.params["retune_followup"] is False  # only retune_run's conf sets it
 
 
 @pytest.mark.parametrize("task_id", sorted(COMMANDS))
@@ -82,6 +87,9 @@ def test_wiring_and_trigger_rules(dag):
         "prepare": {"go"},
         "path": {"decide", "prepare"},
         "tune": {"path"},
+        "tuned_train": {"tune"},
+        "tuned_evaluate": {"tuned_train"},
+        "tuned_gate": {"tuned_evaluate"},
         "train": {"path"},
         "evaluate": {"train"},
         "gate": {"evaluate"},
@@ -90,8 +98,10 @@ def test_wiring_and_trigger_rules(dag):
         "scored": {"score"},
         "publish": {"scored"},
         "monitor": {"publish", "score"},
+        "retune_requested": {"monitor"},
+        "retune_run": {"retune_requested"},
         "scores_ready": {"publish", "monitor"},
-        "notify": {"decide", "monitor", "tune", "scores_ready"},
+        "notify": {"decide", "monitor", "tuned_gate", "retune_run", "scores_ready"},
         "mirror_metadata": {"notify", "start"},
     }
     rules = {t.task_id: t.trigger_rule for t in dag.tasks}
@@ -133,7 +143,10 @@ def test_monitor_runs_when_score_wrote_nothing(dag):
     assert dag.get_task("monitor").trigger_rule == "none_failed_min_one_success"
 
 
-@pytest.mark.parametrize(("task_id", "minutes"), [("train", 45), ("tune", 90), ("evaluate", 60)])
+HEAVY = {"train": 45, "tune": 90, "evaluate": 60, "tuned_train": 45, "tuned_evaluate": 60}
+
+
+@pytest.mark.parametrize(("task_id", "minutes"), sorted(HEAVY.items()))
 def test_the_heavy_tasks_share_gold_s_pool_with_a_timeout_and_no_retry(dag, bag, task_id, minutes):
     t = dag.get_task(task_id)
     assert t.pool == HEAVY_POOL == bag.dags["cms_nh_pipeline"].get_task("gold.build_gold").pool
@@ -146,9 +159,8 @@ def test_every_task_and_the_run_have_a_time_limit(dag):
     # hanging on every try plus the longest measured run (10 min), and this DAG holds no run lock to leave behind
     limits = {t.task_id: t.execution_timeout for t in dag.tasks}
     assert all(limits.values()), [k for k, v in limits.items() if not v]
-    heavy = {"train", "tune", "evaluate"}
     assert limits.pop("mirror_metadata") == timedelta(minutes=5)
-    assert {v for k, v in limits.items() if k not in heavy} == {timedelta(minutes=60)}
+    assert {v for k, v in limits.items() if k not in HEAVY} == {timedelta(minutes=60)}
     assert dag.dagrun_timeout == timedelta(hours=4)
     worst = max(
         (t.retries + 1) * t.execution_timeout + t.retries * t.retry_delay for t in dag.tasks
@@ -157,7 +169,7 @@ def test_every_task_and_the_run_have_a_time_limit(dag):
 
 
 def test_outputs_are_kept_for_the_branches_and_notify(dag):
-    for task_id in ("decide", "score", "monitor"):
+    for task_id in ("decide", "score", "monitor", "tuned_gate"):
         t = dag.get_task(task_id)
         assert t.do_xcom_push and t.xcom_all
 
@@ -176,7 +188,7 @@ def test_promote_gets_version_and_reason_from_the_params_through_the_environment
     [
         ("SKIP", False, None, None),
         ("RETRAIN", True, "prepare", ["train", "score"]),
-        ("RETUNE", True, "prepare", ["tune"]),  # Phase 1: tune alone, nothing trained or scored
+        ("RETUNE", True, "prepare", ["tune"]),  # then the tuned challenger; nothing is scored
         ("PROMOTE", True, "prepare", ["promote", "score"]),
         ("SCORE", True, "prepare", ["score"]),
     ],
@@ -233,6 +245,20 @@ class FakeTi:
             },
             "[cms_nh_ml] RETUNE 2026-10",
         ),
+        (  # a re-tune run: the tuned challenger's gate, not decide's line
+            {
+                "decide": lines({"decision": "RETUNE", "proceed": True, "v": "2026-10"}),
+                "tuned_gate": lines(
+                    {
+                        "decision": "RETUNE",
+                        "v": "2026-10",
+                        "gate_outcome": "hold",
+                        "failed_gates": ["G5"],
+                    }
+                ),
+            },
+            "[cms_nh_ml] RETUNE 2026-10: held (G5)",
+        ),
     ],
 )
 def test_notify_emails_monitor_s_summary_or_decide_s_without_monitor(
@@ -245,3 +271,52 @@ def test_notify_emails_monitor_s_summary_or_decide_s_without_monitor(
     monkeypatch.setitem(fn.__globals__, "get_current_context", lambda: context)
     fn()
     assert [s for s, _ in sent] == [subject]
+
+
+@pytest.mark.parametrize(
+    ("mode", "requested", "expected"),
+    [
+        ("auto", True, True),  # §12.2: the follow-up run re-tunes once the month's work is done
+        ("auto", False, False),
+        ("retrain", True, False),  # only an automatic run starts another
+        ("score_only", True, False),
+    ],
+)
+def test_an_auto_run_that_requested_a_retune_starts_one_follow_up_run(
+    dag, monkeypatch, mode, requested, expected
+):
+    fn = dag.get_task("retune_requested").python_callable
+    monkeypatch.setitem(fn.__globals__, "get_current_context", lambda: {"params": {"mode": mode}})
+    summary = {"decision": "RETRAIN", "v": "2026-10", "flags": [], "retune_requested": requested}
+    assert fn(lines(summary), "true") is expected
+
+
+def test_the_ml_auto_retune_variable_switches_off_only_the_follow_up_run(dag, monkeypatch):
+    # monitor's request stays in its summary, row, status file and email; only the automatic run is switched
+    check = dag.get_task("retune_requested")
+    assert check.op_args[1] == "{{ var.value.get('ml_auto_retune', 'true') }}"
+    fn = check.python_callable
+    monkeypatch.setitem(fn.__globals__, "get_current_context", lambda: {"params": {"mode": "auto"}})
+    summary = lines(
+        {"decision": "SCORE", "v": "2026-11", "flags": ["drift:x"], "retune_requested": True}
+    )
+    assert fn(summary, "false") is False and fn(summary, " False ") is False
+    assert fn(summary, "true") is True
+    with pytest.raises(ValueError, match="ml_auto_retune"):
+        fn(summary, "flase")  # a typo fails the run (and alerts) instead of leaving the re-tune on
+
+
+def test_the_follow_up_is_this_dag_in_auto_mode_and_never_twice(dag):
+    check, follow_up = dag.get_task("retune_requested"), dag.get_task("retune_run")
+    assert type(follow_up).__name__ == "TriggerDagRunOperator"
+    assert follow_up.trigger_dag_id == DAG_ID
+    assert follow_up.conf == {"mode": "auto", "retune_followup": True}
+    # decide re-tunes an auto run only when it is this follow-up (a manual auto never does)
+    assert (
+        "{{ '--retune-followup' if params.retune_followup else '' }}"
+        in dag.get_task("decide").command
+    )
+    assert follow_up.retries == 0  # a retried trigger could start a second run
+    assert not follow_up.wait_for_completion  # max_active_runs=1: it starts once this run ends
+    # a False check skips only the trigger: notify still emails this run's summary
+    assert check.ignore_downstream_trigger_rules is False

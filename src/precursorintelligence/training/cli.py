@@ -318,8 +318,11 @@ def gate(
     model card (§9). A hold is exit 0. Last stdout line: a JSON summary."""
 
     def body(ctx: Any, rid: str) -> dict[str, Any]:
-        from ..evaluation.gate import run_gate
+        from ..evaluation.gate import gate_reason, run_gate
         from ..evaluation.registry import default_registry
+        from .contracts import RunPaths
+        from .data import read_input_manifest
+        from .train import read_decision_file
 
         cfg = load_ml_config(ml_config)
         out = run_gate(
@@ -334,8 +337,26 @@ def gate(
         for r in out.gates.results:
             typer.echo(f"  {r.gate} {r.status.upper()}: {r.reason}")
         typer.echo(f"run {rid}: {out.action}; version {out.version} -> {out.alias}")
+        # the decision, the gold and the reason: the run's email on a re-tune is this line (dags/cms_nh_ml.py notify)
+        paths = RunPaths.of(cfg, rid)
+        decided = read_decision_file(ctx.object_store, paths)
+        decision = decided.decision if decided else "RETRAIN"
+        manifest = read_input_manifest(ctx.object_store, paths)
+        reason = gate_reason(out.gates, out.action, tuned=decision == "RETUNE")
+        if out.version is not None:
+            reason += f"; version {out.version} -> @{out.alias}" + (
+                " (tuned=true)" if decision == "RETUNE" else ""
+            )
         return {
             "ml_run_id": rid,
+            "decision": decision,
+            "reason": reason,
+            "v": decided.v if decided else None,
+            "v_labels": manifest.v_labels,
+            "gold_run_id": manifest.gold_run_id,
+            "gold_verified": manifest.verified,
+            "model_name": cfg.registry.model_name,
+            "gate_outcome": "pass" if out.gates.passed else "hold",
             "action": out.action,
             "passed": out.gates.passed,
             "failed_gates": out.gates.failed,
@@ -499,6 +520,11 @@ def decide(
         "--allow-unverified/--refuse-unverified",
         help="override ml.yaml allow_unverified for this run",
     ),
+    retune_followup: bool = typer.Option(
+        False,
+        "--retune-followup",
+        help="this run is the follow-up retune_run started: only then does auto answer monitor's re-tune request",
+    ),
 ) -> None:
     """Decide what this run does: SKIP, RETRAIN, RETUNE, SCORE, PROMOTE or REFUSE (§15.2), into decision.json.
     Exit 1 while gold is not current, 2 on REFUSE, 3 for mode=promote without PI_ML_VERSION and PI_ML_REASON. Last stdout line: the decision as JSON (the DAG branches on
@@ -521,6 +547,7 @@ def decide(
             registry=load_feature_registry(),
             mode=mode.value,
             allow_unverified=allow_unverified,
+            retune_followup=retune_followup,
             ml_config_path=ml_config,
         )
         typer.echo(f"run {rid}: {out.decision} ({out.reason})")
