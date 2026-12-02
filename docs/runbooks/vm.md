@@ -430,6 +430,10 @@ next release is due 2026-12-02.
     earlier recorded months. Development months (2025-02) are left out of the median and never flagged, so 2025-03,
     the first honest month, is compared only with honest months.
   - Both request a re-tune (`retune_requested`), as feature drift does: an `auto` run's request starts one follow-up
-    run that tunes and gates a tuned challenger, registered as `@challenger` only (ML spec §12.2, §13).
+    run that tunes and gates a tuned challenger, registered as `@challenger` only (ML spec §12.2, §13). Its email
+    names the tuned version. A manual run's request starts nothing. To switch the automatic re-tune off, set
+    `monitor.auto_retune: false` in `configs/ml.yaml` (a PR, then CD): flags are still emailed.
+  - A follow-up re-tune on a gold that was allowed unverified for one run (`allow_unverified=true`) is refused with
+    exit 2 and an email: it inherits only `mode`. Start it by hand with `mode=retune allow_unverified=true` if wanted.
   - `skew_scope` in the status file and the email says when a run that didn't score checked skew without the key
     features.

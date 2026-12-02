@@ -69,10 +69,12 @@ def _retrained(
 
 
 def _retune_pending(rows: Sequence[Mapping[str, Any]], gold_run_id: str | None) -> bool:
-    """monitor asked for a re-tune on this gold run, and no tuned challenger has been gated for it yet: a gold run
-    is re-tuned at most once (a re-tune run runs no monitor, so it never asks again; §12.2)."""
+    """An auto run's monitor asked for a re-tune on this gold run (as the DAG follows up only those), and no tuned
+    challenger has been gated for it yet: a gold run is re-tuned at most once (a re-tune run runs no monitor, so it
+    never asks again; §12.2)."""
     requested = any(
         r.get("action") == MONITOR_ACTION
+        and r.get("mode") == "auto"
         and r.get("retune_requested")
         and r.get("gold_run_id") == gold_run_id
         for r in rows
@@ -107,6 +109,7 @@ def decision_for(
     gold_run_id: str | None,
     verified: bool,
     allow_unverified: bool,
+    auto_retune: bool,
     recipe_hash: str,
     gold_sha: str,
     champion: int | None,
@@ -131,7 +134,7 @@ def decision_for(
         return "SCORE", "score requested"
     if champion is not None and not _published(rows, v, dataset_version, champion):
         return "SCORE", f"no published scores for {v} ({dataset_version}) with version {champion}"
-    if mode == "auto" and _retune_pending(rows, gold_run_id):
+    if mode == "auto" and auto_retune and _retune_pending(rows, gold_run_id):
         return "RETUNE", f"monitor requested a re-tune for gold run {gold_run_id}"
     return "SKIP", "nothing new: trained for this gold and recipe, and its scores are published"
 
@@ -174,6 +177,7 @@ def run_decide(
         gold_run_id=current.get("run_id"),
         verified=current.get("verified") is True and manifest.get("verified") is True,
         allow_unverified=allowed,
+        auto_retune=cfg.monitor.auto_retune,
         recipe_hash=recipe,
         gold_sha=gold_sha,
         champion=champion,

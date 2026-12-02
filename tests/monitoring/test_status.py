@@ -71,6 +71,7 @@ def test_a_drifting_key_feature_requests_a_retune_for_its_gold_run(trained):
         gold_run_id=row["gold_run_id"],
         verified=True,
         allow_unverified=True,
+        auto_retune=True,
         recipe_hash="r",
         gold_sha="g",
         champion=None,
@@ -193,10 +194,13 @@ def this_run_months(trained):
     return [m for m in report["per_month"] if m["pr_auc_lift"] is not None]
 
 
-def earlier_run(trained, run_id, lifts, development=()):
+def earlier_run(trained, run_id, lifts, development=(), decision="RETRAIN"):
     """An earlier evaluated run: a gate row in ml_runs and an evaluation.json with these months' lifts."""
     meta = trained.meta()
-    meta.append("ml_runs", [{"ml_run_id": run_id, "action": "hold", "candidate_version": 9}])
+    meta.append(
+        "ml_runs",
+        [{"ml_run_id": run_id, "action": "hold", "decision": decision, "candidate_version": 9}],
+    )
     per_month = [
         {"month": m, "pr_auc_lift": lift, "development": m in development}
         for m, lift in lifts.items()
@@ -230,6 +234,31 @@ def test_a_lift_more_than_15_percent_under_the_earlier_median_is_flagged(evaluat
     assert trend["flagged"] is flagged
     assert (f"performance:lift_drop:{this['month']}" in out.status["flags"]) is flagged
     assert out.status["retune_requested"] is flagged
+
+
+def test_a_tuned_challenger_never_enters_the_baseline(evaluated):
+    # its lifts are the tuned model's, not the champion recipe's: counted, they would make the next month read as a
+    # drop and request a re-tune every month
+    [this] = this_run_months(evaluated)
+    [a] = months_before(this["month"], 1)
+    earlier_run(evaluated, "retrain-1", {a: this["pr_auc_lift"]})
+    earlier_run(evaluated, "retune-1", {a: 100.0}, decision="RETUNE")
+    out = monitor(evaluated)
+    trend = out.status["performance_trend"][this["month"]]
+    assert trend["n_earlier"] == 1 and trend["median_earlier"] == pytest.approx(this["pr_auc_lift"])
+    assert trend["flagged"] is False and out.status["retune_requested"] is False
+
+
+def test_with_auto_retune_off_a_flag_is_reported_without_a_request(evaluated):
+    [this] = this_run_months(evaluated)
+    [a] = months_before(this["month"], 1)
+    earlier_run(evaluated, "old-1", {a: 100.0})
+    off = evaluated.cfg.monitor.model_copy(update={"auto_retune": False})
+    out = monitor(evaluated, evaluated.cfg.model_copy(update={"monitor": off}))
+    assert f"performance:lift_drop:{this['month']}" in out.status["flags"]
+    assert out.status["retune_requested"] is False
+    (row,) = [r for r in evaluated.meta().read("ml_runs") if r["action"] == "monitor"]
+    assert not row["retune_requested"]
 
 
 def test_the_latest_run_counts_for_a_month_and_later_months_never(evaluated):
