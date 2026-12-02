@@ -71,12 +71,27 @@ without `main-`); `.../api:<sha>` → `--ref dev`. Once `dev` is fast-forwarded 
      service itself, so it only exists once the service does: if this PR's apply ran first, the next apply after step 2
      adds it;
   4. then `deploy-api.yml`.
+- **After the first deploy, look at what gcloud left on the revision template:**
+  ```bash
+  gcloud run services describe $SERVICE --project $PROJECT --region $REGION \
+    --format='yaml(spec.template.metadata.annotations, spec.template.metadata.labels)'
+  ```
+  Terraform ignores the template's annotations and labels (`ignore_changes` in `main.tf`), since `gcloud run deploy`
+  stamps `client.knative.dev/*` keys there. Then check the next CI plan of any PR touching `infra/`: it should show no
+  `template` change on `google_cloud_run_v2_service.api`. One would make a new revision, serving at once, on every
+  apply: add that field to `ignore_changes` too.
 - **Check with a signed-in call** after the first real deploy, and after any change to the service's environment
   variables: open the facility view in the app, or
   `curl -H "Authorization: Bearer <ID token>" "$URL/api/v1/status"`. The smoke test only reaches `/api/v1/health`
-  and `/`, which need no sign-in and read no evidence, corpus, Vertex or cache, so a wrong `PI_API_ENV` (#146 adds
-  `PI_API_ENV=prod`; without it every search is a 500), a wrong bucket or a missing grant on `sa-api` passes it. Until
-  the cached-brief check exists (the TODO in the workflow), this call is that check.
+  and `/`, which need no sign-in and read no evidence, corpus, Vertex or cache, so it passes a wrong bucket, a missing
+  grant on `sa-api`, or no corpus yet (every search then a 503 `evidence_unavailable`). Until the cached-brief check
+  exists (the TODO in the workflow), this call is that check. A revision without `PI_API_ENV=prod` doesn't get that far:
+  the app refuses `dev` on Cloud Run (`K_SERVICE` is set), so its startup probe fails and the run stops at "Deploy with
+  no traffic".
+- **After a corpus rebuild** (`precursor-pipeline agents build-corpus --env prod`, or L10's DAG after T26's publish),
+  deploy the running commit again (section 3, step 3). Each instance loads the corpus `_current.json` points at once,
+  on its first search, and keeps it for its life (`CorpusHolder`), so only a new revision's instances read the new one.
+  Not `gcloud run services update --update-env-vars`: the environment is Terraform's, and its next apply takes it back.
 - **A failed run after "Deploy with no traffic" leaves the traffic pinned** to the old revision. `--no-traffic` turns
   "latest" into a pin on the revision that was latest, and only the last step puts "latest" back. The old revision
   keeps serving, which is safe, but a later Terraform change to the service gets 0% of the traffic until a deploy
@@ -195,9 +210,8 @@ stay in Cloud Logging (30 days by default).
   gcloud storage cat "gs://precursor-intel-mlops-agents-cache/counter/$(date -u +%F).json"   # {"day", "runs", "cost_usd", "ops"}
   gcloud storage ls gs://precursor-intel-mlops-agents-cache/counter/                         # the last 45 days
   ```
-- **From the logs**, the model cost of the last day (each model call's estimate; `$base` as in section 5). Agent 2
-  (#146, Pydantic AI) writes only `agent_run` lines until it's ported, with its cost in their `cost_usd`, so this
-  total leaves its searches out (as does #142's "Cost per day" chart and spend alert); the counter above includes them:
+- **From the logs**, the model cost of the last day (each model call's estimate; `$base` as in section 5). Every model
+  call writes its own `llm_call` line, a nested Agent 2 run's included, so the sum counts each call once:
   ```bash
   gcloud logging read "$base AND jsonPayload.event=\"llm_call\"" --project $PROJECT --freshness 1d \
     --format='value(jsonPayload.cost_usd)' | awk '{s += $1} END {printf "%d calls, $%.4f\n", NR, s}'
