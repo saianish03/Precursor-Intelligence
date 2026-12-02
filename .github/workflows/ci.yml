@@ -121,7 +121,7 @@ jobs:
       # committed, so a plain repro skips them whenever dvc.lock is current. A PR that changed a toy stage's inputs (its deps: the code and
       # configs it imports and loads) or command without committing the refreshed dvc.lock fails (#73 B14), after
       # the toy run, so the log shows both; metrics that differ after the repro stay a warning. Once, on 3.12 (the
-      # images' Python): the toy run is the same on both.
+      # images' Python), whatever else the matrix runs.
       - name: DVC pipeline reproduces (toy world)
         if: steps.scope.outputs.scope != 'none' && matrix.python-version == '3.12'
         run: |
