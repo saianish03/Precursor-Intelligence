@@ -3,8 +3,8 @@
 evidence build: the scores, the chain roll-ups and the display-only ``facilities`` table.
 
 The list follows the frontend's fixture server (frontend/fixtures/server.ts), which the UI was built against: ``q``
-matches a CCN exactly or a name or city as a case-insensitive substring; ``name_asc`` puts facilities without a name
-first. The overview follows ``scripts/record_ui_fixtures.py``.
+matches a CCN exactly or a name or city as a case-insensitive substring; ``name_asc`` ignores case (CMS writes both
+"PALM GARDEN OF MATTOON" and "Nexus at Alton") and puts facilities without a name first. The overview follows ``scripts/record_ui_fixtures.py``.
 """
 
 from __future__ import annotations
@@ -90,7 +90,7 @@ def list_facilities(
     elif sort == "p_asc":
         df = df.sort(["p", "ccn"])
     else:
-        df = df.sort([pl.col("name").fill_null(""), pl.col("ccn")])
+        df = df.sort([pl.col("name").fill_null("").str.to_lowercase(), pl.col("ccn")])
     missing = None
     if book is not None:
         scored = set(rows.filter(pl.col("ccn").is_in(book))["ccn"].to_list())

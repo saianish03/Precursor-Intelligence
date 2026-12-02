@@ -93,6 +93,17 @@ def test_filters_sort_and_paging(h, params, expected):
     assert ccns(h.get(f"/facilities{params}").json()) == expected
 
 
+def test_name_asc_ignores_case(tmp_path):
+    harness = Harness(tmp_path)
+    tables = numeric_chains(toy_tables())
+    tables["facilities"] = tables["facilities"].with_columns(
+        provider_name=pl.Series(["PALM GARDEN OF MATTOON", "Palisades Care", "oak grove", None])
+    )
+    harness.write(tables, manifest=MODEL_FIELDS, ops=OPS)
+    names = [r["name"] for r in harness.get("/facilities?sort=name_asc").json()["items"]]
+    assert names == [None, "oak grove", "Palisades Care", "PALM GARDEN OF MATTOON"]
+
+
 def test_a_page_past_the_end_is_empty_with_the_total(h):
     body = h.get("/facilities?offset=10").json()
     assert (body["items"], body["total"]) == ([], 4)
