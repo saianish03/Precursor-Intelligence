@@ -242,7 +242,7 @@ Not needed: LangGraph and LangChain's `create_agent` (the runner's own small loo
 | K3 | **(Riya)** `POST /facilities/{ccn}/brief` (body: `question_type` from F3's fixed list), `POST /portfolio/brief` | contract tests pass, including a 400 for an unknown `question_type` |
 | K4 | **(Aakash)** `POST /evidence/search` | contract tests pass |
 | K5 | **(Tanoj)** `GET /ops/report` | contract tests pass |
-| K6 | **(Riya)** Read-only data endpoints the dashboard needs without an LLM: `GET /facilities/{ccn}` and `GET /status` | contract tests pass |
+| K6 | **(Riya)** Read-only data endpoints the dashboard needs without an LLM: `GET /facilities/{ccn}` and `GET /status`, plus the frontend's `GET /facilities` (search, paging and a book with `missing_ccns`), `GET /overview` and `GET /ops` (ADR 0001's G1, G2, G5). All read only the month's evidence, from the object store of `configs/<PI_API_ENV>.yaml` | contract tests pass: every response's fields match `frontend/src/api/openapi.yaml` |
 
 ### L. GCP production rollout (Aakash; Nishanth reviews)
 

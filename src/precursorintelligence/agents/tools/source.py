@@ -82,6 +82,10 @@ class EvidenceSource(Protocol):
         """The ops file ``name`` (one of ``OPS_FILES``) as written, or None when the build has none."""
         ...
 
+    def table(self, table: Table) -> pl.DataFrame:
+        """All of ``table``: for the API's month-wide views (the list, the overview), never an agent's tool."""
+        ...
+
 
 def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
@@ -154,6 +158,9 @@ class ParquetEvidenceSource:
 
     def ops(self, name: str) -> dict[str, Any] | None:
         return self._ops.get(name)
+
+    def table(self, table: Table) -> pl.DataFrame:
+        return self._tables[table]
 
 
 def _load_ops(store: ObjectStore, m: EvidenceManifest, name: str) -> dict[str, Any]:
