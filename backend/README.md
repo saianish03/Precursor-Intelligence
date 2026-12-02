@@ -13,7 +13,8 @@ backend/
     llm.py         # run_llm(): the shared agents runtime, the daily cap and the log lines (K2)
     evidence.py    # evidence_of(): the month's evidence, opened once per instance (D2); 503 when it can't be read
     frontend.py    # serves frontend/dist when it exists
-    routers/       # endpoints: health.py, data.py (K6: GET /status, /facilities, /facilities/{ccn}, /overview, /ops)
+    routers/       # endpoints: health.py, data.py (K6: GET /status, /facilities, /facilities/{ccn}, /overview, /ops),
+                   # brief.py (K3: POST /facilities/{ccn}/brief)
     schemas/       # Pydantic request/response models
     services/      # BigQuery reads, calls into precursorintelligence.serving / precursorintelligence.agents
 ```
