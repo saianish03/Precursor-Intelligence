@@ -10,7 +10,7 @@ from precursorintelligence.common.config import load_feature_registry
 from precursorintelligence.harmonize.cli import main
 from precursorintelligence.monitoring.decide import decision_for, run_decide
 from precursorintelligence.training import GoldPinError
-from precursorintelligence.training.contracts import RunPaths
+from precursorintelligence.training.contracts import Decision, RunPaths
 
 GOLD = {
     "v": "2026-10",
@@ -56,11 +56,12 @@ def published_row(id_, version=1, v="2026-10", dataset_version="dv1"):
     }
 
 
-def decide(rows=(), mode="auto", champion=1, last_scored=None, allow=True, **gold):
+def decide(rows=(), mode="auto", champion=1, last_scored=None, allow=True, followup=False, **gold):
     args = {**GOLD, **gold}
     return decision_for(
         mode=mode,
         allow_unverified=allow,
+        retune_followup=followup,
         recipe_hash=RECIPE,
         gold_sha=GOLD_SHA,
         champion=champion,
@@ -85,22 +86,35 @@ DONE = [gate_row(1), published_row(2)]
         ({"rows": DONE, "verified": False, "allow": False}, "REFUSE"),
         ({"rows": DONE, "verified": False, "allow": True}, "SKIP"),
         ({"rows": DONE, "mode": "retune"}, "RETUNE"),
-        ({"rows": [*DONE, request(3)]}, "RETUNE"),  # monitor asked for this gold run (§12.2)
         (
-            {"rows": [*DONE, request(3), gate_row(4, decision="RETUNE", gold_run_id="gr1")]},
+            {"rows": [*DONE, request(3)], "followup": True},
+            "RETUNE",
+        ),  # retune_run's follow-up for this gold run's request (§12.2)
+        (
+            {"rows": [*DONE, request(3)]},
+            "SKIP",
+        ),  # a manual auto never re-tunes: with ml_auto_retune off, the request stays open but nothing answers it
+        (
+            {
+                "rows": [*DONE, request(3), gate_row(4, decision="RETUNE", gold_run_id="gr1")],
+                "followup": True,
+            },
             "SKIP",
         ),  # already re-tuned for this gold run: never twice
         (
-            {"rows": [*DONE, request(3, gold_run_id="gr0")]},
+            {"rows": [*DONE, request(3, gold_run_id="gr0")], "followup": True},
             "SKIP",
         ),  # a request for an older gold run
-        ({"rows": [*DONE, request(3, requested=False)]}, "SKIP"),
+        ({"rows": [*DONE, request(3, requested=False)], "followup": True}, "SKIP"),
         (
-            {"rows": [*DONE, request(3, mode="retrain")]},
+            {"rows": [*DONE, request(3, mode="retrain")], "followup": True},
             "SKIP",
         ),  # a manual run's request: the DAG follows up only auto runs, and so does decide
-        ({"rows": [request(3)]}, "RETRAIN"),  # the month's normal work comes first
-        ({"rows": [gate_row(1), request(3)]}, "SCORE"),
+        (
+            {"rows": [request(3)], "followup": True},
+            "RETRAIN",
+        ),  # the month's normal work comes first
+        ({"rows": [gate_row(1), request(3)], "followup": True}, "SCORE"),
         ({"rows": [*DONE, request(3)], "mode": "score_only"}, "SCORE"),
         ({"rows": DONE, "mode": "retrain"}, "RETRAIN"),
         ({"rows": []}, "RETRAIN"),  # first run
@@ -205,6 +219,20 @@ def test_ml_decide_prints_the_decision_and_exits_2_on_refuse(gold, meta, monkeyp
     )
     assert cli(monkeypatch, "--env-file", str(gold.env_file), "--run-id", "manual__c2") == 2
     assert "older than the last scored" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(("flag", "expected"), [([], False), (["--retune-followup"], True)])
+def test_ml_decide_passes_the_follow_up_marker(gold, monkeypatch, capsys, flag, expected):
+    seen = {}
+
+    def fake(*_, **kw):
+        seen.update(kw)
+        return Decision(decision="SKIP", proceed=False, reason="probe", mode="auto")
+
+    monkeypatch.setattr("precursorintelligence.monitoring.decide.run_decide", fake)
+    args = ["--env-file", str(gold.env_file), "--run-id", "manual__f", "--allow-unverified", *flag]
+    assert cli(monkeypatch, *args) == 0
+    assert seen["retune_followup"] is expected
 
 
 def test_ml_decide_refuses_promote_without_a_version_and_reason(gold, monkeypatch, capsys):

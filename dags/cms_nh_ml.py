@@ -24,7 +24,7 @@ prints it; the branches only read it.
   re-tune scores and publishes nothing, so the champion, its scores and status/latest.json stay as they are.
 - A re-tune starts from `mode=retune`, or from monitor: when an `auto` run's monitor requests one (a drift, score
   drift or performance flag), `retune_run` starts one follow-up `auto` run of this DAG; max_active_runs=1 makes it
-  wait for this one. Its decide finds the month's work done and the request open, and re-tunes. A re-tune runs no
+  wait for this one. Its decide (conf `retune_followup`) finds the month's work done and the request open, and re-tunes. A re-tune runs no
   monitor, so it never asks again, and decide re-tunes a gold run at most once. The Airflow Variable
   `ml_auto_retune` (default true) switches the follow-up off; monitor still requests and the email still says so.
 - `train`, `tune`, `evaluate` and the tuned `train` and `evaluate` take the `heavy` pool's one slot (shared with
@@ -47,6 +47,8 @@ Params:
                     to the container's environment, never its command line; `decide` refuses (exit 3) when
                     either is missing, before `prepare` builds the frames
   allow_unverified  null = ml.yaml's value; true/false overrides it for this run (logged in decision.json)
+  retune_followup   set by retune_run only: this auto run answers monitor's re-tune request (a manual auto never
+                    re-tunes; use mode=retune)
 """
 
 from __future__ import annotations
@@ -88,6 +90,8 @@ TASK_TIMEOUT = timedelta(minutes=60)
 # run; this DAG takes no run lock, so nothing stays held.
 RUN_TIMEOUT = timedelta(hours=4)
 MODE = "--mode {{ params.mode }}"
+# set only in retune_run's conf: decide re-tunes an auto run only when it is that follow-up (§12.2)
+FOLLOWUP = "{{ '--retune-followup' if params.retune_followup else '' }}"
 ALLOW = (
     "{{ '' if params.allow_unverified is none else "
     "('--allow-unverified' if params.allow_unverified else '--refuse-unverified') }}"
@@ -140,13 +144,14 @@ def with_output() -> dict:
         "version": Param(None, type=["null", "integer"], minimum=1),
         "reason": Param("", type="string", description="required for promote"),
         "allow_unverified": Param(None, type=["null", "boolean"]),
+        "retune_followup": Param(False, type="boolean"),
     },
     tags=["ml-pipeline"],
     doc_md=__doc__,
 )
 def cms_nh_ml():
     with_request = {"environment": {**docker_kwargs()["environment"], **PROMOTE_ENV}}
-    decide = run("decide", f"decide {MODE} {ALLOW}", **with_request, **with_output())
+    decide = run("decide", f"decide {MODE} {ALLOW} {FOLLOWUP}", **with_request, **with_output())
     prepare = run("prepare", f"prepare {ALLOW}")  # pins the gold run named in decision.json
 
     @task.branch(retries=0)
@@ -218,7 +223,7 @@ def cms_nh_ml():
     retune_run = TriggerDagRunOperator(
         task_id="retune_run",
         trigger_dag_id="cms_nh_ml",
-        conf={"mode": "auto"},
+        conf={"mode": "auto", "retune_followup": True},
         wait_for_completion=False,
         retries=0,
     )

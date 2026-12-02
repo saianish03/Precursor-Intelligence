@@ -520,6 +520,11 @@ def decide(
         "--allow-unverified/--refuse-unverified",
         help="override ml.yaml allow_unverified for this run",
     ),
+    retune_followup: bool = typer.Option(
+        False,
+        "--retune-followup",
+        help="this run is the follow-up retune_run started: only then does auto answer monitor's re-tune request",
+    ),
 ) -> None:
     """Decide what this run does: SKIP, RETRAIN, RETUNE, SCORE, PROMOTE or REFUSE (§15.2), into decision.json.
     Exit 1 while gold is not current, 2 on REFUSE, 3 for mode=promote without PI_ML_VERSION and PI_ML_REASON. Last stdout line: the decision as JSON (the DAG branches on
@@ -542,6 +547,7 @@ def decide(
             registry=load_feature_registry(),
             mode=mode.value,
             allow_unverified=allow_unverified,
+            retune_followup=retune_followup,
             ml_config_path=ml_config,
         )
         typer.echo(f"run {rid}: {out.decision} ({out.reason})")

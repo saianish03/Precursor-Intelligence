@@ -66,6 +66,7 @@ def test_schedule_and_params(dag):
         "promote",
     ]
     assert dag.params["mode"] == "auto" and dag.params["allow_unverified"] is None
+    assert dag.params["retune_followup"] is False  # only retune_run's conf sets it
 
 
 @pytest.mark.parametrize("task_id", sorted(COMMANDS))
@@ -304,7 +305,13 @@ def test_the_ml_auto_retune_variable_switches_off_only_the_follow_up_run(dag, mo
 def test_the_follow_up_is_this_dag_in_auto_mode_and_never_twice(dag):
     check, follow_up = dag.get_task("retune_requested"), dag.get_task("retune_run")
     assert type(follow_up).__name__ == "TriggerDagRunOperator"
-    assert follow_up.trigger_dag_id == DAG_ID and follow_up.conf == {"mode": "auto"}
+    assert follow_up.trigger_dag_id == DAG_ID
+    assert follow_up.conf == {"mode": "auto", "retune_followup": True}
+    # decide re-tunes an auto run only when it is this follow-up (a manual auto never does)
+    assert (
+        "{{ '--retune-followup' if params.retune_followup else '' }}"
+        in dag.get_task("decide").command
+    )
     assert follow_up.retries == 0  # a retried trigger could start a second run
     assert not follow_up.wait_for_completion  # max_active_runs=1: it starts once this run ends
     # a False check skips only the trigger: notify still emails this run's summary

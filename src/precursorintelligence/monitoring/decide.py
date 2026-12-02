@@ -109,6 +109,7 @@ def decision_for(
     gold_run_id: str | None,
     verified: bool,
     allow_unverified: bool,
+    retune_followup: bool,
     recipe_hash: str,
     gold_sha: str,
     champion: int | None,
@@ -133,7 +134,9 @@ def decision_for(
         return "SCORE", "score requested"
     if champion is not None and not _published(rows, v, dataset_version, champion):
         return "SCORE", f"no published scores for {v} ({dataset_version}) with version {champion}"
-    if mode == "auto" and _retune_pending(rows, gold_run_id):
+    # only the follow-up run retune_run starts: a manual auto never re-tunes (mode=retune does), so with the
+    # ml_auto_retune Variable off an open request stays unanswered
+    if mode == "auto" and retune_followup and _retune_pending(rows, gold_run_id):
         return "RETUNE", f"monitor requested a re-tune for gold run {gold_run_id}"
     return "SKIP", "nothing new: trained for this gold and recipe, and its scores are published"
 
@@ -147,6 +150,7 @@ def run_decide(
     registry: FeatureRegistry,
     mode: Mode = "auto",
     allow_unverified: bool | None = None,
+    retune_followup: bool = False,
     ml_config_path: Path | None = None,
     actor: str = "cms_nh_ml",
 ) -> Decision:
@@ -176,6 +180,7 @@ def run_decide(
         gold_run_id=current.get("run_id"),
         verified=current.get("verified") is True and manifest.get("verified") is True,
         allow_unverified=allowed,
+        retune_followup=retune_followup,
         recipe_hash=recipe,
         gold_sha=gold_sha,
         champion=champion,

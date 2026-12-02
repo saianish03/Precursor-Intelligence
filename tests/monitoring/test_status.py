@@ -71,6 +71,7 @@ def test_a_drifting_key_feature_requests_a_retune_for_its_gold_run(trained):
         gold_run_id=row["gold_run_id"],
         verified=True,
         allow_unverified=True,
+        retune_followup=True,
         recipe_hash="r",
         gold_sha="g",
         champion=None,
