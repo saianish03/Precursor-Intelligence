@@ -46,7 +46,8 @@ In order:
    over. A second failure ends the run (``OutputRejected``). An answer that doesn't parse stops at that: nothing
    else can be checked.
 6. **Fallback** (B9): when the run fails (a second invalid answer, both models failing a call, a usage limit, a tool
-   timeout), the agent's template answers from the tool data alone, stamped with ``fallback=True``. A template reads
+   timeout, or the whole conversation running past ``tools.run_timeout_s``, under Cloud Run's request timeout), the
+   agent's template answers from the tool data alone, stamped with ``fallback=True``. A template reads
    its evidence through ``deps.use`` (so the ledger has it) and never calls the model. Its answer goes through the
    same checks (B3 to B8 and the agent's own): one that fails is our bug, so it is never served and never retried;
    the run ends in ``FallbackInvalid`` (the API's 500 ``fallback_invalid``), logged at ERROR with the problems. A
@@ -887,6 +888,21 @@ async def _converse(
 # ----------------------------------------------------------------------------- run_agent
 
 
+async def _bounded(conversation: Awaitable[T], timeout_s: float) -> T:
+    """The conversation, cut off after ``tools.run_timeout_s``: a ``TimeoutError``, so the run ends in its fallback
+    (``FALLBACK_ON``) within Cloud Run's request timeout, rather than in Cloud Run's 504."""
+    bound = asyncio.timeout(timeout_s)
+    try:
+        async with bound:
+            return await conversation
+    except TimeoutError:
+        if bound.expired():  # not a tool's own timeout inside the conversation
+            raise TimeoutError(
+                f"the run took longer than tools.run_timeout_s ({timeout_s:g} s)"
+            ) from None
+        raise
+
+
 def _parse_cached(output_type: type[OutT], cached: dict[str, Any] | None) -> OutT | None:
     """A cache entry as the output type, or None (a miss) when there is none or it no longer fits the type (the
     output model changed without a prompt version bump); the fresh answer then overwrites it."""
@@ -1023,7 +1039,9 @@ async def run_agent(
         stored = False
         try:
             try:
-                output = await _converse(definition, inp, deps, usage, prompt)
+                output = await _bounded(
+                    _converse(definition, inp, deps, usage, prompt), s.tools.run_timeout_s
+                )
             except EvidenceInconsistent:
                 # our data's fault (B5), with no answer: the run is given back, as for FallbackInvalid
                 await runtime.counter.release_run(day)

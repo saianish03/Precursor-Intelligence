@@ -789,6 +789,34 @@ def test_an_unmarked_tool_still_has_the_plain_timeout(tmp_path):
     rt.settings.tools.subagent_timeout_s = 5
     out = run(rt, {"ccn": "015009"}, Backend(), demo_definition(tools=[get_score, slow_plain]))
     assert out.fallback and "TimeoutError" in (hooks.lines[0].error or "")
+    # the tool's own timeout, not the run's
+    assert "run_timeout_s" not in (hooks.lines[0].error or "")
+
+
+def test_the_run_timeout_is_under_cloud_runs_request_timeout():
+    # tools.run_timeout_s must end a slow run in the fallback before the precursor-api service gives up on it
+    import re
+
+    from precursorintelligence.common.config import project_root
+
+    tf = (project_root() / "infra" / "terraform" / "envs" / "prod" / "main.tf").read_text(
+        encoding="utf-8"
+    )
+    [cloud_run_s] = re.findall(r'^\s+timeout\s+=\s+"(\d+)s"', tf, re.M)
+    assert load_agents_settings().tools.run_timeout_s < int(cloud_run_s)
+
+
+def test_a_run_past_its_wall_clock_bound_ends_in_the_fallback(tmp_path):
+    # every tool is within its own timeout, but the conversation as a whole is not (Cloud Run's 120 s)
+    model = scripted(slow_plain=[call_tool("slow_plain", claim="falls")])
+    rt, hooks = runtime(tmp_path, model)
+    rt.settings.tools.timeout_s = 5
+    rt.settings.tools.run_timeout_s = 0.2
+    out = run(rt, {"ccn": "015009"}, Backend(), demo_definition(tools=[get_score, slow_plain]))
+    assert out.fallback
+    [line] = hooks.lines
+    assert line.outcome == "fallback" and "TimeoutError" in (line.error or "")
+    assert "run_timeout_s" in (line.error or "")
 
 
 @tool
