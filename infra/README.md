@@ -38,9 +38,13 @@ idle shutdown).
 - the API (`docs/AGENTS_PLAN.md` L1-L3, section "The API: first apply"): `sa-api`; the cache bucket
   `precursor-intel-mlops-agents-cache` (no versioning, every object deleted after 45 days); the empty secret
   `api-email-allowlist`; and, once `api_image_tag` is set, the Cloud Run service `precursor-api`, open to `allUsers`
-  because FastAPI checks sign-in (ADR 0001);
+  because FastAPI checks sign-in (ADR 0001); `sa-api-deployer`, only the Deploy API workflow's runs on `dev` and `main`
+  (`deploy-api.yml`, L9): `run.developer` on that one service, actAs `sa-api`, and read on the image repository;
 - the agents' log-based metrics, four alerts and the "Agents" dashboard (`observability.tf`; section "The agents'
   metrics and alerts");
+- the agents' calls in BigQuery (`agents_logs.tf`; section "The agents' calls in BigQuery"): the dataset
+  `precursorintelligence_agents`, the log sink `agents-llm-calls` that exports every `llm_call` line into it, and,
+  once `agents_llm_calls_view` is set, the view `llm_calls`;
 - the `wif` module.
 
 The data and state buckets, `sa-pipeline`, the CI accounts and one `sa-tf-apply` role were created by hand
@@ -76,7 +80,12 @@ After that, `deploy-api.yml` (L9) owns the image and the traffic: Terraform igno
 back or moves traffic. `api_image_tag` stays as it is; changing it does nothing. Everything else on the service
 (scaling, resources, environment variables, the probe) is still Terraform's, and changing it makes a new revision with
 the image that's running. That revision gets traffic only if the service's traffic is on "latest", so L9 should end
-with `gcloud run services update-traffic precursor-api --to-latest`, not pin a named revision.
+with `gcloud run services update-traffic precursor-api --to-latest`, not pin a named revision. It does
+(`docs/runbooks/agents.md`). Terraform also ignores the template's `annotations` and `labels`, where `gcloud run
+deploy` stamps `client.knative.dev/*` keys (the nonce label). It does not ignore `template[0].revision`: L9 lets Cloud
+Run name each revision and tags it in a separate `update-traffic` call, so the template carries no name. A name there
+would show up as a plan diff whose apply makes a new revision of the running image; had Terraform ignored the field,
+its next template change would fail with a 409 instead (provider issue #17218).
 
 ## The VM
 - **What Terraform builds:** the machine only. A 30 GB boot disk, plus a 10 GB data disk for Postgres that outlives the
@@ -212,6 +221,61 @@ gcloud logging write c4-test '{"event":"llm_call","agent":"c4-test","model":"c4-
   --payload-type=json "${res[@]}"
 ```
 
+## The agents' calls in BigQuery (L5)
+
+`envs/prod/agents_logs.tf` exports every `llm_call` line (one per model call, C2) from `precursor-api` to BigQuery, so
+the calls can be queried with SQL; the C4 metrics only count them. It uses the C4 service filter, so it exports only
+`precursor-api`'s lines, and only those written after the sink exists. `agent_run` lines aren't exported.
+
+| What | Details |
+|---|---|
+| Dataset `precursorintelligence_agents` | us-central1, like the score datasets. Its own dataset, because only the sink writes it and its daily partitions expire after `agents_logs_retention_days` (90; Cloud Logging keeps the lines 30) |
+| Log sink `agents-llm-calls` | filter: `precursor-api`'s Cloud Run stdout lines (`log_id("run.googleapis.com/stdout")`) with `jsonPayload.event="llm_call"`; partitioned tables; its own writer identity (`service-<number>@gcp-sa-logging.iam.gserviceaccount.com`), which has `bigquery.dataEditor` on this dataset and nothing else |
+| Table `run_googleapis_com_stdout` | made by the sink, not Terraform, from the first line it exports. A sink names the table after the log (Cloud Run's stdout), not `llm_calls`. Partitioned by day on `timestamp`; the fields are under `jsonPayload` |
+| View `llm_calls` | one row per call with the fields of `logline.CallLine` and their types (Cloud Logging stores every JSON number as a double), plus `timestamp`, `severity` and `revision`. `tests/agents/test_agents_logs_tf.py` checks its fields against `CallLine` |
+
+`sa-tf-apply` (`roles/editor`) can create the dataset and set its IAM (BigQuery makes the creator a dataset's OWNER),
+as it does for the score datasets. **The sink needs `roles/logging.configWriter`**, which `editor` lacks (it has only
+`logging.sinks.get` and `.list`). A project Owner grants it by hand once, before this apply
+(`docs/runbooks/gcp-bootstrap.md` step 8); `modules/wif` then manages it with the other `sa-tf-apply` roles.
+
+**Retention of the existing table.** `agents_logs_retention_days` sets the dataset's default partition expiration,
+which BigQuery copies into a table only when it creates it. Changing the variable later changes only that default:
+`run_googleapis_com_stdout` keeps its old value and the plan shows no change to it. To change the table too:
+```bash
+bq update --time_partitioning_expiration=$((DAYS * 86400)) precursor-intel-mlops:precursorintelligence_agents.run_googleapis_com_stdout
+```
+
+**The view comes second.** BigQuery refuses a view over a table that doesn't exist, and the table exists only once
+the sink has exported a line. So:
+1. The apply creates the dataset, the sink and its grant (`agents_llm_calls_view` is `false`).
+2. One agent call on `precursor-api`; within a few minutes the table appears:
+   ```bash
+   bq ls precursor-intel-mlops:precursorintelligence_agents          # run_googleapis_com_stdout
+   ```
+3. A PR sets `agents_llm_calls_view`'s default to `true` in `agents_logs.tf`; its apply creates the view.
+
+The view reads the payload as JSON, so a field that no line has had yet (`error` before the first failed call; the
+sink adds a column the first time it sees a field) reads as NULL instead of breaking the view.
+
+**Checking it (L5 is done when a call shows up within minutes).** Make one call, then:
+
+```bash
+bq query --use_legacy_sql=false --maximum_bytes_billed=10000000 '
+SELECT timestamp, agent, model, phase, input_tokens, output_tokens, cost_usd, latency_ms, error
+FROM `precursor-intel-mlops.precursorintelligence_agents.llm_calls`
+WHERE timestamp >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 1 HOUR)
+ORDER BY timestamp DESC
+LIMIT 20'
+```
+
+Before the view exists, read the table: `jsonPayload.agent`, `jsonPayload.cost_usd`, ... from
+`precursorintelligence_agents.run_googleapis_com_stdout`. Always filter on `timestamp`, the partition column, so
+the query reads only those days. The C4 test lines written with `gcloud logging write c4-test` (above) go to the log
+`c4-test`, which the sink doesn't export: its filter takes only `run.googleapis.com/stdout`, the one table the view
+reads. The C4 metrics keep their own filter, so the test lines still count there. The agents runbook
+(`docs/runbooks/agents.md`, coming in #147) will link here for these queries.
+
 ## When an apply fails
 
 The apply job names a failure it recognizes in a red `::error` annotation (at the top of the run page) and in the
@@ -259,6 +323,7 @@ file. A compromised action in one workflow can't act as another workflow's accou
 | `sa-deployer` | `cd.yml` (`deployer_from_workflow`) |
 | `sa-release` | `deploy.yml` (`release_from_workflow`) |
 | `sa-llm-eval` | `llm-eval.yml` (`llm_eval_from_workflow`) |
+| `sa-api-deployer` | `deploy-api.yml` (`api_deployer_from_workflow`) |
 | `sa-tf-plan` | any pull request (read-only; a PR controls its own workflow files anyway) |
 
 **How it got here (#106, 2026-11-22).** Before, each account was bound to the branch subject, so any workflow on `dev`
@@ -280,7 +345,7 @@ minutes to apply a removal). After each wait, a check logged in through the new 
 - **New CI accounts start workflow-bound:** bind them with `module.wif.workflow_principal_set` (as
   `deployer_from_workflow` does), never `subject_prefix`. E.g. the agents plan's `sa-api-deployer` (`deploy-api.yml`,
   L9) and `sa-llm-eval` (`llm-eval.yml`, J3).
-- **Renaming `terraform.yml`, `cd.yml` or `deploy.yml`,** or moving its login into a reusable workflow (whose file
+- **Renaming `terraform.yml`, `cd.yml`, `deploy.yml` or `deploy-api.yml`,** or moving its login into a reusable workflow (whose file
   `job_workflow_ref` then names), breaks that account's login; for `terraform.yml` CI can't repair it itself. Add the
   new binding in one PR, rename in the next.
 - **`main` is untested:** it has never run these workflows, so its bindings are first exercised by the first run there
