@@ -1,8 +1,8 @@
 """cms_nh_agents: the agents' batch step after each publish (docs/AGENTS_PLAN.md L10, §1).
 
-Started by every `cms_nh_scores` event (`cms_nh_ml`'s `publish`, emitted only when scores were published) or by
-hand. Each task is one `precursor-pipeline agents <command>` in a `precursor-pipeline` container; no business logic
-here.
+Started by every `cms_nh_scores` event (`cms_nh_ml`'s `scores_ready`, after `publish` and `monitor`: emitted only
+when scores were published, once `status/latest.json` is the month's) or by hand. Each task is one
+`precursor-pipeline agents <command>` in a `precursor-pipeline` container; no business logic here.
 
     build_evidence    build_corpus      (independent: both start with the run)
 
