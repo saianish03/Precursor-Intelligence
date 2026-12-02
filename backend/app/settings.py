@@ -10,15 +10,18 @@
   The frontend's contract is its own ``frontend/src/api/openapi.yaml``; turn this on locally to read the live one.
 - ``PI_API_ENV``: the pipeline environment whose object store holds the data the API reads, ``configs/<env>.yaml``
   (``dev`` by default, like the pipeline's ``--env``). Agent 2's corpus (K4) is read from there on the first search.
+  On Cloud Run (``K_SERVICE`` is set) ``dev`` is refused: its object store is a local ``./data`` the image doesn't
+  have, so every search would fail. Cloud Run sets ``PI_API_ENV=prod`` (infra/terraform/envs/prod/main.tf).
 
 Both sign-in settings are required: without them the app doesn't start, rather than letting everyone in.
 """
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from precursorintelligence.common.config import project_root
@@ -46,6 +49,15 @@ class ApiSettings(BaseSettings):
         if not _emails(v):
             raise ValueError("has no email")
         return v
+
+    @model_validator(mode="after")
+    def _not_dev_on_cloud_run(self) -> ApiSettings:
+        if self.env == "dev" and os.environ.get("K_SERVICE"):
+            raise ValueError(
+                "PI_API_ENV is dev on Cloud Run (K_SERVICE is set): dev's object store is a local ./data the "
+                "image doesn't have. Set PI_API_ENV=prod."
+            )
+        return self
 
     @property
     def allowed_emails(self) -> frozenset[str]:

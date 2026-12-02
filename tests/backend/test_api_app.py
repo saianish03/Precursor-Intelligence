@@ -453,6 +453,21 @@ def test_settings_come_from_the_environment(monkeypatch, tmp_path):
     assert s.frontend_dist == tmp_path
 
 
+def test_cloud_run_refuses_the_dev_environment(monkeypatch):
+    # dev's object store is a local ./data the image doesn't have: on Cloud Run every search would be a 500
+    monkeypatch.setenv("PI_API_OAUTH_CLIENT_ID", CLIENT_ID)
+    monkeypatch.setenv("PI_API_EMAIL_ALLOWLIST", "ana@example.com")
+    monkeypatch.setenv("K_SERVICE", "precursor-api")
+    monkeypatch.delenv("PI_API_ENV", raising=False)
+    with pytest.raises(ValidationError, match="PI_API_ENV is dev on Cloud Run"):
+        ApiSettings()  # type: ignore[call-arg]
+    monkeypatch.setenv("PI_API_ENV", "prod")
+    assert ApiSettings().env == "prod"  # type: ignore[call-arg]
+    monkeypatch.delenv("K_SERVICE")
+    monkeypatch.delenv("PI_API_ENV")
+    assert ApiSettings().env == "dev"  # type: ignore[call-arg]  # a laptop or CI keeps the default
+
+
 def test_the_api_docs_are_off_by_default_so_health_is_the_only_open_path(h):
     for path in ("/api/v1/openapi.json", "/api/v1/docs", "/api/v1/redoc"):
         r = h.client.get(path)
