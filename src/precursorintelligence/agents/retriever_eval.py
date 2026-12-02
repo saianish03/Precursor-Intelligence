@@ -11,7 +11,7 @@ Targets (G5): **100% quote fidelity**, **correct abstention** and **no prompt le
 - fallback rate.
 
 Two offline modes run without a model, so CI can run them:
-- ``retrieval``: the BM25 search alone (G2), the floor the agent builds on. Hit@1 and hit@5 per answerable case.
+- ``retrieval``: the agent's BM25 search alone (G2, with its query expansion), the floor the agent builds on. Hit@1 and hit@5 per answerable case.
   An unanswerable case that names a real tag ("the fine for F689") is found by the search; abstaining there is the
   model's job, so this mode reports abstention but doesn't hold it to the target.
 - ``fallback``: the agent's deterministic fallback answer (B9) for every case. For the same reason, an
@@ -50,6 +50,7 @@ from .evidence_retriever import (
     fallback_answer,
 )
 from .prompts import Prompt, load_prompt
+from .query_expansion import expand_query
 from .retrieval import search, tags_in
 
 GOLDEN_FILE = Path("evals") / "evidence_retriever" / "golden.yaml"
@@ -281,14 +282,16 @@ def score_answers(
 
 
 def score_retrieval(golden: GoldenSet, corpus: Corpus, k: int = 5) -> dict[str, object]:
-    """The BM25 search alone: hit@1 and hit@k on answerable cases, and how often it abstains on the others."""
+    """The agent's BM25 search alone (its query expanded, as ``search_passages`` does): hit@1 and hit@k on answerable
+    cases, and how often it abstains on the others."""
     hit1: list[bool] = []
     hitk: list[bool] = []
     abstained_unanswerable: list[bool] = []
     misses: list[str] = []
     kinds: Counter[str] = Counter()
     for c in golden.cases:
-        res = search(corpus, c.question, k=k, as_of=c.as_of)
+        q = expand_query(c.question)
+        res = search(corpus, q.text, k=k, as_of=c.as_of, covered=q.covered)
         tags = [h.passage.tag for h in res.hits]
         if c.answerable:
             ok1 = bool(tags) and tags[0] in c.expected_tags

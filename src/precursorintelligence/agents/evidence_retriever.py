@@ -4,7 +4,8 @@ explicit abstention. It runs on ``run_agent`` (A3) like every agent.
 **How it runs.** ``evidence_retriever()`` builds the ``AgentDefinition``:
 
 - **The evidence is fetched in code** (``gather``): one BM25 search (G2) of the question over the passages in force in
-  ``as_of`` (the current wordings when it is None), ``SEARCH_K`` passages, best first. They reach the model once, as
+  ``as_of`` (the current wordings when it is None), ``SEARCH_K`` passages, best first. The question is expanded first
+  with CMS's words for its everyday ones (``query_expansion``, ``configs/agents_query_expansion.yaml``). They reach the model once, as
   data, and join the run's ledger as ``TextRecord``s, so validator 1 (B3) and quote fidelity (B6) check every
   quote against them. When the search abstains, the model gets no passages and abstains.
 - **The model makes one structured call** (json_schema by default, ``configs/agents_runtime.yaml``): an
@@ -34,6 +35,7 @@ from .corpus import Corpus
 from .errors import ModelRetry
 from .guardrails import ECHOES_INPUT, VERBATIM, QuestionText
 from .outputs import AgentOutput
+from .query_expansion import expand_query
 from .retrieval import DEFAULT_K, MAX_QUERY_CHARS, passages_in_force, tags_in
 from .retrieval import search as bm25_search
 from .runner import AgentDefinition, AgentInputError, DataVersion, RunDeps
@@ -143,9 +145,10 @@ class Passages(BaseModel):
 
 
 def search_passages(corpus: Corpus, query: str, as_of: str | None, k: int = SEARCH_K) -> Passages:
-    """The BM25 search (G2) over the passages in force in ``as_of``: up to ``k`` passages, best first, or none when
-    the search abstains. Raises ``ValueError`` for an ``as_of`` with no wording in force."""
-    res = bm25_search(corpus, query[:MAX_QUERY_CHARS], k=k, as_of=as_of)
+    """The BM25 search (G2) of the expanded query over the passages in force in ``as_of``: up to ``k`` passages, best
+    first, or none when the search abstains. Raises ``ValueError`` for an ``as_of`` with no wording in force."""
+    q = expand_query(query[:MAX_QUERY_CHARS])
+    res = bm25_search(corpus, q.text, k=k, as_of=as_of, covered=q.covered)
     return Passages(
         corpus_version=res.corpus_version,
         as_of=as_of,

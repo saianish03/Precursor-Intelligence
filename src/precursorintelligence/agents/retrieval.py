@@ -8,7 +8,9 @@ ordinary text doesn't read as a tag ("vitamin E 400", "part K 12").
 The search abstains (no hits, and the reason) rather than hand Agent 2 a passage that doesn't answer the question, so
 Agent 2 can report ``abstained: true``. It abstains when either check fails:
 - **coverage:** at least ``min_coverage`` of the query's words must occur somewhere in the corpus. A query that names
-  a tag the corpus holds passes this check by itself.
+  a tag the corpus holds passes this check by itself. Words in ``covered`` count as occurring: Agent 2's query
+  expansion (``query_expansion``) passes the everyday words it added CMS's words for ("bedsores"), since the
+  expansion stands in for them.
 - **score:** the best passage must score at least ``min_score``.
 A query that names a tag the corpus holds always gets that tag's passages, first, whatever their score (in a small
 corpus a tag token's idf is modest). The other passages are held to both checks as usual, on the query's other
@@ -29,6 +31,7 @@ from __future__ import annotations
 import re
 import threading
 from collections.abc import Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, replace
 
 from rank_bm25 import BM25Okapi
@@ -119,18 +122,22 @@ class Bm25Index:
         self._tag_tokens = [d[0] for d in docs]
         self._bm25 = BM25Okapi(docs)
 
-    def coverage(self, tokens: Sequence[str]) -> float:
-        """The share of the query's word tokens that occur in the corpus; 1.0 when it names a tag the corpus holds."""
+    def coverage(self, tokens: Sequence[str], covered: AbstractSet[str] = frozenset()) -> float:
+        """The share of the query's word tokens that occur in the corpus or in ``covered``; 1.0 when it names a tag
+        the corpus holds."""
         if any(t.startswith("tag_") and t in self._vocab for t in tokens):
             return 1.0
-        return self.word_coverage(tokens)
+        return self.word_coverage(tokens, covered)
 
-    def word_coverage(self, tokens: Sequence[str]) -> float:
-        """The share of the query's word tokens (tags aside) that occur in the corpus; 0.0 with no words."""
+    def word_coverage(
+        self, tokens: Sequence[str], covered: AbstractSet[str] = frozenset()
+    ) -> float:
+        """The share of the query's word tokens (tags aside) that occur in the corpus or in ``covered``; 0.0 with no
+        words."""
         words = [t for t in tokens if not t.startswith("tag_")]
         if not words:
             return 0.0
-        return sum(t in self._vocab for t in words) / len(words)
+        return sum(t in self._vocab or t in covered for t in words) / len(words)
 
     def search(
         self,
@@ -138,7 +145,9 @@ class Bm25Index:
         k: int = DEFAULT_K,
         min_score: float = DEFAULT_MIN_SCORE,
         min_coverage: float = DEFAULT_MIN_COVERAGE,
+        covered: AbstractSet[str] = frozenset(),
     ) -> SearchResult:
+        """``covered``: word tokens the coverage check counts as occurring (module docstring)."""
         if not 1 <= k <= MAX_K:
             raise ValueError(f"k must be between 1 and {MAX_K}")
         query = query.strip()
@@ -147,7 +156,7 @@ class Bm25Index:
         tokens = tokenize(query)
         if not tokens:
             return self._abstain(query, "the query has no searchable words")
-        cov = self.coverage(tokens)
+        cov = self.coverage(tokens, covered)
         if cov < min_coverage:
             return self._abstain(
                 query,
@@ -156,7 +165,7 @@ class Bm25Index:
         scores = self._bm25.get_scores(tokens)
         named = {t for t in tokens if t.startswith("tag_")} & self._vocab
         # without a named tag this repeats the coverage check above; with one, it holds the other passages to it
-        others_ok = not named or self.word_coverage(tokens) >= min_coverage
+        others_ok = not named or self.word_coverage(tokens, covered) >= min_coverage
         # the passages of a tag the query names come first, then by score
         order = sorted(
             range(len(scores)),
@@ -247,9 +256,10 @@ def search(
     min_score: float = DEFAULT_MIN_SCORE,
     min_coverage: float = DEFAULT_MIN_COVERAGE,
     include_legacy: bool = False,
+    covered: AbstractSet[str] = frozenset(),
 ) -> SearchResult:
     result = get_index(corpus, as_of, include_legacy).search(
-        query, k=k, min_score=min_score, min_coverage=min_coverage
+        query, k=k, min_score=min_score, min_coverage=min_coverage, covered=covered
     )
     # a shared index keeps the month that built it; report the month that was asked for
     return replace(result, as_of=as_of)
