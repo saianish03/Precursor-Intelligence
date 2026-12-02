@@ -289,6 +289,10 @@ class RunHooks:
     def span(self, name: str, attributes: dict[str, Any]) -> Iterator[Any]:
         yield None
 
+    def shutdown(self) -> None:
+        """Send what is still queued and stop (the API's lifespan calls it when an instance shuts down)."""
+        return None
+
 
 _hook_warned: set[str] = set()
 
