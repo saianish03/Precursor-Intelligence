@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Path, Request
+from fastapi import APIRouter, Body, Request
 
 from precursorintelligence.agents.facility_investigation import (
     InvestigationTools,
@@ -23,18 +23,21 @@ from precursorintelligence.agents.tools.evidence import ToolTimeout
 from ..errors import ApiError
 from ..evidence import evidence_of
 from ..llm import run_llm
-from ..schemas.brief import BriefRequest, FacilityBrief
+from ..schemas.agents import BriefRequest, FacilityBrief
 from ..schemas.data import DataAsOf
+from .data import CcnPath
 
-router = APIRouter(tags=["briefs"])
+router = APIRouter(tags=["agents"])
 
 AGENT_1 = facility_investigation()  # without Agent 2 until it runs on run_agent (F3)
 
-CcnPath = Annotated[str, Path(pattern=r"^[0-9A-Z]{6}$", description="6 characters, 0-9 and A-Z")]
-
 
 @router.post("/facilities/{ccn}/brief", summary="Agent 1's brief on why one facility is risky")
-async def facility_brief(request: Request, ccn: CcnPath, body: BriefRequest) -> FacilityBrief:
+async def facility_brief(
+    request: Request,
+    ccn: CcnPath,
+    body: Annotated[BriefRequest, Body(default_factory=BriefRequest)],  # no body: an overview
+) -> FacilityBrief:
     evidence = await evidence_of(request)
     try:
         scored = await evidence.tools.get_facility_score(ccn) is not None
@@ -51,7 +54,4 @@ async def facility_brief(request: Request, ccn: CcnPath, body: BriefRequest) -> 
         data=evidence.data,
         tools=InvestigationTools(evidence.tools, ccn),
     )
-    brief = outcome.output
-    return FacilityBrief.model_validate(
-        {**brief.model_dump(), "data_as_of": DataAsOf.of(evidence.source.manifest)}
-    )
+    return FacilityBrief.of(outcome.output, DataAsOf.of(evidence.source.manifest))

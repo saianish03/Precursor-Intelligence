@@ -136,6 +136,12 @@ def test_the_question_type_defaults_to_overview_and_is_echoed(tmp_path):
     assert h.post(body={"question_type": "penalties"}).json()["question_type"] == "penalties"
 
 
+def test_a_post_with_no_body_is_an_overview(tmp_path):
+    h = Harness(tmp_path, good())
+    r = h.client.post(f"/api/v1/facilities/{CCN}/brief", headers={"Authorization": "Bearer good"})
+    assert r.status_code == 200 and r.json()["question_type"] == "overview"
+
+
 def test_a_repeated_request_is_a_cache_hit_with_no_model_call(tmp_path):
     h = Harness(tmp_path, good())
     first = h.post().json()
@@ -215,11 +221,11 @@ def test_the_openapi_document_lists_the_brief_with_its_429(tmp_path):
         ),
         verifier=fake_verifier,
     )
-    op = (
-        TestClient(app)
-        .get("/api/v1/openapi.json")
-        .json()["paths"]["/api/v1/facilities/{ccn}/brief"]["post"]
-    )
+    doc = TestClient(app).get("/api/v1/openapi.json").json()
+    op = doc["paths"]["/api/v1/facilities/{ccn}/brief"]["post"]
+    assert op["tags"] == ["agents"]
+    # two models with one name would show as module-prefixed names
+    assert not [name for name in doc["components"]["schemas"] if "__" in name]
     assert {"200", "400", "401", "403", "429"} <= set(op["responses"])
     schema = op["responses"]["200"]["content"]["application/json"]["schema"]
     assert schema == {"$ref": "#/components/schemas/FacilityBrief"}
