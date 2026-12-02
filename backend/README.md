@@ -45,6 +45,13 @@ so a CI `/api/v1/health` check must set them too (any non-empty values).
   don't bound a day's spend. With `gcs`, both are shared in `precursor-intel-mlops-agents-cache` (D1, D3), which L2
   creates and `sa-api` writes. If the shared counter can't be reached, an LLM endpoint answers 503 rather than run
   uncounted.
+- **Pre-build the month's briefs after `build-evidence` (L11).** Agent 4 summarises only briefs already in the cache
+  (H2), so run `PI_AGENTS_CACHE_BACKEND=gcs uv run --extra pipeline --extra agents precursor-pipeline agents
+  prebuild-briefs --env prod` (as an identity that may call Vertex and write the cache bucket) once the month's
+  evidence is published. It caches Agent 1's `overview` brief of the month's 50 riskiest facilities and of the demo
+  book's 10 riskiest (`configs/demo_book.yaml`) under the key a `POST /facilities/{ccn}/brief` reads, on its own run
+  limit, never the users' daily cap. A rerun skips what is cached; `--top`, `--book`, `--book-top-n` and
+  `--concurrency` override `prebuild` in `configs/agents_runtime.yaml`.
 - **Adding a user to the allowlist needs a new revision.** The allowlist is read when the app starts, and Cloud Run
   reads a secret exposed as an environment variable when an instance starts. So: add a secret version, then deploy
   a new revision (or restart the instances).
