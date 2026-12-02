@@ -13,6 +13,7 @@ from precursorintelligence.common.config import TuningParamCfg, load_feature_reg
 from precursorintelligence.harmonize.cli import main
 from precursorintelligence.ingestion.pipeline import EXIT_CONFIG, EXIT_OK, EXIT_VALIDATION
 from precursorintelligence.training import MlInputError, mlflow_log
+from precursorintelligence.training import train as train_mod
 from precursorintelligence.training import tune as tune_mod
 from precursorintelligence.training.contracts import Decision, RunPaths
 from precursorintelligence.training.data import feature_list, read_frame, read_input_manifest
@@ -81,6 +82,32 @@ def test_the_proposal_is_in_the_space_and_written(store, meta, prepare):
     )
     assert again.best_params == res.best_params and again.best_lr_C == res.best_lr_C
     assert again.best_value == res.best_value
+
+
+def test_a_retune_trains_the_tuned_challenger_on_tunes_own_proposal(
+    store, meta, prepare, monkeypatch
+):
+    """§13 end to end on the RETUNE path: the proposal `tune` really writes (not a hand-written one) parses, and it is
+    what `train` fits, under a recipe hash that is not the configured recipe's."""
+    monkeypatch.delenv("MLFLOW_TRACKING_URI", raising=False)
+    cfg = small_config()
+    res = prepare(store, meta, run_id="manual__tc", cfg=cfg)
+    decision = Decision(decision="RETUNE", proceed=True, reason="drift flag", mode="retune")
+    store.put_bytes(res.paths.decision, decision.model_dump_json().encode(), overwrite=True)
+    registry = load_feature_registry()
+    tuned = run_tune(
+        store, ml_run_id="manual__tc", cfg=cfg, registry=registry, n_trials=2, max_rounds=20
+    )
+    fitted = []
+    real_fit = train_mod.LgbmMember.fit
+    monkeypatch.setattr(
+        train_mod.LgbmMember, "fit", lambda *a, **kw: fitted.append(a[3]) or real_fit(*a, **kw)
+    )
+    out = train_mod.run_train(
+        store, ml_run_id="manual__tc", cfg=cfg, registry=registry, recipe_hash="configured"
+    )
+    assert fitted and {p.as_dict() == tuned.best_params for p in fitted} == {True}
+    assert out.result.recipe_hash != "configured"
 
 
 def _tune_run(cfg):

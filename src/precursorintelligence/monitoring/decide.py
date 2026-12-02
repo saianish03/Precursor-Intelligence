@@ -9,8 +9,9 @@ recorded champion, and applies the decision table; ``decision_for`` is the table
   exits 2.
 
 An explicit mode wins over the automatic rules: ``score_only`` never retrains because the recipe changed. RETUNE
-comes only from ``mode=retune`` and runs ``tune`` alone, since ``train`` doesn't apply a proposal; a drift flag
-records a re-tune request for a human (Phase 1, §12.2). Gold not current is exit 1 (retried), as in ``prepare``.
+(tune, then a tuned challenger through train, evaluate and gate; §12.2, §13) comes from ``mode=retune``, or in
+``mode=auto`` from monitor's re-tune request for the current gold run once the month's retrain and scoring are done;
+the DAG starts that follow-up run itself. Gold not current is exit 1 (retried), as in ``prepare``.
 
 The module lives outside ``training``/``evaluation``/``serving`` on purpose: those are the ``recipe_hash`` packages
 (§14.3), and a change to how runs are scheduled must not count as a new model recipe.
@@ -67,6 +68,26 @@ def _retrained(
     )
 
 
+def _retune_pending(rows: Sequence[Mapping[str, Any]], gold_run_id: str | None) -> bool:
+    """An auto run's monitor asked for a re-tune on this gold run (as the DAG follows up only those), and no tuned
+    challenger has been gated for it yet: a gold run is re-tuned at most once (a re-tune run runs no monitor, so it
+    never asks again; §12.2)."""
+    requested = any(
+        r.get("action") == MONITOR_ACTION
+        and r.get("mode") == "auto"
+        and r.get("retune_requested")
+        and r.get("gold_run_id") == gold_run_id
+        for r in rows
+    )
+    tuned = any(
+        r.get("action") in GATE_ACTIONS
+        and r.get("decision") == "RETUNE"
+        and r.get("gold_run_id") == gold_run_id
+        for r in rows
+    )
+    return requested and not tuned
+
+
 def _published(
     rows: Sequence[Mapping[str, Any]], v: str, dataset_version: str, version: int
 ) -> bool:
@@ -85,22 +106,25 @@ def decision_for(
     v: str,
     v_labels: str,
     dataset_version: str,
+    gold_run_id: str | None,
     verified: bool,
     allow_unverified: bool,
+    retune_followup: bool,
     recipe_hash: str,
     gold_sha: str,
     champion: int | None,
     last_scored: str | None,
     rows: Sequence[Mapping[str, Any]],
 ) -> tuple[DecisionName, str]:
-    """The §15.2 table: the first matching row wins."""
+    """The §15.2 table: the first matching row wins. An automatic re-tune comes last, after the month's own
+    retrain and scoring."""
     if mode == "promote":
         return "PROMOTE", "manual promotion requested"
     if last_scored is not None and v < last_scored:
         return "REFUSE", f"gold V {v} is older than the last scored V {last_scored}"
     if not verified and not allow_unverified:
         return "REFUSE", "gold is not verified and allow_unverified is false"
-    if mode == "retune":  # Phase 1: by hand only, and tune alone (its proposal and plots); §12.2
+    if mode == "retune":
         return "RETUNE", "re-tune requested"
     if mode == "retrain":
         return "RETRAIN", "retrain requested"
@@ -110,6 +134,10 @@ def decision_for(
         return "SCORE", "score requested"
     if champion is not None and not _published(rows, v, dataset_version, champion):
         return "SCORE", f"no published scores for {v} ({dataset_version}) with version {champion}"
+    # only the follow-up run retune_run starts: a manual auto never re-tunes (mode=retune does), so with the
+    # ml_auto_retune Variable off an open request stays unanswered
+    if mode == "auto" and retune_followup and _retune_pending(rows, gold_run_id):
+        return "RETUNE", f"monitor requested a re-tune for gold run {gold_run_id}"
     return "SKIP", "nothing new: trained for this gold and recipe, and its scores are published"
 
 
@@ -122,6 +150,7 @@ def run_decide(
     registry: FeatureRegistry,
     mode: Mode = "auto",
     allow_unverified: bool | None = None,
+    retune_followup: bool = False,
     ml_config_path: Path | None = None,
     actor: str = "cms_nh_ml",
 ) -> Decision:
@@ -148,8 +177,10 @@ def run_decide(
         v=v,
         v_labels=v_labels,
         dataset_version=dataset_version,
+        gold_run_id=current.get("run_id"),
         verified=current.get("verified") is True and manifest.get("verified") is True,
         allow_unverified=allowed,
+        retune_followup=retune_followup,
         recipe_hash=recipe,
         gold_sha=gold_sha,
         champion=champion,
