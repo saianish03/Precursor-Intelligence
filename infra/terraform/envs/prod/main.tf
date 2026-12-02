@@ -507,3 +507,234 @@ resource "google_compute_instance" "airflow" {
     ]
   }
 }
+
+# The API (docs/AGENTS_PLAN.md L1-L3, ADR 0001): precursor-api on Cloud Run, FastAPI plus the agents, which also
+# serves the React app. It reads the evidence and the corpus under agents/ in the data bucket, keeps its answer cache
+# and daily counter in a bucket of its own, and calls Vertex AI. It never reaches the VM.
+
+# What precursor-api runs as (L1). Its grants are exactly the plan's list: objects under agents/ in the data bucket,
+# the cache bucket, Vertex AI, logs, traces and the allowlist secret. Nothing on the VM, its secrets, BigQuery or the
+# image repository (Cloud Run's own service agent pulls the image).
+resource "google_service_account" "api" {
+  account_id   = "sa-api"
+  display_name = "API runtime (Cloud Run precursor-api)"
+}
+
+# Read under agents/ only (agents/evidence/, agents/corpus/). The API reads every object by its exact name, from
+# _current.json, and never lists: a condition on resource.name can't cover objects.list (its resource is the bucket),
+# so in practice this is get-only. IAM conditions need uniform access, which modules/gcs sets.
+resource "google_storage_bucket_iam_member" "api_agents_objects" {
+  bucket = module.data_bucket.name
+  role   = "roles/storage.objectViewer"
+  member = "serviceAccount:${google_service_account.api.email}"
+
+  condition {
+    title       = "agents-prefix-only"
+    description = "Objects under agents/ only (AGENTS_PLAN L1)"
+    expression  = "resource.name.startsWith(\"projects/_/buckets/${module.data_bucket.name}/objects/agents/\")"
+  }
+}
+
+# gcsfs checks the bucket first (storage.buckets.get), as for sa-pipeline above. legacyBucketReader also holds
+# storage.objects.list, so sa-api can list the data bucket's object names (never read them outside agents/): the role
+# the plan names, accepted.
+resource "google_storage_bucket_iam_member" "api_data_bucket_reader" {
+  bucket = module.data_bucket.name
+  role   = "roles/storage.legacyBucketReader"
+  member = "serviceAccount:${google_service_account.api.email}"
+}
+
+# The answer cache (D1) and the shared daily counter (D3: one object per day, rewritten with a generation match) (L2).
+# Everything in it can be rebuilt, so no versioning: each counter rewrite would otherwise leave an old version behind.
+# Every object is deleted 45 days after it was written; the next request rebuilds a missing entry.
+module "agents_cache_bucket" {
+  source            = "../../modules/gcs"
+  name              = "${var.project_id}-agents-cache"
+  location          = var.region
+  versioning        = false
+  delete_after_days = 45
+}
+
+# sa-api is the only workload that writes the cache (L2): read, write, overwrite and delete (a rewrite needs delete),
+# no IAM rights on the objects. The storage client checks the bucket first, so legacyBucketReader as on the MLflow
+# bucket. (Project Owners and Editors, sa-tf-apply included, can still write any bucket.)
+resource "google_storage_bucket_iam_member" "api_cache" {
+  for_each = toset(["roles/storage.objectUser", "roles/storage.legacyBucketReader"])
+
+  bucket = module.agents_cache_bucket.name
+  role   = each.key
+  member = "serviceAccount:${google_service_account.api.email}"
+}
+
+# Vertex AI's gpt-oss endpoint (A2, with the service's own token), the JSON log lines (C2) and the spans for Cloud
+# Trace.
+resource "google_project_iam_member" "api_runtime" {
+  for_each = toset(["roles/aiplatform.user", "roles/logging.logWriter", "roles/cloudtrace.agent"])
+
+  project = var.project_id
+  role    = each.key
+  member  = "serviceAccount:${google_service_account.api.email}"
+}
+
+# The emails that may sign in (K1), comma-separated. Email addresses stay out of this public repository, so this is an
+# empty container like the VM's: a person adds the value (gcp-bootstrap.md, "Secret values"). Cloud Run passes it to
+# the app as PI_API_EMAIL_ALLOWLIST when an instance starts, so the app never calls Secret Manager itself.
+resource "google_secret_manager_secret" "api_allowlist" {
+  secret_id = "api-email-allowlist"
+  labels    = { app = "precursor", consumer = "precursor-api" }
+
+  replication {
+    user_managed {
+      replicas {
+        location = var.region
+      }
+    }
+  }
+
+  # Without it no new instance of the service can start.
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "google_secret_manager_secret_iam_member" "api_reads_allowlist" {
+  secret_id = google_secret_manager_secret.api_allowlist.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.api.email}"
+}
+
+# The service (L3). Created only once var.api_image_tag is set: Cloud Run can't create a service without an image that
+# exists and, here, an allowlist secret that has a version (infra/README.md, "The API: first apply"). From then on
+# deploy-api.yml (L9) owns which image runs and where the traffic goes; Terraform owns everything else.
+resource "google_cloud_run_v2_service" "api" {
+  count = var.api_image_tag == null ? 0 : 1
+
+  name     = "precursor-api"
+  location = var.region
+  labels   = { app = "precursor", role = "api" }
+
+  # Public, by ADR 0001: sign-in is checked in FastAPI (a Google ID token and the email allowlist), and /api/v1/health
+  # is the only path open without it. IAP was not taken.
+  ingress = "INGRESS_TRAFFIC_ALL"
+
+  template {
+    service_account                  = google_service_account.api.email
+    timeout                          = "120s"
+    max_instance_request_concurrency = 10
+
+    # 0 to 2 (§1). The 2 instances share the answer cache and the daily counter in the cache bucket (D1, D3;
+    # PI_AGENTS_CACHE_BACKEND=gcs below).
+    scaling {
+      min_instance_count = 0
+      max_instance_count = 2
+    }
+
+    containers {
+      # Only the first revision's image: CD pushes api:<sha> (L8), and deploy-api.yml picks the sha (ignore_changes).
+      image = "${module.artifact_registry.url}/api:${var.api_image_tag}"
+
+      ports {
+        container_port = 8080 # docker/backend.Dockerfile
+      }
+
+      resources {
+        limits = {
+          cpu    = "1"
+          memory = "1Gi"
+        }
+        cpu_idle = true # CPU only while a request runs: request-based billing (§7)
+      }
+
+      # Overrides of configs/agents_runtime.yaml's ${VAR:-default}s, so the project, region and cache bucket come from
+      # here. The model ids keep the file's values.
+      env {
+        name  = "PI_GCP_PROJECT"
+        value = var.project_id
+      }
+      env {
+        name  = "PI_AGENTS_REGION"
+        value = var.region
+      }
+      env {
+        name  = "PI_AGENTS_CACHE_BUCKET"
+        value = module.agents_cache_bucket.name
+      }
+      # The shared cache and daily counter in that bucket (D1, D3). The file's default, memory, resets on every cold
+      # start, so the daily cap and the spend stop would not bound a day's spend (backend/README.md).
+      env {
+        name  = "PI_AGENTS_CACHE_BACKEND"
+        value = "gcs"
+      }
+      # No data-bucket location yet: whichever of K3/K4 (#146 reads PI_API_ENV) and the PR that creates this service
+      # lands second adds the variable that code actually reads.
+      # pydantic-ai prints a banner on import; keep it out of the JSON log lines (C2).
+      env {
+        name  = "PYDANTIC_AI_NO_BANNER"
+        value = "1"
+      }
+
+      # backend/app/settings.py: the app doesn't start without both.
+      env {
+        name  = "PI_API_OAUTH_CLIENT_ID"
+        value = var.api_oauth_client_id
+      }
+      env {
+        name = "PI_API_EMAIL_ALLOWLIST"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.api_allowlist.secret_id
+            version = "latest" # read when an instance starts: a new value needs a new revision
+          }
+        }
+      }
+
+      # The one path open without sign-in. A revision whose app doesn't come up never serves.
+      startup_probe {
+        http_get {
+          path = "/api/v1/health"
+          port = 8080
+        }
+        period_seconds    = 5
+        timeout_seconds   = 3
+        failure_threshold = 12 # a minute, for a cold start
+      }
+    }
+  }
+
+  traffic {
+    type    = "TRAFFIC_TARGET_ALLOCATION_TYPE_LATEST"
+    percent = 100
+  }
+
+  depends_on = [
+    google_project_iam_member.api_runtime,
+    google_secret_manager_secret_iam_member.api_reads_allowlist,
+  ]
+
+  lifecycle {
+    ignore_changes = [
+      # deploy-api.yml (L9) deploys a sha with no traffic, smoke-tests it, then moves the traffic: an apply must never
+      # put an older image back or send traffic to an untested revision.
+      template[0].containers[0].image,
+      traffic,
+      # gcloud records itself here on each deploy.
+      client,
+      client_version,
+    ]
+
+    precondition {
+      condition     = var.api_oauth_client_id != null
+      error_message = "Set var.api_oauth_client_id together with var.api_image_tag: the app doesn't start without it."
+    }
+  }
+}
+
+# Anyone may reach the service; FastAPI decides who gets past /api/v1/health (ADR 0001).
+resource "google_cloud_run_v2_service_iam_member" "api_public" {
+  count = length(google_cloud_run_v2_service.api)
+
+  location = google_cloud_run_v2_service.api[0].location
+  name     = google_cloud_run_v2_service.api[0].name
+  role     = "roles/run.invoker"
+  member   = "allUsers"
+}

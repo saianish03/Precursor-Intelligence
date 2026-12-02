@@ -237,6 +237,15 @@ the team's recipient emails. The two addresses aren't secret, but email addresse
 public repository, so they live here too. Check that each secret has one enabled version, without reading it:
 `gcloud secrets versions list <name> --format="table(name,state)"`.
 
+**The API's allowlist** (`api-email-allowlist`, read by `precursor-api` as `PI_API_EMAIL_ALLOWLIST`): the emails
+that may sign in, comma-separated. Add it before the Cloud Run service is created (`infra/README.md`, "The API: first
+apply"): a revision whose secret has no version fails to start.
+```bash
+add api-email-allowlist "<emails, comma-separated>"
+```
+Cloud Run reads it when an instance starts, so adding a user takes a new version (the whole list again) and then a
+new revision: deploy the running sha again with `deploy-api.yml` (L9).
+
 **Never change `airflow-fernet-key` once the VM has run:** it decrypts the connections Airflow has stored. Rotate
 the others by adding a new version; the VM picks it up at its next deploy.
 

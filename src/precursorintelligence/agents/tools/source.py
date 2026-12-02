@@ -15,8 +15,9 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
 from collections.abc import Sequence
-from typing import Protocol
+from typing import Any, Protocol
 
 import polars as pl
 from pydantic import ValidationError
@@ -27,6 +28,7 @@ from ...evidence.contract import (
     COLUMN_TYPES,
     CURRENT,
     EVIDENCE_MANIFEST,
+    OPS_FILES,
     TABLE_COLUMNS,
     V_PATTERN,
     CurrentPointer,
@@ -76,6 +78,10 @@ class EvidenceSource(Protocol):
         """The rows of ``table`` whose ``key`` column is in ``values`` (all of ``TABLE_COLUMNS[table]``)."""
         ...
 
+    def ops(self, name: str) -> dict[str, Any] | None:
+        """The ops file ``name`` (one of ``OPS_FILES``) as written, or None when the build has none."""
+        ...
+
 
 def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
@@ -84,17 +90,22 @@ def _sha256(data: bytes) -> str:
 class ParquetEvidenceSource:
     """The evidence of the month in ``<prefix>_current.json``, from parquet in an ``ObjectStore`` (GCS or local).
 
-    ``open`` reads and checks the pointer, the manifest and every table, and keeps the tables in memory (they are
-    small, and fixed for the month): a bad file is refused at startup, and tool calls never touch the store, so a
+    ``open`` reads and checks the pointer, the manifest, every table and the ops files, and keeps them in memory (they
+    are small, and fixed for the month): a bad file is refused at startup, and tool calls never touch the store, so a
     stuck read can only fail the instance's start.
     """
 
     def __init__(
-        self, pointer: CurrentPointer, manifest: EvidenceManifest, tables: dict[Table, pl.DataFrame]
+        self,
+        pointer: CurrentPointer,
+        manifest: EvidenceManifest,
+        tables: dict[Table, pl.DataFrame],
+        ops: dict[str, dict[str, Any]] | None = None,
     ) -> None:
         self._pointer = pointer
         self._manifest = manifest
         self._tables = tables
+        self._ops = ops or {}
 
     @classmethod
     def open(cls, store: ObjectStore, prefix: str) -> ParquetEvidenceSource:
@@ -127,7 +138,8 @@ class ParquetEvidenceSource:
             t: _load(store, manifest, t) if t in manifest.files else _empty(t)
             for t in TABLE_COLUMNS
         }
-        return cls(pointer, manifest, tables)
+        ops = {name: _load_ops(store, manifest, name) for name in OPS_FILES if name in manifest.files}
+        return cls(pointer, manifest, tables, ops)
 
     @property
     def pointer(self) -> CurrentPointer:
@@ -139,6 +151,23 @@ class ParquetEvidenceSource:
 
     def rows(self, table: Table, key: str, values: Sequence[str]) -> pl.DataFrame:
         return self._tables[table].filter(pl.col(key).is_in(list(values)))
+
+    def ops(self, name: str) -> dict[str, Any] | None:
+        return self._ops.get(name)
+
+
+def _load_ops(store: ObjectStore, m: EvidenceManifest, name: str) -> dict[str, Any]:
+    key = m.files[name]
+    data = _read(store, key)
+    if _sha256(data) != m.sha256.get(name):
+        raise EvidenceError(f"{key} does not match its sha256 in {EVIDENCE_MANIFEST}")
+    try:
+        value = json.loads(data)
+    except ValueError:
+        raise EvidenceError(f"{key} is not JSON") from None
+    if not isinstance(value, dict):
+        raise EvidenceError(f"{key} is not a JSON object")
+    return value
 
 
 def _empty(table: Table) -> pl.DataFrame:

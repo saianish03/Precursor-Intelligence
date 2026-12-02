@@ -35,11 +35,48 @@ idle shutdown).
   inbound rule;
 - the VM `pi-airflow` (e2-highmem-4, 4 vCPU and 32 GB, Debian 12, Shielded VM, OS Login, no external IP, runs as `sa-pipeline`) and its
   Postgres data disk `pi-airflow-pgdata` (section "The VM");
+- the API (`docs/AGENTS_PLAN.md` L1-L3, section "The API: first apply"): `sa-api`; the cache bucket
+  `precursor-intel-mlops-agents-cache` (no versioning, every object deleted after 45 days); the empty secret
+  `api-email-allowlist`; and, once `api_image_tag` is set, the Cloud Run service `precursor-api`, open to `allUsers`
+  because FastAPI checks sign-in (ADR 0001);
+- the agents' log-based metrics, four alerts and the "Agents" dashboard (`observability.tf`; section "The agents'
+  metrics and alerts");
 - the `wif` module.
 
 The data and state buckets, `sa-pipeline`, the CI accounts and one `sa-tf-apply` role were created by hand
 before Terraform could manage them (`docs/runbooks/gcp-bootstrap.md`); `imports.tf` adopts them so nothing is
 recreated.
+
+## The API: first apply
+`precursor-api` (FastAPI, the agents and the React app, in one image: `docker/backend.Dockerfile`) runs as `sa-api`,
+which may do only this:
+
+| Grant | On | Why |
+|---|---|---|
+| `storage.objectViewer`, condition `resource.name` starts with `.../objects/agents/` | the data bucket | the evidence and the corpus, read by exact name from `_current.json` (the condition can't cover `objects.list`, which the API never calls) |
+| `storage.legacyBucketReader` | the data bucket | gcsfs's `storage.buckets.get` first, as for `sa-pipeline`; it also lets `sa-api` list object names |
+| `storage.objectUser`, `storage.legacyBucketReader` | the cache bucket | the answer cache (D1) and the daily counter (D3); no other workload writes it |
+| `aiplatform.user`, `logging.logWriter`, `cloudtrace.agent` | the project | Vertex AI, the JSON log lines, the traces |
+| `secretmanager.secretAccessor` | `api-email-allowlist` | `PI_API_EMAIL_ALLOWLIST` |
+
+Cloud Run can't create a service before its image exists, and a revision whose secret has no version fails. So the
+service is behind `var.api_image_tag` (null: no service), and it comes up in two merges:
+1. **This change** (any time): `sa-api`, its grants, the cache bucket and the empty secret. It needs no new API.
+2. **By hand, before the second merge** (project owner or an Editor):
+   - `run.googleapis.com` and `aiplatform.googleapis.com` enabled (L4, `gcp-bootstrap.md` step 1);
+   - the allowlist's value added (`gcp-bootstrap.md`, "Secret values");
+   - CD has pushed an `api:<sha>` image (L8), checked with
+     `gcloud artifacts docker images list us-central1-docker.pkg.dev/precursor-intel-mlops/precursor/api --include-tags`.
+3. **A one-line PR** sets the defaults of `api_image_tag` (that sha) and `api_oauth_client_id` (the OAuth client ID,
+   not a secret) in `variables.tf`. Its plan adds the service and its `allUsers` invoker binding, nothing else; the
+   merge creates the service, all traffic on the latest revision. Check `curl <api_url>/api/v1/health`.
+
+After that, `deploy-api.yml` (L9) owns the image and the traffic: Terraform ignores
+`template[0].containers[0].image`, `traffic`, `client` and `client_version`, so an apply never puts an older image
+back or moves traffic. `api_image_tag` stays as it is; changing it does nothing. Everything else on the service
+(scaling, resources, environment variables, the probe) is still Terraform's, and changing it makes a new revision with
+the image that's running. That revision gets traffic only if the service's traffic is on "latest", so L9 should end
+with `gcloud run services update-traffic precursor-api --to-latest`, not pin a named revision.
 
 ## The VM
 - **What Terraform builds:** the machine only. A 30 GB boot disk, plus a 10 GB data disk for Postgres that outlives the
@@ -114,6 +151,66 @@ On-demand list prices, before the $300 trial credit; E2 machines get no sustaine
   `main` release (the `main-` rule keeps them until it is dropped); Secret Manager (9 secrets)
   ≈ $0.55; backups cents; together ≈ $3–5 a month.
 - **Not used:** Spot VMs (about half price) can be stopped mid-run; committed-use discounts need a 1- or 3-year term.
+
+## The agents' metrics and alerts (C4)
+
+`envs/prod/observability.tf` turns the agents' JSON log lines (C2, `agents/logline.py`) from Cloud Run service
+`precursor-api` into Cloud Monitoring metrics. It matches the service by name, so the metrics exist before the service
+does and count from its first line (never lines written before the metric was created).
+
+| Metric (`logging.googleapis.com/user/…`) | From | Labels |
+|---|---|---|
+| `agents/llm_calls` | every `llm_call` line | agent, model |
+| `agents/llm_call_errors` | `llm_call` lines with an error (severity `WARNING`) | agent, model |
+| `agents/runs` | every `agent_run` line; fallbacks are `outcome="fallback"` | agent, outcome |
+| `agents/cost_usd` | `cost_usd` of each `llm_call` line (a distribution; its sum is the spend) | agent, model |
+
+The "Agents" dashboard shows calls, failed calls, runs by outcome and cost per day, and the hourly fallback rate.
+
+These count only `precursor-api`'s request runs. L11's pre-build runs on the VM or as a Cloud Run job (decision 7),
+so its cost and fallbacks aren't on the dashboard or in the spend alert, the same way D3 leaves the pre-build out of
+the users' daily cap. "Cost per day" is the API's spend, not the project's total.
+
+| Alert | Fires when | Variables |
+|---|---|---|
+| Fallback rate | over 5% of the last hour's runs that reached the model (answered, fallback or error) fell back, **and** there were at least 20 such runs | `fallback_alert_rate`, `fallback_alert_min_runs` |
+| Daily spend | the last 24 hours' cost estimate is over 75% of the daily budget ($1.50 of $2) | `agents_daily_budget_usd`, `spend_alert_fraction` |
+| Runs with no answer | any run in the last hour ended with `outcome="error"` (a failed fallback, a data error, the counter's storage down, a bug); not part of the fallback rate | none |
+| Users refused | any run in the last hour was `capped` (a 429): the daily run cap or the spend stop was reached | none |
+
+**Why a minimum of 20 runs.** With little traffic a single fallback is a big percentage: one fallback in 4 runs is
+25%, five times the threshold, though nothing is wrong. Requiring 20 runs in the hour means at least two fallbacks
+before the rate can pass 5%.
+
+**Why 75% of the budget.** D3's spend stop (`cost_control.daily_spend_stop_usd` in `configs/agents_runtime.yaml`)
+already refuses runs at $2, so an alert at $2 would only report that the API is answering 429. At $1.50 someone hears
+first. `agents_daily_budget_usd` must equal the YAML value (`tests/agents/test_observability_tf.py` checks). The
+alert's 24 hours roll, while D3's counter resets at midnight UTC, so they don't line up exactly: spend split across two
+UTC days can fire the alert without either day reaching the stop.
+
+**Where alerts go.** `alert_notification_channels` is empty, so an alert opens an incident in the console (Monitoring >
+Alerting) and notifies no one. To get email: create an email channel by hand in the console (addresses stay out of this
+repository), then set the variable's default to its ID, `projects/precursor-intel-mlops/notificationChannels/<id>`.
+
+**Checking that the alerts fire.** Run this right after apply, before `precursor-api` has real traffic: a
+log-based metric keeps what it counted, so the fake lines stay in the dashboard's totals (cost per day, runs by
+outcome, the fallback rate), not only under agent `c4-test`; with no real traffic yet, the spike is clearly the test.
+Until `alert_notification_channels` is set, the alerts open incidents in the console and notify no one, so set a
+channel before demo week. These lines look like `precursor-api`'s to the metrics; agent
+`c4-test` keeps them apart on the dashboard. 19 answered runs and 2 fallbacks (21 runs, 9.5%) open the fallback alert
+within a few minutes; one $1.60 call opens the spend alert. Both close on their own (after 1 hour and 24 hours).
+
+```bash
+res=(--project=precursor-intel-mlops
+     --monitored-resource-type=cloud_run_revision
+     --monitored-resource-labels=project_id=precursor-intel-mlops,location=us-central1,service_name=precursor-api,revision_name=c4-test,configuration_name=precursor-api)
+for outcome in $(printf 'answered %.0s' {1..19}) fallback fallback; do
+  gcloud logging write c4-test "{\"event\":\"agent_run\",\"agent\":\"c4-test\",\"outcome\":\"$outcome\"}" \
+    --payload-type=json "${res[@]}"
+done
+gcloud logging write c4-test '{"event":"llm_call","agent":"c4-test","model":"c4-test","cost_usd":1.6}' \
+  --payload-type=json "${res[@]}"
+```
 
 ## How changes reach GCP
 
