@@ -685,8 +685,9 @@ resource "google_cloud_run_v2_service" "api" {
 
   lifecycle {
     ignore_changes = [
-      # deploy-api.yml (L9) deploys a sha with no traffic, smoke-tests it, then moves the traffic: an apply must never
-      # put an older image back or send traffic to an untested revision.
+      # deploy-api.yml (L9) owns the image and the traffic: it deploys a sha with no traffic, smoke-tests it, then moves
+      # the traffic. An apply must never put an older image back or move the traffic. A change to the template makes a
+      # new revision that serves at once (the traffic follows "latest"), gated only by the startup probe.
       template[0].containers[0].image,
       traffic,
       # gcloud records itself here on each deploy.
@@ -735,8 +736,10 @@ resource "google_service_account_iam_member" "api_deployer_from_workflow" {
 }
 
 # run.developer on the one service, not the project: deploy a revision, tag it and move the traffic. It can't change
-# the service's IAM (run.admin can), so it can't take allUsers away or let anyone else deploy. Like api_public, it
-# exists only once the service does.
+# the service's IAM (run.admin can), so it can't take allUsers away or let anyone else deploy. It can delete the
+# service, though (run.services.delete), and neither prevent_destroy nor deletion_protection stops a delete outside
+# Terraform; only a custom role (get, update, revisions.get/list, operations.get, as piReleasePointer for sa-release)
+# would. Like api_public, it exists only once the service does.
 resource "google_cloud_run_v2_service_iam_member" "api_deployer" {
   count = length(google_cloud_run_v2_service.api)
 
