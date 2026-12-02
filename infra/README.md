@@ -28,6 +28,8 @@ idle shutdown).
 - the image repository `precursor` and `sa-deployer`, which only CD's runs on `dev` or `main` can act as (it pushes);
 - `sa-release`, only the Deploy workflow's runs on those branches ("Which workflow can act as which account"): sets `pi-release` on the VM (the custom role `piReleasePointer`
   on that instance, actAs `sa-pipeline`; "sa-release's role on the VM"), reads the image repository and compute settings;
+- `sa-llm-eval`, only the LLM eval workflow's runs on those branches: calls Vertex AI's models (`roles/aiplatform.user`
+  on the project) to run an agent's golden set (docs/AGENTS_PLAN.md J3), and nothing else;
 - nine empty Secret Manager secrets for the VM (values are added by hand, never by Terraform);
 - the VM network: `pi-vpc`, `pi-subnet` with Private Google Access, Cloud NAT, and SSH from IAP as the only
   inbound rule;
@@ -256,6 +258,7 @@ file. A compromised action in one workflow can't act as another workflow's accou
 | `sa-tf-apply` | `terraform.yml` (`apply_from_workflow`, `modules/wif`) |
 | `sa-deployer` | `cd.yml` (`deployer_from_workflow`) |
 | `sa-release` | `deploy.yml` (`release_from_workflow`) |
+| `sa-llm-eval` | `llm-eval.yml` (`llm_eval_from_workflow`) |
 | `sa-tf-plan` | any pull request (read-only; a PR controls its own workflow files anyway) |
 
 **How it got here (#106, 2026-11-22).** Before, each account was bound to the branch subject, so any workflow on `dev`

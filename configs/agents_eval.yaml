@@ -1,0 +1,27 @@
+# The agents' evaluation (docs/AGENTS_PLAN.md J1-J3): the targets each golden set is held to, and the hard cost cap on
+# one live run. Loaded by agents/eval/metrics.py: load_eval_config, which refuses unknown keys.
+version: 1
+
+# Every agent's targets (the agent-development skill). A rate is the share of cases that passed, except fallback_rate,
+# the share of answers the template wrote. A metric an agent's suite doesn't score is left out of its report.
+targets:
+  citation_validity: {min: 1.0}
+  numeric_consistency: {min: 0.98}
+  driver_direction: {min: 0.95}
+  quote_fidelity: {min: 1.0}
+  abstention: {min: 1.0}
+  fallback_rate: {max: 0.05}
+
+# Per agent, a stricter target replaces the default.
+agents:
+  model_ops:
+    numeric_consistency: {min: 1.0}
+  portfolio_briefing:
+    numeric_consistency: {min: 1.0}
+
+# One live run (--live, the llm-eval workflow only): before each case the harness checks that the spend so far plus
+# that case's worst case (the D4 limits at the dearest configured price, per run the case can make) stays under the
+# cap; if not, it stops and the report fails. The workflow refuses a cap above max_cap_usd.
+cost:
+  default_cap_usd: 1.0
+  max_cap_usd: 3.0
