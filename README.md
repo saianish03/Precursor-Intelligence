@@ -55,7 +55,7 @@ scores.
 | Bias slicing | Representation, label-rate disparity, home-level significance tests, inspector (state) effects, missingness, censoring and drift per slice; train-only sample weights | Built (CLI) |
 | Orchestration | One Airflow 3 DAG, one Docker container per task, run lock with teardown, exit-code retries, email alerts | Built |
 | Cloud | Runs against `gs://precursor-intel-mlops-data`, one folder per layer; Terraform for GCP | Built |
-| Reproducibility | DVC test pipeline, deterministic outputs, manifests with sha256s, CI on Python 3.11 and 3.12 | Built |
+| Reproducibility | DVC test pipeline, deterministic outputs, manifests with sha256s, CI on Python 3.12 | Built |
 | Release gate | `check_release`: run only when CMS publishes something new | Done: DAG `cms_nh_release_check`, hourly, paused until production |
 | ML training and selection | LightGBM, logistic regression and their ensemble, Platt-calibrated out of fold; chosen on training data after a bias check | Built (W1) |
 | ML evaluation, bias and gates | Held-out metrics with bootstrap CIs, baselines, Fairlearn slices, the reweighting trade-off, 7 deterministic gates, a model card | Built (W2) |
@@ -433,13 +433,13 @@ zips), never the Airflow API or the Docker API.
 
 ## 10. Getting started
 
-**Requirements:** Python 3.11 or 3.12, [`uv`](https://docs.astral.sh/uv/) 0.13 or newer (never pip; `uv.lock` uses the newer lockfile format, so an older uv fails `uv sync --frozen`: `uv self update`), Docker for Airflow, and about 2 GB of
+**Requirements:** Python 3.12 (3.11 may still install but is no longer tested), [`uv`](https://docs.astral.sh/uv/) 0.13 or newer (never pip; `uv.lock` uses the newer lockfile format, so an older uv fails `uv sync --frozen`: `uv self update`), Docker for Airflow, and about 2 GB of
 free disk for the sample runs below (25 GB for a full-archive run). People who need pip can use `requirements.txt`, the same
 pinned versions as `uv.lock` (`pip install -r requirements.txt`); CI fails if the two drift apart.
 
 ```bash
 uv sync --all-extras                   # exact versions from uv.lock, every extra, dev tools
-uv run python --version                # must be 3.11.x or 3.12.x
+uv run python --version                # must be 3.12.x
 ```
 
 > **Start with a sample.** With no filter, ingestion fetches every in-scope zip: 66 monthly archive zips plus the current
@@ -556,7 +556,7 @@ uv run pytest tests/leakage            # the leakage suite
 ```
 
 - **CI (GitHub Actions, `.github/workflows/ci.yml`):** ruff, the offline suite on 4 workers and `dvc repro` of the
-  test pipelines, on Python 3.11 and 3.12, running only the tests a PR needs: none for docs or infra changes, the ML
+  test pipelines, on Python 3.12, running only the tests a PR needs: none for docs or infra changes, the ML
   tests for ML-only changes, everything otherwise (about 7 to 8 minutes). The `toy_ml` stage (on 3.12) trains,
   validates, bias-checks, gates, registers (a SQLite MLflow store), scores and publishes on a synthetic gold on every
   PR; a held gate fails it. The `ci-ok` check is required to merge.
@@ -712,8 +712,8 @@ The course's example structure maps onto this repository as follows:
   streaming fix in `docs/AIRFLOW_PIPELINE.md` §9.1 would bring it back to a smaller machine.
 - **Team decisions in #27:** which slices are fairness groups, whether state effects are risk or bias, whether
   sample weights are used by default.
-- **Snapshots of real gold:** `snapshot-gold` and the pointer exist (section 12.1). The first snapshot is of the sample archive (test data), and every snapshot is of an unverified gold until the spec §11 verification gate is built.
-- **Unverified gold in ML:** `allow_unverified: true` (tagged on every run) until the spec §11 verification gate exists.
+- **Snapshots of real gold:** `snapshot-gold` and the pointer exist (section 12.1). The first snapshot is of the sample archive (test data), taken before the spec §11 verification gate existed, so it is unverified.
+- **Unverified gold in ML:** refused (`allow_unverified: false`): gold is verified by the spec §11 gate in every gold run (`gold/verify.py`, report in `reports/step10/run=<id>/`). One ML run can override it, tagged on the run.
 - **Next (Phase 2):** the ML DAG and MLflow on the GCP VM, BigQuery publish, the tuned challenger and an automatic
   re-tune, per-state calibration shrinkage, MLflow authentication, the agents, the API and the dashboard
   (`docs/ML_PIPELINE.md` section 15).

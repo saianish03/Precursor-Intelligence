@@ -7,6 +7,8 @@
   UTC day ends). A cache hit is free and a fallback answer gives its run back, so neither counts;
 - **the log lines (C2)**: the runtime's hooks are ``JsonLogHooks``: one JSON line per model call and one per run,
   each carrying the request id;
+- **the traces (C1)**: with ``tracing.exporter`` set (Cloud Run: ``cloud_trace``), the hooks also make one trace
+  per request (``agents/tracing.py``), and the app's lifespan sends what is still queued when the instance stops;
 - a bad input is an ``AgentInputError``, a **400**, before any model call.
 
 The runtime is built on the first LLM request, not at startup, so the app starts (and ``/api/v1/health`` answers)
@@ -18,6 +20,7 @@ default, for local runs) gives each instance its own. A run the shared counter c
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import Callable
 from typing import Any, TypeVar
 
@@ -39,6 +42,8 @@ from precursorintelligence.agents.settings import AgentsSettings
 
 from .request_id import request_id_of
 
+log = logging.getLogger(__name__)
+
 InT = TypeVar("InT", bound=BaseModel)
 OutT = TypeVar("OutT", bound=BaseModel)
 
@@ -47,9 +52,10 @@ RuntimeFactory = Callable[[], Runtime]
 
 def build_runtime() -> Runtime:
     """The production runtime: settings from ``configs/agents_runtime.yaml``, the Vertex models, the JSON log
-    lines, and the cache and counter ``cache.backend`` picks."""
+    lines with the traces ``tracing.exporter`` picks, and the cache and counter ``cache.backend`` picks."""
     from precursorintelligence.agents.model import build_models
     from precursorintelligence.agents.settings import load_agents_settings
+    from precursorintelligence.agents.tracing import tracing_hooks
 
     settings = load_agents_settings()
     cache, counter = build_cache_and_counter(settings)
@@ -58,7 +64,7 @@ def build_runtime() -> Runtime:
         model=build_models(settings),
         cache=cache,
         counter=counter,
-        hooks=JsonLogHooks(),
+        hooks=tracing_hooks(settings, JsonLogHooks()),
     )
 
 
@@ -92,6 +98,16 @@ class RuntimeHolder:
                 if self._runtime is None:
                     self._runtime = await asyncio.to_thread(self._factory)
         return self._runtime
+
+    async def close(self) -> None:
+        """Flush the hooks of a runtime that was built (the traces still queued), off the event loop. A failure is
+        logged, never raised: the instance is stopping anyway."""
+        if self._runtime is None:
+            return
+        try:
+            await asyncio.to_thread(self._runtime.hooks.shutdown)
+        except Exception:
+            log.warning("flushing the agents' hooks on shutdown failed", exc_info=True)
 
 
 def install_runtime(app: FastAPI, factory: RuntimeFactory) -> None:
