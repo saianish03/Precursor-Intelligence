@@ -1,9 +1,10 @@
 """``precursor-pipeline agents ...``: the agents' batch steps (docs/AGENTS_PLAN.md §1, L10).
 
-  precursor-pipeline agents build-corpus             the Retriever's corpus from silver (G1), agents/corpus/<version>/
-  precursor-pipeline agents build-evidence --v YYYY-MM  the month's evidence (E2), agents/evidence/v=YYYY-MM/
-  precursor-pipeline agents prebuild-briefs            Agent 1's overview briefs of the month's riskiest and the demo
-                                                     book's riskiest, into the answer cache (L11)
+  precursor-pipeline agents build-corpus                 the Retriever's corpus from silver (G1), agents/corpus/<version>/
+  precursor-pipeline agents build-evidence [--v YYYY-MM]  the month's evidence (E2), agents/evidence/v=YYYY-MM/
+                                                          (default: the newest month whose scores were published)
+  precursor-pipeline agents prebuild-briefs               Agent 1's overview briefs of the demo book and the month's
+                                                          riskiest, into the answer cache (L11)
 
 Exit codes follow the pipeline contract: 0 ok, 1 error (retried), 2 data failure (an input is missing or malformed),
 3 config or usage error.
@@ -63,7 +64,11 @@ def build_corpus_command(
 
 @agents_app.command("build-evidence")
 def build_evidence(
-    v: str = typer.Option(..., "--v", help="the score month, YYYY-MM"),
+    v: str | None = typer.Option(
+        None,
+        "--v",
+        help="the score month, YYYY-MM (default: the newest month whose scores ml_runs records as published)",
+    ),
     run_id: str | None = RUN_ID_OPT,
     env: str = ENV_OPT,
     env_file: Path | None = ENV_FILE_OPT,
@@ -73,8 +78,9 @@ def build_evidence(
         None, "--agents-config", help="agents settings file (default: configs/agents.yaml)"
     ),
 ) -> None:
-    """Write the month's evidence under agents/evidence/v=YYYY-MM/, then move _current.json to it (E2). Last stdout
-    line: a JSON summary."""
+    """Write the month's evidence under agents/evidence/v=YYYY-MM/, then move _current.json to it (E2). Without --v,
+    the newest month whose scores were published (what cms_nh_agents builds, L10). Last stdout line: a JSON
+    summary."""
 
     def body(ctx: Any, rid: str) -> dict[str, Any]:
         from ..evidence.build import run_build_evidence
