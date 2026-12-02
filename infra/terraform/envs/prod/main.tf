@@ -723,6 +723,11 @@ resource "google_cloud_run_v2_service" "api" {
       client_version,
       # deploy-api.yml names each revision (precursor-api-<sha>-<run>); an apply must not try to take the name back.
       template[0].revision,
+      # gcloud run deploy also stamps the revision template (client.knative.dev/user-image, sometimes .../nonce), and
+      # the provider doesn't treat either field as computed. Unignored, every apply after a deploy would remove them
+      # and so make a new revision that serves at once. Terraform sets neither, so ignoring them loses nothing.
+      template[0].annotations,
+      template[0].labels,
     ]
 
     precondition {
