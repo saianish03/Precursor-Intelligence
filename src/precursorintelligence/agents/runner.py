@@ -272,7 +272,12 @@ class RunLog:
 
 
 class RunHooks:
-    """The log and trace hooks; all do nothing here (C1 and C2 subclass this)."""
+    """The log and trace hooks; all do nothing here (C1 and C2 subclass this).
+
+    ``span`` opens one span around a run (``agent.<name>``), a model call (``model.call``) or a tool call
+    (``tool.<name>``). It may yield an object with ``set_attribute(key, value)`` (an OpenTelemetry span has one):
+    the runner adds what it learns once the span is open (the prompt version, the model that answered, the
+    outcome). Yielding None is fine; the runner then drops those."""
 
     def log(self, line: RunLog) -> None:
         return None
@@ -281,11 +286,17 @@ class RunHooks:
         return None
 
     @contextmanager
-    def span(self, name: str, attributes: dict[str, Any]) -> Iterator[None]:
-        yield
+    def span(self, name: str, attributes: dict[str, Any]) -> Iterator[Any]:
+        yield None
 
 
 _hook_warned: set[str] = set()
+
+
+def _hook_failed(name: str) -> None:
+    if name not in _hook_warned:
+        _hook_warned.add(name)
+        log.warning("the %s hook failed; the run goes on without it", name, exc_info=True)
 
 
 def _safe_hook(name: str, hook: Callable[[Any], None], line: Any) -> None:
@@ -293,9 +304,53 @@ def _safe_hook(name: str, hook: Callable[[Any], None], line: Any) -> None:
     try:
         hook(line)
     except Exception:
-        if name not in _hook_warned:
-            _hook_warned.add(name)
-            log.warning("the %s hook failed; the run goes on without it", name, exc_info=True)
+        _hook_failed(name)
+
+
+class _GuardedSpan:
+    """What the span hook yielded, with ``set_attribute`` guarded like the hooks: a failure warns and is dropped."""
+
+    def __init__(self, inner: Any) -> None:
+        self._inner = inner
+
+    def set_attribute(self, key: str, value: Any) -> None:
+        if self._inner is None:
+            return
+        try:
+            self._inner.set_attribute(key, value)
+        except Exception:
+            _hook_failed("span")
+
+
+@contextmanager
+def _safe_span(hooks: RunHooks, name: str, attributes: dict[str, Any]) -> Iterator[_GuardedSpan]:
+    """``hooks.span`` guarded like ``_safe_hook``: a span hook that raises when it opens, when it closes or when an
+    attribute is set warns once and the run goes on without it, so tracing never costs the user an answer. An
+    error from the run itself always comes out unchanged, whatever the hook does with it."""
+    manager: Any = None
+    handle: Any = None
+    try:
+        manager = hooks.span(name, attributes)
+        handle = manager.__enter__()
+    except Exception:
+        manager = None
+        _hook_failed("span")
+    try:
+        yield _GuardedSpan(handle)
+    except BaseException as exc:
+        if manager is not None:
+            try:
+                manager.__exit__(type(exc), exc, exc.__traceback__)  # its return value can't swallow exc
+            except Exception as hook_exc:
+                if hook_exc is not exc:
+                    _hook_failed("span")
+        raise
+    else:
+        if manager is not None:
+            try:
+                manager.__exit__(None, None, None)
+            except Exception:
+                _hook_failed("span")
 
 
 def _utc_today() -> date:
@@ -965,7 +1020,7 @@ async def run_agent(
         )
 
     span_attrs = {"agent": definition.name, "request_id": request_id, "parent": parent or ""}
-    with runtime.hooks.span(f"agent.{definition.name}", span_attrs):
+    with _safe_span(runtime.hooks, f"agent.{definition.name}", span_attrs):
         # 1. input checks
         try:
             # B1: the input limits reach the shared field types (agents/guardrails.py) as the context
