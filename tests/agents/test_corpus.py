@@ -17,6 +17,7 @@ from precursorintelligence.agents.corpus import (
     corpus_version,
     is_legacy_tag,
     load_corpus,
+    load_corpus_version,
     passages_from_lookup,
     read_current_version,
     serialize_passages,
@@ -201,3 +202,45 @@ def test_a_custom_prefix(store):
     res = build_corpus(store, prefix="ml-dev/agents/corpus")
     assert res.prefix == "ml-dev/agents/corpus/"
     assert load_corpus(store, prefix="ml-dev/agents/corpus").version == res.version
+
+
+def next_month_rows():
+    """A new CMS month with no wording changed: only the current wordings' ``valid_to_vintage`` moves."""
+    return [(*r[:5], "2026-11") if r[5] == NEWEST else r for r in ROWS]
+
+
+def test_a_new_month_makes_a_new_version_and_the_old_one_stays_loadable(store):
+    first = build_corpus(store)
+    write_lookup(store, lookup_frame(next_month_rows()))
+    second = build_corpus(store)
+    assert second.version != first.version
+    assert read_current_version(store).version == second.version
+    pinned = load_corpus_version(store, first.version)
+    assert pinned.version == first.version
+    assert {p.passage_id for p in pinned.passages} == {
+        p.passage_id for p in load_corpus(store).passages
+    }
+    assert load_corpus_version(store, second.version).version == second.version
+
+
+def test_load_corpus_version_ignores_the_pointer(store):
+    res = build_corpus(store)
+    store.put_bytes(f"{PREFIX}{CURRENT}", b"not json", overwrite=True)
+    with pytest.raises(CorpusError, match="malformed"):
+        load_corpus(store)
+    assert load_corpus_version(store, res.version, prefix="agents/corpus").version == res.version
+
+
+def test_a_pinned_version_not_in_the_store_is_refused(store):
+    build_corpus(store)
+    with pytest.raises(CorpusError, match="c1-000000000000 is not in the store"):
+        load_corpus_version(store, "c1-000000000000")
+
+
+def test_a_changed_pinned_passages_file_is_refused(store):
+    res = build_corpus(store)
+    key = f"{PREFIX}{res.version}/{PASSAGES}"
+    body = store.open_read(key).read().replace(b"accident hazards", b"accident risks")
+    store.put_bytes(key, body, overwrite=True)
+    with pytest.raises(CorpusError, match="sha256"):
+        load_corpus_version(store, res.version)

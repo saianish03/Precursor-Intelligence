@@ -24,8 +24,10 @@ Layout under ``prefix`` (default ``agents/corpus/``)::
     <version>/passages.jsonl            one passage per line, canonical JSON, sorted by passage ID
 
 ``<version>`` is ``c<schema>-<first 12 hex of the sha256 of passages.jsonl>``: the same input always gives the same
-version and the same bytes, and the answer cache (D1) keys on it. Readers find the version only through
-``_current.json`` and refuse a file whose sha256 does not match (``CorpusError``), as the evidence reader does.
+version and the same bytes, and the answer cache (D1) keys on it. Readers find the version through ``_current.json``
+(``load_corpus``) and refuse a file whose sha256 does not match (``CorpusError``), as the evidence reader does. The
+one exception is a golden set, which pins the version it was checked against (``load_corpus_version``): passages
+carry their ``valid_to_vintage``, so every new CMS month makes a new version even when no wording changed.
 """
 
 from __future__ import annotations
@@ -365,6 +367,21 @@ def read_current_version(store: ObjectStore, prefix: str = DEFAULT_PREFIX) -> Co
     return pointer
 
 
+def _load_published(store: ObjectStore, prefix: str, version: str, manifest_bytes: bytes) -> Corpus:
+    manifest, body = _check_published(store, prefix, version, manifest_bytes)
+    try:
+        passages = tuple(
+            Passage.model_validate_json(line) for line in body.decode("utf-8").splitlines() if line
+        )
+    except ValidationError as exc:
+        raise CorpusError(f"a passage of {version} is malformed: {exc}") from None
+    if len(passages) != manifest.passages:
+        raise CorpusError(
+            f"{version} has {len(passages)} passages, its manifest says {manifest.passages}"
+        )
+    return Corpus(version=version, passages=passages)
+
+
 def load_corpus(store: ObjectStore, prefix: str = DEFAULT_PREFIX) -> Corpus:
     """The corpus ``_current.json`` points at, every sha256 checked; reads objects by exact name, never lists."""
     prefix = _norm_prefix(prefix)
@@ -372,15 +389,17 @@ def load_corpus(store: ObjectStore, prefix: str = DEFAULT_PREFIX) -> Corpus:
     manifest_bytes = _read_bytes(store, f"{prefix}{pointer.version}/{MANIFEST}")
     if hashlib.sha256(manifest_bytes).hexdigest() != pointer.manifest_sha256:
         raise CorpusError(f"the manifest of {pointer.version} does not match {CURRENT}")
-    manifest, body = _check_published(store, prefix, pointer.version, manifest_bytes)
-    try:
-        passages = tuple(
-            Passage.model_validate_json(line) for line in body.decode("utf-8").splitlines() if line
-        )
-    except ValidationError as exc:
-        raise CorpusError(f"a passage of {pointer.version} is malformed: {exc}") from None
-    if len(passages) != manifest.passages:
-        raise CorpusError(
-            f"{pointer.version} has {len(passages)} passages, its manifest says {manifest.passages}"
-        )
-    return Corpus(version=pointer.version, passages=passages)
+    return _load_published(store, prefix, pointer.version, manifest_bytes)
+
+
+def load_corpus_version(store: ObjectStore, version: str, prefix: str = DEFAULT_PREFIX) -> Corpus:
+    """One published version, whatever ``_current.json`` says (a golden set pins the version it was checked against).
+
+    The passages are checked against the manifest's sha256 and against the version itself (the version is the sha256
+    of ``passages.jsonl``), so no pointer is needed. A version that isn't in the store is a ``CorpusError``.
+    """
+    prefix = _norm_prefix(prefix)
+    key = f"{prefix}{version}/{MANIFEST}"
+    if not store.exists(key):
+        raise CorpusError(f"corpus version {version} is not in the store ({key} is missing)")
+    return _load_published(store, prefix, version, _read_bytes(store, key))

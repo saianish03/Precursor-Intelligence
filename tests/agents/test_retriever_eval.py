@@ -6,7 +6,7 @@ import json
 
 import pytest
 import yaml
-from corpus_fakes import lookup_frame, write_lookup
+from corpus_fakes import NEWEST, ROWS, lookup_frame, write_lookup
 from test_agents_cli import env_file
 from typer.testing import CliRunner
 
@@ -326,4 +326,23 @@ def test_the_command_exits_1_on_a_gate_failure(tmp_path, corpus, mode):
     assert json.loads(res.output)["gate_failures"] == []
     res = CliRunner().invoke(eval_app, [*args, str(_golden_file(tmp_path, small_golden()))])
     assert res.exit_code == 1
-    assert json.loads(res.output)["gate_failures"]
+    assert "corpus version x is not in the store" in res.output
+
+
+@pytest.mark.parametrize("mode", ["retrieval", "fallback"])
+def test_the_command_reads_the_pinned_version_not_current(tmp_path, mode):
+    """A new CMS month moves _current.json to a new version; the eval still scores the version it pins (#163)."""
+    store = LocalObjectStore(tmp_path, immutable=None)
+    write_lookup(store)
+    env = str(env_file(tmp_path))
+    assert CliRunner().invoke(agents_app, ["build-corpus", "--env-file", env]).exit_code == 0
+    pinned = load_corpus(store).version
+    write_lookup(store, lookup_frame([(*r[:5], "2026-11") if r[5] == NEWEST else r for r in ROWS]))
+    assert CliRunner().invoke(agents_app, ["build-corpus", "--env-file", env]).exit_code == 0
+    assert load_corpus(store).version != pinned
+    good = small_golden().model_copy(update={"corpus_version": pinned})
+    args = ["--mode", mode, "--env-file", env, "--golden", str(_golden_file(tmp_path, good))]
+    res = CliRunner().invoke(eval_app, args)
+    assert res.exit_code == 0, res.output
+    report = json.loads(res.output)
+    assert report["corpus_version"] == pinned and report["gate_failures"] == []
