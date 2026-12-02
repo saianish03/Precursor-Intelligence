@@ -116,6 +116,28 @@ def test_a_driver_flipped_on_the_first_try_fails_driver_direction_after_the_retr
     assert not rep["passed"]
 
 
+def test_every_problem_in_a_first_answer_with_several_counts_against_its_metric():
+    # a flipped driver and a wrong number: the runner sends both back in one combined retry entry
+    g = golden()
+    right = g.cases[0].replies[-1].answer
+    wrong = {
+        **right,
+        "summary": right["summary"].replace("31%", "41%"),
+        "drivers": [
+            {**d, "direction": "lowers" if d["direction"] == "raises" else "raises"}
+            for d in right["drivers"]
+        ],
+    }
+    results, facts = run(golden=with_first_answer(g, 0, wrong))
+    assert results[0].outcome == "answered"
+    (entry,) = results[0].validation_failures
+    assert entry.startswith("The answer has ")
+    rep = report(results, facts)
+    for name in ("numeric_consistency", "driver_direction"):
+        assert metric(rep, name)["failing"] == ["demo-001"], name
+    assert metric(rep, "citation_validity")["rate"] == 1.0
+
+
 def test_a_number_missed_on_the_first_try_lowers_numeric_consistency():
     g = golden()
     right = g.cases[0].replies[-1].answer
