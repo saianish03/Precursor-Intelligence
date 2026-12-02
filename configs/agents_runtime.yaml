@@ -73,6 +73,17 @@ cache:
   backend: ${PI_AGENTS_CACHE_BACKEND:-memory}
   bucket: ${PI_AGENTS_CACHE_BUCKET:-precursor-intel-mlops-agents-cache}
 
+# L11's pre-build (precursor-pipeline agents prebuild-briefs, after build-evidence): Agent 1's overview brief of the
+# month's `top` riskiest facilities and of the demo book's `book_top_n` riskiest (the ones Agent 4 summarises, H2), cached
+# under the key a user request builds. Its own limit is (briefs) x (1 + k) runs and `spend_stop_usd`, never the users'
+# daily cap above. `concurrency` briefs at a time stays within the Vertex quota (about 8-12 minutes for 60 briefs).
+prebuild:
+  top: 50
+  book: configs/demo_book.yaml
+  book_top_n: 10                   # N, as Agent 4's top N (H2)
+  concurrency: 5
+  spend_stop_usd: 3.0              # about $1 a month expected (section 7); (50 + 10) x 3 runs at $0.04 is the worst case, $7.20
+
 # USD per million tokens (C3). Every model above needs a price (20b is listed for when it becomes the fallback). Launch prices (§7): check Google's page before relying
 # on them.
 prices:

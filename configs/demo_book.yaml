@@ -1,0 +1,9 @@
+# The demo book (docs/AGENTS_PLAN.md L11, H2): the insurer's list of facilities the demo's Portfolio brief is asked
+# about. L11's pre-build (precursor-pipeline agents prebuild-briefs) caches Agent 1's overview brief of its
+# `prebuild.book_top_n` riskiest facilities this month (configs/agents_runtime.yaml), the same top N Agent 4 summarises,
+# so the demo's Portfolio brief finds them instead of "not briefed yet".
+#
+# One 6-character CCN per entry (0-9, A-Z), as the API's book input takes them; repeats count once, and a CCN not scored
+# this month is skipped. Empty: only the month's riskiest are pre-built. Paste the demo book here before the demo month's
+# build-evidence, and keep it in step with the book the demo pastes into the Facilities page.
+ccns: []

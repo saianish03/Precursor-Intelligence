@@ -78,6 +78,11 @@ class EvidenceSource(Protocol):
         """The rows of ``table`` whose ``key`` column is in ``values`` (all of ``TABLE_COLUMNS[table]``)."""
         ...
 
+    def table(self, table: Table) -> pl.DataFrame:
+        """Every row of ``table``: for batch jobs over the whole month (L11's pre-build ranks every score), never a
+        tool."""
+        ...
+
     def ops(self, name: str) -> dict[str, Any] | None:
         """The ops file ``name`` (one of ``OPS_FILES``) as written, or None when the build has none."""
         ...
@@ -142,7 +147,9 @@ class ParquetEvidenceSource:
             t: _load(store, manifest, t) if t in manifest.files else _empty(t)
             for t in TABLE_COLUMNS
         }
-        ops = {name: _load_ops(store, manifest, name) for name in OPS_FILES if name in manifest.files}
+        ops = {
+            name: _load_ops(store, manifest, name) for name in OPS_FILES if name in manifest.files
+        }
         return cls(pointer, manifest, tables, ops)
 
     @property
@@ -155,6 +162,9 @@ class ParquetEvidenceSource:
 
     def rows(self, table: Table, key: str, values: Sequence[str]) -> pl.DataFrame:
         return self._tables[table].filter(pl.col(key).is_in(list(values)))
+
+    def table(self, table: Table) -> pl.DataFrame:
+        return self._tables[table]
 
     def ops(self, name: str) -> dict[str, Any] | None:
         return self._ops.get(name)
