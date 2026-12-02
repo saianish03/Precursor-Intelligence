@@ -244,7 +244,7 @@ def test_the_happy_path_is_a_200_with_the_evidence_set_and_its_log_lines(tmp_pat
     assert [q.model_dump() for q in es.quotes] == GOOD["quotes"]
     assert es.claims[0].evidence_ids == [F689] and es.evidence_ids == [F689]
     assert es.corpus_version == CORPUS.version and es.data_as_of == "2026-10" and es.as_of is None
-    assert es.caveat == CAVEAT and es.prompt_version >= 1 and es.validation_failures == []
+    assert es.caveat == CAVEAT and es.prompt_version >= 1
 
     # one llm_call line per model call and one agent_run line, each with the request id (C2)
     rid = r.headers["X-Request-ID"]
@@ -285,9 +285,13 @@ def test_two_rejected_answers_give_the_fallback_and_its_run_back(tmp_path):
     assert r.status_code == 200
     body = r.json()
     # the search alone answers: F0689's passage, quoted whole
-    assert body["fallback"] is True and len(body["validation_failures"]) == 2
+    assert body["fallback"] is True
     assert body["quotes"][0] == {"evidence_id": F689, "text": F689_TEXT}
-    assert h.runs()[-1]["outcome"] == "fallback" and h.runs()[-1]["fallback"] is True
+    run = h.runs()[-1]
+    assert run["outcome"] == "fallback" and run["fallback"] is True
+    # why the answers were refused is in the run's log line, found by the request id, never in the response
+    assert len(run["validation_failures"]) == 2 and run["request_id"] == r.headers["X-Request-ID"]
+    assert "validation_failures" not in body
     day = asyncio.run(h.counter.usage(TODAY))
     assert day.runs == 0 and day.cost_usd > 0  # the run is given back; its cost stays
     # a fallback is never cached: asking again runs the model again
@@ -381,6 +385,8 @@ def test_the_openapi_document_has_the_endpoint_with_sign_in_and_the_429(tmp_path
     response = doc["components"]["schemas"]["EvidenceSearchResponse"]
     # the stamped fields the model never sees are part of the API's contract
     assert set(response["properties"]) == set(EvidenceSearchResponse.model_fields)
+    assert {"fallback", "corpus_version", "prompt_version"} <= set(response["properties"])
+    assert "validation_failures" not in response["properties"]  # it stays in the agent_run log line
     request = doc["components"]["schemas"]["EvidenceSearchRequest"]
     assert set(request["properties"]) == {"question", "as_of"}
 

@@ -26,7 +26,7 @@ backend/
 |---|---|---|
 | `GET /health` | no | `{"status": "ok"}` for Cloud Run's health checks (K1) |
 | `GET /status`, `/facilities`, `/facilities/{ccn}`, `/overview`, `/ops` | yes | K6: the dashboard's data from the month's evidence, no LLM (503 `evidence_unavailable` when it can't be read) |
-| `POST /evidence/search` | yes, LLM (429 at the cap, 503 if the shared counter is down or the corpus can't be read) | Agent 2, the Regulatory Evidence Retriever (K4): body `{"question": "...", "as_of": "YYYY-MM" or null}`, the question 1-500 characters; answers an `EvidenceSearchResponse`: Agent 2's `EvidenceSet` (exact quotes, each with its passage ID as `evidence_id`, and the claims they support; or `abstained: true` with the reason, a 200 too), plus `corpus_version`, `prompt_version` and `validation_failures` |
+| `POST /evidence/search` | yes, LLM (429 at the cap, 503 if the shared counter is down or the corpus can't be read) | Agent 2, the Regulatory Evidence Retriever (K4): body `{"question": "...", "as_of": "YYYY-MM" or null}`, the question 1-500 characters; answers an `EvidenceSearchResponse`: Agent 2's `EvidenceSet` (exact quotes, each with its passage ID as `evidence_id`, and the claims they support; or `abstained: true` with the reason, a 200 too), plus `corpus_version` and `prompt_version`. Why the model's answers were refused (`validation_failures`) is only in the run's `agent_run` log line, found by the `X-Request-ID` |
 
 `POST /evidence/search` reads the corpus `agents/corpus/_current.json` points at, in the object store of
 `configs/<PI_API_ENV>.yaml` (`dev` by default), on its first call. It goes through `run_llm` like every LLM

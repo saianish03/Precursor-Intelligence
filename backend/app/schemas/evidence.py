@@ -36,7 +36,9 @@ class EvidenceSearchRequest(BaseModel):
 
 class EvidenceSearchResponse(EvidenceSet):
     """Agent 2's answer, with the fields ``run_agent`` stamps shown in the API's schema (the model never sees them),
-    and the corpus, prompt and checks it came from."""
+    and the corpus and prompt it came from. Why the model's answers were rejected (``validation_failures``) stays in
+    the run's ``agent_run`` log line, found by the response's ``X-Request-ID``: those messages can quote the text the
+    checks refused, which is exactly what the answer doesn't show."""
 
     question: str = ""
     as_of: str | None = None
@@ -53,7 +55,3 @@ class EvidenceSearchResponse(EvidenceSet):
     )
     corpus_version: str
     prompt_version: int
-    validation_failures: list[str] = Field(
-        default_factory=list,
-        description="why the model's rejected answers were sent back, if any (empty for a cache hit)",
-    )

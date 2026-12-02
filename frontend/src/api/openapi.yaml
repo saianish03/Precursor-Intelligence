@@ -250,7 +250,6 @@ components:
         fallback: {type: boolean, description: the answer was built from the search alone}
         corpus_version: {type: string}
         prompt_version: {type: integer}
-        validation_failures: {type: array, items: {type: string}, description: "why the model's rejected answers were sent back, if any"}
     Interval:
       type: object
       required: [estimate, ci_low, ci_high]

@@ -419,8 +419,6 @@ export interface components {
             fallback?: boolean;
             corpus_version: string;
             prompt_version: number;
-            /** @description why the model's rejected answers were sent back, if any */
-            validation_failures?: string[];
         };
         Interval: {
             estimate: number;

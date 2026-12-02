@@ -4,7 +4,8 @@
 (``agents/evidence_retriever.py``) through ``run_llm`` like every LLM endpoint: the answer cache (D1), the daily cap
 and spend stop (D3: a 429, or a 503 when the shared counter can't count the run), the fallback (B9), the
 ``llm_call`` and ``agent_run`` log lines (C2) and the trace span all come from ``run_agent``. The corpus is the run's
-tools, and its version joins the cache key.
+tools, and its version joins the cache key. Why a model answer was rejected stays in the ``agent_run`` log line,
+not the response.
 
 A corpus that can't be read (none published yet, ``CorpusError``, or the object store failing) is a 503
 ``evidence_unavailable``, with the reason in the log, never in the response.
@@ -115,5 +116,4 @@ async def search_evidence(request: Request, body: EvidenceSearchRequest) -> Evid
         **outcome.output.model_dump(),
         corpus_version=corpus.version,
         prompt_version=runtime.prompt(AGENT_NAME).version,
-        validation_failures=list(outcome.validation_failures),
     )
