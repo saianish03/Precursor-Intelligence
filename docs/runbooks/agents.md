@@ -82,9 +82,9 @@ without `main-`); `.../api:<sha>` → `--ref dev`. Once `dev` is fast-forwarded 
   with `--revision-suffix` or `--tag`) makes Terraform's next template change fail with a 409 ("Revision named ...
   with different configuration already exists"); Terraform doesn't ignore it, so the next apply clears it. Terraform
   ignores the template's annotations and labels (`ignore_changes` in `main.tf`), since `gcloud run deploy` stamps
-  `client.knative.dev/*` keys there (the nonce label). Then check the next CI plan of any PR touching `infra/`: it should show no
-  `template` change on `google_cloud_run_v2_service.api`. One would make a new revision, serving at once, on every
-  apply: add that field to `ignore_changes` too.
+  `client.knative.dev/*` keys there (the nonce label). Then check the next CI plan of any PR touching `infra/`: it
+  should show no `template` change on `google_cloud_run_v2_service.api`. One would make a new revision, serving at
+  once, on every apply: add that field to `ignore_changes` too.
 - **Check with a signed-in call** after the first real deploy, and after any change to the service's environment
   variables: open the facility view in the app, or
   `curl -H "Authorization: Bearer <ID token>" "$URL/api/v1/status"`. The smoke test only reaches `/api/v1/health`
