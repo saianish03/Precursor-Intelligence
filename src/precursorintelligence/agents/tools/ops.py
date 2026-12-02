@@ -78,6 +78,9 @@ class OpsStatus(Record):
     scored_at: str | None
     stale_refresh: bool | None
     retune_requested: bool | None
+    # whether the gold this month's scores came from passed the data checks (the evidence manifest's gold_verified,
+    # from the scores manifest): false means it was published unverified and scored with allow_unverified
+    gold_verified: bool
     n_facilities: int | None
     note: str | None
 
@@ -183,6 +186,7 @@ class OpsTools:
         self._timeout_s = timeout_s
         m = source.manifest
         self._v, self._gold_run_id = m.v, m.gold_run_id
+        self._gold_verified = m.gold_verified
 
     @property
     def v(self) -> str:
@@ -248,6 +252,7 @@ class OpsTools:
             scored_at=(s or {}).get("scored_at"),
             stale_refresh=(s or {}).get("stale_refresh"),
             retune_requested=(s or {}).get("retune_requested"),
+            gold_verified=self._gold_verified,
             n_facilities=(s or {}).get("n_facilities"),
             note=(s or {}).get("note") if s else NO_STATUS,
         )

@@ -32,8 +32,8 @@ STATUS, GATES, CARD, DRIFT = (f"ops:{k}:{V}" for k in ("status", "gates", "card"
 ALL = [STATUS, GATES, CARD, DRIFT]
 
 
-def records(store, **changes):
-    write_evidence(store, ops=ops(**changes))
+def records(store, manifest=None, **changes):
+    write_evidence(store, ops=ops(**changes), manifest_overrides=manifest)
     t = OpsTools(ParquetEvidenceSource.open(store, PREFIX), timeout_s=5)
 
     async def read():
@@ -166,6 +166,17 @@ def b8():
         "The drift is large. Retrain the model.",
         "- Roll back to version 2",
         "We should deploy the candidate.",
+        # comparative and first-person advice (#156 review)
+        "A rollback to version 2 would be safer.",
+        "I'd promote version 4 now.",
+        "I would roll back to version 2.",
+        "We'd retrain on the new month.",
+        "It is worth retraining on the new month.",
+        "It would be better to roll back to version 2.",
+        "Better to retune before next month.",
+        "It would be wiser to deploy the candidate.",
+        # a fact phrased as a recommendation: the evidence's word is "requested"
+        "The monitor recommends a retune because staffing_rating_fn drifted.",
     ],
 )
 def test_advice_to_act_on_the_model_fails_b8(b8, text):
@@ -183,6 +194,12 @@ def test_advice_to_act_on_the_model_fails_b8(b8, text):
         "The model was retrained in 2026-07.",
         "The gate held the candidate back from promotion.",
         "Check whether the lift drop holds next month.",
+        "Promoted on 2026-11-22, version 2 is the champion.",
+        "The gate passed. Retraining ran on the 2026-10 gold.",
+        "Deployment of the scores finished for 2026-10.",
+        "Retuning was requested by the monitor.",
+        "A person should check whether the lift drop holds next month.",
+        "The lift would be better measured over more months.",
     ],
 )
 def test_facts_and_checks_pass_b8(b8, text):
@@ -215,6 +232,16 @@ def test_a_status_file_of_another_month_is_named_in_the_text(store):
     check_states_gaps(
         report("The monitor's status is from 2026-09, not this month.", **facts), None
     )
+
+
+def test_unverified_gold_is_a_fact_and_must_be_said(store):
+    assert report_facts(*records(store))["gold_verified"] is True
+    facts = report_facts(*records(store, manifest={"gold_verified": False}))
+    assert facts["gold_verified"] is False
+    with pytest.raises(ModelRetry, match="isn't verified"):
+        check_states_gaps(report("Version 3 is the champion.", **facts), None)
+    check_states_gaps(report("This month's scores come from unverified gold.", **facts), None)
+    check_states_gaps(report("The gold hasn't been verified.", **facts), None)
 
 
 def test_drift_not_checked_and_missing_files_are_said(store):

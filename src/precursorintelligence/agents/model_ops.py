@@ -99,6 +99,8 @@ class OpsReport(AgentOutput):
     gates: Annotated[list[GateFact], FROM_EVIDENCE] = []
     drift: Annotated[DriftFacts | None, FROM_EVIDENCE] = None
     missing: Annotated[list[OpsFile], FROM_EVIDENCE] = []
+    # whether the gold this month's scores came from passed the data checks; None when the run read no status record
+    gold_verified: Annotated[bool | None, FROM_EVIDENCE] = None
     summary: str
     sections: list[Section] = []
 
@@ -167,6 +169,7 @@ def report_facts(
             else None
         ),
         "missing": missing,
+        "gold_verified": status.gold_verified if status is not None else None,
     }
 
 
@@ -206,6 +209,7 @@ NOT_CHECKED = re.compile(
     r"(?:\bnot|\bnever|n't|n’t)\s+(?:been\s+)?checked\b|\bunchecked\b|\bno\s+(?:drift|monitor)\b",
     re.IGNORECASE,
 )
+UNVERIFIED = re.compile(r"\bunverified\b|(?:\bnot|n't|n’t)\s+(?:been\s+)?verified\b", re.IGNORECASE)
 FILE_WORDS: dict[OpsFile, re.Pattern[str]] = {
     "status": re.compile(r"\b(?:status|monitor)\b", re.IGNORECASE),
     "gates": re.compile(r"\bgates?\b", re.IGNORECASE),
@@ -226,6 +230,8 @@ def check_states_gaps(output: OpsReport, deps: object) -> None:
     said = bool(re.search(r"\bdrift\b", text, re.IGNORECASE) and NOT_CHECKED.search(text))
     if output.drift is not None and not output.drift.checked and not said:
         problems.append("drift wasn't checked in this build: say so (\"drift wasn't checked\")")
+    if output.gold_verified is False and not UNVERIFIED.search(text):
+        problems.append("this month's scores come from gold that isn't verified: say so")
     for name in output.missing:
         if not FILE_WORDS[name].search(text):
             problems.append(f"the build has no {name} file: say what that leaves unknown")
@@ -304,6 +310,12 @@ def _decision(s: OpsStatus) -> str:
     return said + (" A retune was requested." if s.retune_requested else "")
 
 
+def _gold(s: OpsStatus) -> str:
+    if s.gold_verified:
+        return ""
+    return "This month's scores come from gold that isn't verified: it was published without passing the data checks."
+
+
 def _gates(g: GateResults) -> str:
     if not g.available:
         return "The build has no gate results for the champion."
@@ -344,7 +356,10 @@ def _drift(d: Drift) -> str:
     if d.feature_drift:
         parts.append(f"feature drift in {_join(d.feature_drift)}")
     if d.skew:
-        parts.append(f"training-to-scoring skew in {_join(d.skew)}")
+        parts.append(
+            f"training-to-scoring skew in {_join(d.skew)} (the ops evidence doesn't say which of these the model "
+            "uses: the monitor also watches features the model excludes)"
+        )
     if d.regime:
         parts.append(f"a regime change in {_join(d.regime)}")
     if d.score_drift_flags and d.score_drift is not None:
@@ -381,6 +396,8 @@ def _checks(s: OpsStatus, g: GateResults, c: ModelCard, d: Drift) -> list[str]:
         checks.append(f"Check why the build lacks its {_join(missing)} {noun}.")
     if s.status_from_other_month:
         checks.append(f"Check why the monitor's latest status is from {s.status_v}, not {s.v}.")
+    if not s.gold_verified:
+        checks.append("Check why the gold isn't verified, in the gold run's verification report.")
     if s.champion_version is None:
         checks.append("Check where the first candidate stands on its gates.")
     checks += [f"Check why gate {gate} failed." for gate in g.failed]
@@ -405,7 +422,9 @@ async def fallback_report(inp: OpsInput, deps: RunDeps) -> OpsReport:
     c: ModelCard = deps.use(await t.get_model_card())
     d: Drift = deps.use(await t.get_drift())
     ids = [s.evidence_id, g.evidence_id, c.evidence_id, d.evidence_id]
-    summary = " ".join(p for p in (_champion(s), _decision(s), _gates(g), _card(c), _drift(d)) if p)
+    summary = " ".join(
+        p for p in (_champion(s), _gold(s), _decision(s), _gates(g), _card(c), _drift(d)) if p
+    )
     return OpsReport(
         summary=summary,
         sections=[

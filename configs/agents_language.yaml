@@ -47,13 +47,17 @@ banned:
   # sentence or a list item ("Promote version 4."). Facts pass: "the last decision was PROMOTE" (the decision values
   # are upper case, and an order is matched only when it isn't), "a retune was requested", "version 3 was promoted in
   # 2026-07". What a person should check is a check ("check whether the lift drop holds next month"), never an action.
+  # Comparative and first-person advice fails too: "it would be better to roll back", "a rollback to version 2 would
+  # be safer", "it is worth retraining", "I'd promote version 4" (#156 review). A fact phrased as a recommendation
+  # ("the monitor recommends a retune") also fails: the evidence's word is "requested", which passes.
   - agents: [model_ops]
     pattern: >-
-      (?:should|must|ought\s+to|needs?\s+to|recommend\w*|advis\w*|suggest\w*|consider\w*|(?:is|are|it\s+is|it's)\s+(?:time|safe|ready|due|advisable|best|wise)\s+(?:to|for)|time\s+to|go\s+ahead\s+(?:and|with)|proceed\s+(?:to|with)|let's|please|we\s+(?:can|could|should|will)|you\s+(?:can|could|may|might|should))\s+(?:\w+\s+){0,3}?(?:promot\w*|roll(?:s|ed|ing)?[\s-]back|rollbacks?|(?:re-?)?deploy\w*|re-?train\w*|re-?tun(?:e|es|ed|ing))|(?:promot(?:e|ion)|roll[\s-]?back|(?:re-?)?deploy(?:ment)?|re-?train(?:ing)?|re-?tun(?:e|ing))\s+(?:is|are|would\s+be|seems?|looks?)\s+(?:\w+\s+)?(?:advised|recommended|warranted|appropriate|suggested|needed|required|advisable|justified|the\s+next\s+step)|(?:^|(?<=[.!?;]\s)|(?<=\s-\s)|(?<=^-\s)|(?<=\s\*\s))(?-i:[Pp]romote|[Rr]oll\s+back|[Dd]eploy|[Rr]e-?train|[Rr]e-?tune)
+      (?:(?:it\s+)?would\s+be\s+(?:better|safer|wiser|prudent|sensible)\s+to|better\s+to|worth|(?:I|we)(?:'d|’d|\s+would))\s+(?:\w+\s+){0,3}?(?:promot\w*|roll(?:s|ed|ing)?[\s-]back|rollbacks?|(?:re-?)?deploy\w*|re-?train\w*|re-?tun(?:e|es|ed|ing))|(?:promot(?:e|ion)|roll[\s-]?back|rollbacks?|(?:re-?)?deploy(?:ment)?|re-?train(?:ing)?|re-?tun(?:e|ing))\s+(?:\w+\s+){0,4}?would\s+be\s+(?:better|safer|wiser|prudent|sensible)|(?:should|must|ought\s+to|needs?\s+to|recommend\w*|advis\w*|suggest\w*|consider\w*|(?:is|are|it\s+is|it's)\s+(?:time|safe|ready|due|advisable|best|wise)\s+(?:to|for)|time\s+to|go\s+ahead\s+(?:and|with)|proceed\s+(?:to|with)|let's|please|we\s+(?:can|could|should|will)|you\s+(?:can|could|may|might|should))\s+(?:\w+\s+){0,3}?(?:promot\w*|roll(?:s|ed|ing)?[\s-]back|rollbacks?|(?:re-?)?deploy\w*|re-?train\w*|re-?tun(?:e|es|ed|ing))|(?:promot(?:e|ion)|roll[\s-]?back|(?:re-?)?deploy(?:ment)?|re-?train(?:ing)?|re-?tun(?:e|ing))\s+(?:is|are|would\s+be|seems?|looks?)\s+(?:\w+\s+)?(?:advised|recommended|warranted|appropriate|suggested|needed|required|advisable|justified|the\s+next\s+step)|(?:^|(?<=[.!?;]\s)|(?<=\s-\s)|(?<=^-\s)|(?<=\s\*\s))(?-i:[Pp]romote|[Rr]oll\s+back|[Dd]eploy|[Rr]e-?train|[Rr]e-?tune)
     why: >-
       Explain the model's state; don't advise promoting, rolling back, deploying, retraining or re-tuning it: that is
       a person's decision. Say what the evidence shows and what a person should check, e.g. "check whether the lift
-      drop holds next month". Past facts are fine: "the last decision was PROMOTE", "a retune was requested".
+      drop holds next month". Past facts are fine: "the last decision was PROMOTE", "a retune was requested" (say
+      "the monitor requested a retune", not "recommends").
 
 # Risk bands are undecided (PRODUCT.md): until `bands` below is switched on, the facility-risk agents (1 and 4)
 # describe risk only by decile and percentile, and a band word fails ("moderate risk", "high-risk", "a moderate

@@ -45,9 +45,9 @@ ALL = [STATUS, GATES, CARD, DRIFT]
 METHODS = pytest.mark.parametrize("method", ["json_schema", "function_calling"])
 
 
-def evidence(store, **changes) -> tuple[OpsTools, DataVersion]:
+def evidence(store, manifest=None, **changes) -> tuple[OpsTools, DataVersion]:
     """The toy ops evidence with ``changes`` (ops_fakes.ops), and the DataVersion its pointer names."""
-    write_evidence(store, ops=ops(**changes))
+    write_evidence(store, ops=ops(**changes), manifest_overrides=manifest)
     source = ParquetEvidenceSource.open(store, PREFIX)
     data = DataVersion(
         v=source.pointer.v, evidence_manifest_sha=source.pointer.evidence_manifest_sha256
@@ -306,3 +306,17 @@ def test_a_from_evidence_field_needs_complete():
 def test_the_records_carry_the_gold_run(store):
     tools, _ = evidence(store)
     assert asyncio.run(tools.get_status()).gold_run_id == GOLD
+
+
+def test_the_fallback_says_the_gold_isnt_verified(store):
+    tools, data = evidence(store, manifest={"gold_verified": False})
+    out = asyncio.run(check_fallback(runtime(scripted()), model_ops(), {}, data=data, tools=tools))
+    assert out.gold_verified is False
+    assert "gold that isn't verified" in out.summary
+    assert "Check why the gold isn't verified" in out.sections[0].body
+
+
+def test_the_fallback_doesnt_call_skew_a_fault_of_the_model(store):
+    tools, data = evidence(store, ops_status={"flags": ["skew:staffing_rating_fn"]})
+    out = asyncio.run(check_fallback(runtime(scripted()), model_ops(), {}, data=data, tools=tools))
+    assert "doesn't say which of these the model uses" in out.summary

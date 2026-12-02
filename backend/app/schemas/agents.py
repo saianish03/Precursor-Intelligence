@@ -34,6 +34,7 @@ class OpsReportBody(BaseModel):
     gates: list[GateFact]
     drift: DriftFacts | None
     missing: list[OpsFile]
+    gold_verified: bool | None
     evidence_ids: list[str]
     caveat: str
     fallback: bool

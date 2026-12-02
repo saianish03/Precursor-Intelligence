@@ -52,7 +52,7 @@ The targets are in `configs/agents_eval.yaml`; a stricter one for your agent goe
 
 ## Agent 3 (Model Ops Analyst)
 
-`model_ops/golden.yaml` holds 16 states of the model, each with the four ops records the agent gathers in code
+`model_ops/golden.yaml` holds 17 states of the model, each with the four ops records the agent gathers in code
 (`get_status`, `get_gate_results`, `get_model_card`, `get_drift`, which take no arguments). It is scored on
 citation validity, numeric consistency (100%) and the fallback rate. The records are `OpsTools` output on toy ops
 files: if a record's fields change, rebuild them the same way, or the golden file stops loading.

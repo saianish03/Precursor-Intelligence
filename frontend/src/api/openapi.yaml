@@ -288,7 +288,7 @@ components:
       description: >
         The facts (champion, last_decision, gates, drift, missing) come from the ops records in code; summary and
         sections are written by the model, or by a fixed template when fallback is true.
-      required: [summary, sections, champion, last_decision, gates, drift, missing, evidence_ids, caveat, fallback, data_as_of]
+      required: [summary, sections, champion, last_decision, gates, drift, missing, gold_verified, evidence_ids, caveat, fallback, data_as_of]
       properties:
         summary: {type: string}
         sections:
@@ -347,6 +347,9 @@ components:
           type: array
           description: the ops files the build lacks
           items: {type: string, enum: [status, gates, evaluation]}
+        gold_verified:
+          type: [boolean, "null"]
+          description: whether the gold this month's scores came from passed the data checks; false means it was published unverified
         evidence_ids: {type: array, items: {type: string}}
         caveat: {type: string}
         fallback: {type: boolean, description: true when the fixed template wrote the summary and section}

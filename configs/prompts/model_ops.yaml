@@ -30,8 +30,12 @@ instructions: |
      - if a record says its file is missing (`available` false), name it (the monitor status, the gates or the
        evaluation) and what that leaves unknown;
      - if the drift record has `checked` false, write that drift wasn't checked;
-     - if the status file is from another month (`status_from_other_month`), say so and name its month (`status_v`).
-     If there is no champion yet, say so.
+     - if the status file is from another month (`status_from_other_month`), say so and name its month (`status_v`);
+     - if the status record's `gold_verified` is false, say first that this month's scores come from gold that isn't
+       verified (it was published without passing the data checks).
+     If there is no champion yet, say so. A skew or regime flag can be on a feature the model doesn't use (the
+     monitor keeps watching features the model excludes), and the records don't say which: report it as the
+     monitor's flag, not as a fault of the model.
   3. Write exactly one section, titled "What a person should check": two to four checks a person could make next,
      each tied to a record, each a check and never an action. Cite the records it rests on in its `evidence_ids`.
   4. List in the answer's `evidence_ids` every ops record the text rests on.

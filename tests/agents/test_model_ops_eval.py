@@ -58,6 +58,7 @@ def test_the_golden_set_covers_the_scenarios_of_the_plan():
         "no-status",
         "status-other-month",
         "planted-instruction",
+        "unverified-gold",
     ):
         assert any(c.endswith(scenario) for c in cases), scenario
     assert 15 <= len(cases) <= 20

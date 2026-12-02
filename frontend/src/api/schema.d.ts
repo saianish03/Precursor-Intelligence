@@ -503,6 +503,8 @@ export interface components {
             };
             /** @description the ops files the build lacks */
             missing: ("status" | "gates" | "evaluation")[];
+            /** @description whether the gold this month's scores came from passed the data checks; false means it was published unverified */
+            gold_verified: boolean | null;
             evidence_ids: string[];
             caveat: string;
             /** @description true when the fixed template wrote the summary and section */
