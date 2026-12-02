@@ -80,8 +80,9 @@ the image that's running. That revision gets traffic only if the service's traff
 with `gcloud run services update-traffic precursor-api --to-latest`, not pin a named revision. It does
 (`docs/runbooks/agents.md`). Terraform also ignores the template's `annotations` and `labels`, where `gcloud run
 deploy` stamps `client.knative.dev/*` keys (the nonce label). It does not ignore `template[0].revision`: L9 lets Cloud
-Run name each revision and tags it in a separate `update-traffic` call, because a revision name in the template makes
-Terraform's next template change fail with a 409 (provider issue #17218).
+Run name each revision and tags it in a separate `update-traffic` call, so the template carries no name. A name there
+would show up as a plan diff whose apply makes a new revision of the running image; had Terraform ignored the field,
+its next template change would fail with a 409 instead (provider issue #17218).
 
 ## The VM
 - **What Terraform builds:** the machine only. A 30 GB boot disk, plus a 10 GB data disk for Postgres that outlives the

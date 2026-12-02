@@ -79,8 +79,10 @@ without `main-`); `.../api:<sha>` → `--ref dev`. Once `dev` is fast-forwarded 
     --format='yaml(spec.template.metadata.name, spec.template.metadata.annotations, spec.template.metadata.labels)'
   ```
   `spec.template.metadata.name` should print nothing. A name there (set by the console, or by `gcloud run deploy`
-  with `--revision-suffix` or `--tag`) makes Terraform's next template change fail with a 409 ("Revision named ...
-  with different configuration already exists"); Terraform doesn't ignore it, so the next apply clears it. Terraform
+  with `--revision-suffix` or `--tag`) shows up in the next plan as `revision: "<name>" -> null`, and that apply makes
+  a new revision of the running image, which serves at once. (If `template[0].revision` were ignored instead,
+  Terraform's next template change would fail with a 409, "Revision named ... with different configuration already
+  exists": provider issue #17218.) Terraform
   ignores the template's annotations and labels (`ignore_changes` in `main.tf`), since `gcloud run deploy` stamps
   `client.knative.dev/*` keys there (the nonce label). Then check the next CI plan of any PR touching `infra/`: it
   should show no `template` change on `google_cloud_run_v2_service.api`. One would make a new revision, serving at
