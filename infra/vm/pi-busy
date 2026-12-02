@@ -10,7 +10,7 @@
 set -euo pipefail
 
 project="${PI_COMPOSE_PROJECT:-pi-airflow}"
-dags="${PI_BUSY_DAGS:-cms_nh_pipeline cms_nh_ml}"
+dags="${PI_BUSY_DAGS:-cms_nh_pipeline cms_nh_ml cms_nh_agents}"
 
 running() { # compose service -> container id, if running
   docker ps -q --filter "label=com.docker.compose.project=${project}" \

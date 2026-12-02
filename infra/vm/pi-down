@@ -21,7 +21,7 @@
 set -euo pipefail
 
 IDLE_MINUTES=60
-RUN_DAGS="cms_nh_pipeline cms_nh_ml"
+RUN_DAGS="cms_nh_pipeline cms_nh_ml cms_nh_agents"
 PAUSED=/var/lib/precursor/deploy.paused # pi-deploy's
 LOCK=/run/pi-deploy.lock                # pi-deploy's
 ALERTED=/run/pi-down.alerted            # .<kind>: the idle shutdown's last email of that kind; a boot clears them

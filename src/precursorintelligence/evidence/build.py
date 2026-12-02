@@ -1,9 +1,9 @@
-"""``precursor-pipeline agents build-evidence --v YYYY-MM`` (docs/AGENTS_PLAN.md E2): one month's evidence for the
+"""``precursor-pipeline agents build-evidence [--v YYYY-MM]`` (docs/AGENTS_PLAN.md E2): one month's evidence for the
 agents, in the layout of ``evidence.contract``.
 
-Runs after ``publish`` (the DAG ``cms_nh_agents``, L10). It refuses (``MlInputError``, exit 2) unless the month's
-scores match their manifest and ``ml_runs`` records them as published, so the agents never serve an unpublished
-month. From the month's files it writes:
+Runs after ``publish`` (the DAG ``cms_nh_agents``, L10), by default on the newest month ``ml_runs`` records as
+published. It refuses (``MlInputError``, exit 2) unless the month's scores match their manifest and ``ml_runs``
+records them as published, so the agents never serve an unpublished month. From the month's files it writes:
 
 - ``facility_scores``, ``facility_reasons``, ``chain_scores``: from ``scores/v=YYYY-MM/``, ``p_<label>`` renamed ``p``;
 - ``facilities``: each scored facility's name, address, city, zip and chain name from silver
@@ -45,6 +45,7 @@ from ..serving.publish import verify_scores
 from ..serving.score import SCORES_MANIFEST, ScoresManifest, scores_dir
 from ..training import MlInputError
 from ..training.contracts import RunPaths
+from ..training.data import last_scored_v
 from .contract import (
     CURRENT,
     EVIDENCE_MANIFEST,
@@ -250,12 +251,17 @@ def run_build_evidence(
     store: ObjectStore,
     meta: MetadataStore,
     *,
-    v: str,
+    v: str | None,
     ml_cfg: MlConfig,
     cfg: EvidenceCfg,
     built_at: str | None = None,
 ) -> BuildOutput:
-    """Build the evidence of month ``v`` and point ``_current.json`` at it."""
+    """Build the evidence of month ``v`` and point ``_current.json`` at it. ``v=None`` is the newest month whose
+    scores ``ml_runs`` records as published: what the DAG ``cms_nh_agents`` builds after each ``publish`` (L10)."""
+    if v is None:
+        v = last_scored_v(meta)
+        if v is None:
+            raise MlInputError("ml_runs records no published scores: run `ml publish` first")
     if not V_PATTERN.match(v):
         raise MlInputError(f"--v must be YYYY-MM, got {v!r}")
     source = ml_cfg.outputs.root_prefix

@@ -127,11 +127,12 @@ jobs:
       # redeploying the running sha also works: that is how a new allowlist version reaches the service (it is read
       # when an instance starts). Cloud Run names the revision (precursor-api-000NN-xyz); the sha is in the image tag
       # and the traffic tag. Not --revision-suffix or --tag on the deploy: with either, gcloud writes the revision name
-      # into the template, and Terraform's next template change then reuses that name and fails with a 409 (provider
-      # issue #17218). So the tag goes on in a second call: update-traffic changes only the traffic block. The tag
-      # sha-<12> gives the revision its own URL, https://sha-<12>---<the service's host>, while it has no traffic; a
-      # tag already on an older revision (the same sha deployed before) moves to this one. gcloud waits until the
-      # revision is ready, so a revision whose startup probe (/api/v1/health) fails stops the run here, with no traffic.
+      # into the template, the next Terraform plan shows `revision: "<name>" -> null`, and that apply makes a new
+      # revision of the running image that serves at once, untested here. So the tag goes on in a second call:
+      # update-traffic changes only the traffic block. The tag sha-<12> gives the revision its own URL,
+      # https://sha-<12>---<the service's host>, while it has no traffic; a tag already on an older revision (the same
+      # sha deployed before) moves to this one. gcloud waits until the revision is ready, so a revision whose startup
+      # probe (/api/v1/health) fails stops the run here, with no traffic.
       # Nothing can make a newer revision between the two calls: the group `terraform` keeps applies out.
       - name: Deploy with no traffic
         id: deploy

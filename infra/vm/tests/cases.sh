@@ -35,7 +35,7 @@ cases() {
   # ---------------------------------------------------------------- the idle shutdown
   reset; run --if-idle
   check "idle: dumps, then stops" '[ $RC = 0 ] && dumped && stopped && [ "$(alerts)" = 0 ] && grep -q "stopping the VM" <<< "$OUT" && grep -q "precursor_meta/x.dump" <<< "$OUT" && no_unexpected'
-  check "idle: order busy -> release check -> dump -> busy again -> poweroff" '[ "$(calls | sed "s/PI_BUSY_DAGS=//" | xargs)" = "pi-busy cms_nh_pipeline cms_nh_ml pi-busy cms_nh_release_check pi-pg-backup pi-busy cms_nh_pipeline cms_nh_ml systemctl poweroff" ]'
+  check "idle: order busy -> release check -> dump -> busy again -> poweroff" '[ "$(calls | sed "s/PI_BUSY_DAGS=//" | xargs)" = "pi-busy cms_nh_pipeline cms_nh_ml cms_nh_agents pi-busy cms_nh_release_check pi-pg-backup pi-busy cms_nh_pipeline cms_nh_ml cms_nh_agents systemctl poweroff" ]'
 
   reset; touch $P/state/ssh_now; run --if-idle
   check "SSH connected now: stays up, asks nothing else" '[ $RC = 0 ] && ! dumped && ! stopped && grep -q "SSH in the last 60 minutes" <<< "$OUT" && [ -z "$(calls)" ]'

@@ -131,7 +131,7 @@ There is no online model server: CMS publishes once a month and every score chan
 | M8 | Explain and sensitivity | `evaluate`, `tune` | global SHAP; hyperparameter importance |
 | M9 | Gates, registry, promotion, rollback | `gate`, `promote` | registry version + alias; `ml_runs` row |
 | M10 | Score, reasons, roll-up | `score` | `scores/v=YYYY-MM/…` |
-| M11 | Publish | `publish` | asset `cms_nh_scores`; BigQuery in Phase 2 |
+| M11 | Publish | `publish` | asset `cms_nh_scores` (emitted by `scores_ready` once `monitor` has run); BigQuery in Phase 2 |
 | M12 | Monitor and notify | `monitor`, `notify` | drift report, re-tune request, `status/latest.json`, email |
 | M13 | Tune (a proposal) | `tune` | `tuning_proposal.yaml` + sensitivity plots (the tuned challenger is Phase 2) |
 
@@ -565,7 +565,7 @@ Branches use `@task.branch`; `score` and `monitor` use `trigger_rule="none_faile
 | `gate` | `ml gate` | registers (idempotent), aliases, `ml_runs`; writes `champion.json` |
 | `promote` | `ml promote` | the version comes from the param through the environment (`PI_ML_VERSION`, `PI_ML_REASON`), never the command line |
 | `score` | `ml score` | §10; skips without a champion |
-| `publish` | `ml publish` | §11; `outlets=[cms_nh_scores]` |
+| `publish` | `ml publish` | §11; the asset `cms_nh_scores` comes from `scores_ready`, after `monitor` |
 | `monitor` | `ml monitor` | §12; writes `status/latest.json`; last stdout line: the summary JSON |
 | `notify` | Python | emails the summary (XCom from `monitor`, or `decide` on SKIP) |
 | `mirror_metadata` | `precursor-pipeline mirror-metadata` | the metadata store's copy in BigQuery (data spec §0.6, §15.3), `ml_runs` included; the teardown of a no-op setup `start` before `decide`, so a failed or skipped run is mirrored too and the mirror never decides the run's state |

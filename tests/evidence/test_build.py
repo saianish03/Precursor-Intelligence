@@ -125,6 +125,21 @@ def test_unpublished_scores_are_refused_and_nothing_is_written(month):
     assert month.store.list(PREFIX) == []
 
 
+def test_without_a_month_it_builds_the_newest_published_one(month):
+    # what cms_nh_agents runs after a publish (L10)
+    assert build(month, v=None).v == V
+    assert json.loads(month.store.open_read(POINTER).read())["v"] == V
+
+
+def test_without_a_month_and_nothing_published_it_refuses(month):
+    month.meta.engine.dispose()
+    with month.meta.engine.begin() as conn:
+        conn.exec_driver_sql("DELETE FROM ml_runs WHERE action = 'score'")
+    with pytest.raises(MlInputError, match="no published scores"):
+        build(month, v=None)
+    assert month.store.list(PREFIX) == []
+
+
 def test_changed_scores_are_refused(month):
     month.store.put_bytes(f"scores/v={V}/chain_scores.parquet", b"changed", overwrite=True)
     with pytest.raises(MlInputError, match="sha256"):
