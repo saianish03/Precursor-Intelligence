@@ -402,6 +402,26 @@ def test_the_openapi_document_has_the_endpoint_with_sign_in_and_the_429(tmp_path
     assert set(request["properties"]) == {"question", "as_of"}
 
 
+def test_the_frontends_contract_matches_the_endpoint(tmp_path):
+    # ADR 0001: frontend/src/api/openapi.yaml is the contract the React app's types come from (npm run gen:api)
+    import yaml
+
+    from precursorintelligence.common.config import project_root
+
+    contract = yaml.safe_load(
+        (project_root() / "frontend" / "src" / "api" / "openapi.yaml").read_text(encoding="utf-8")
+    )
+    live = Harness(tmp_path, [GOOD], docs=True).client.get("/api/v1/openapi.json").json()
+    op = contract["paths"][URL]["post"]
+    request_ref = op["requestBody"]["content"]["application/json"]["schema"]["$ref"]
+    response_ref = op["responses"]["200"]["content"]["application/json"]["schema"]["$ref"]
+    assert request_ref.endswith("/EvidenceSearchRequest") and response_ref.endswith("/EvidenceSet")
+    for name in ("EvidenceSearchRequest", "EvidenceSet", "Quote", "Claim"):
+        ours, theirs = contract["components"]["schemas"][name], live["components"]["schemas"][name]
+        assert set(ours["properties"]) == set(theirs["properties"]), name
+        assert set(ours.get("required", [])) == set(theirs.get("required", [])), name
+
+
 def test_agent_2_uses_the_runtimes_primary_model_on_its_own_openai_client():
     settings = load_agents_settings()
     client = AsyncOpenAI(base_url="https://vertex.invalid/v1", api_key="unused")  # never called

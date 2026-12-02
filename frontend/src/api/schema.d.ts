@@ -203,6 +203,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/evidence/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * What the CMS nursing-home requirements say about one question or claim (K4, Agent 2)
+         * @description Exact quotes from the CMS deficiency-tag descriptions, each with its passage ID, and the claims they support; or abstained true with the reason (a 200 too). fallback true marks an answer built from the search alone. An LLM endpoint: 429 at the daily cap, 503 when the cap can't be checked or the corpus can't be read.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["EvidenceSearchRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EvidenceSet"];
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -339,6 +383,44 @@ export interface components {
             penalties: components["schemas"]["Penalty"][];
             chain: components["schemas"]["Chain"] | null;
         };
+        EvidenceSearchRequest: {
+            /** @description the question or claim, 1-500 characters after trimming */
+            question: string;
+            /** @description search the wordings in force in this month (YYYY-MM); null or left out for the current ones */
+            as_of?: string | null;
+        };
+        Quote: {
+            passage_id: string;
+            /** @description copied exactly from the passage's text */
+            text: string;
+        };
+        Claim: {
+            /** @description one plain-English sentence */
+            claim: string;
+            /** @description the quoted passages that support it */
+            passage_ids: string[];
+        };
+        EvidenceSet: {
+            question: string;
+            abstained: boolean;
+            /** @description why, when abstained */
+            abstain_reason: string | null;
+            quotes: components["schemas"]["Quote"][];
+            claims: components["schemas"]["Claim"][];
+            /** @description the passage IDs the answer cites, in first-cited order */
+            evidence: string[];
+            corpus_version: string;
+            /** @description the newest vintage (YYYY-MM) of the CMS tag descriptions in the corpus */
+            data_as_of: string;
+            /** @description the vintage searched; null for the current wordings */
+            as_of: string | null;
+            caveat: string;
+            prompt_version: number;
+            /** @description the answer was built from the search alone */
+            fallback: boolean;
+            /** @description the failures of the last rejected model answer, if any */
+            validator_failures: string[];
+        };
         Interval: {
             estimate: number;
             ci_low: number;
@@ -414,7 +496,7 @@ export interface components {
         };
     };
     responses: {
-        /** @description Any error. 400 bad input, 401 no or bad token, 403 not on the allowlist, 404 unknown CCN, 429 the daily cap. */
+        /** @description Any error. 400 bad input, 401 no or bad token, 403 not on the allowlist, 404 unknown CCN, 429 the daily cap, 503 unavailable for now. */
         Error: {
             headers: {
                 [name: string]: unknown;
