@@ -78,6 +78,13 @@ import {
   id = "precursor-intel-mlops roles/iam.securityAdmin serviceAccount:sa-tf-apply@precursor-intel-mlops.iam.gserviceaccount.com"
 }
 
+# Granted by hand before the merge that added it (gcp-bootstrap.md step 8), for the same reason: the same apply creates
+# the agents' log sink with it.
+import {
+  to = module.wif.google_project_iam_member.apply["roles/logging.configWriter"]
+  id = "precursor-intel-mlops roles/logging.configWriter serviceAccount:sa-tf-apply@precursor-intel-mlops.iam.gserviceaccount.com"
+}
+
 import {
   to = module.wif.google_storage_bucket_iam_member.state["plan"]
   id = "b/precursor-intel-mlops-tfstate roles/storage.objectViewer serviceAccount:sa-tf-plan@precursor-intel-mlops.iam.gserviceaccount.com"

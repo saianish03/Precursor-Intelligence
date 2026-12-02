@@ -131,7 +131,7 @@ There is no online model server: CMS publishes once a month and every score chan
 | M8 | Explain and sensitivity | `evaluate`, `tune` | global SHAP; hyperparameter importance |
 | M9 | Gates, registry, promotion, rollback | `gate`, `promote` | registry version + alias; `ml_runs` row |
 | M10 | Score, reasons, roll-up | `score` | `scores/v=YYYY-MM/…` |
-| M11 | Publish | `publish` | asset `cms_nh_scores`; BigQuery in Phase 2 |
+| M11 | Publish | `publish` | asset `cms_nh_scores` (emitted by `scores_ready` once `monitor` has run); BigQuery in Phase 2 |
 | M12 | Monitor and notify | `monitor`, `notify` | drift report, re-tune request, `status/latest.json`, email |
 | M13 | Tune, and the tuned challenger | `tune`, then `train`, `evaluate`, `gate` | `tuning_proposal.yaml` + sensitivity plots; the tuned challenger, gated and registered as a challenger only |
 
@@ -568,7 +568,7 @@ Branches use `@task.branch`; `score` and `monitor` use `trigger_rule="none_faile
 | `tuned_train`, `tuned_evaluate`, `tuned_gate` | `ml train`, `ml evaluate`, `ml gate` | RETUNE, after `tune`: the tuned challenger (§13); the train and evaluate ones as `train` and `evaluate`; `tuned_gate` keeps its output for `notify` |
 | `promote` | `ml promote` | the version comes from the param through the environment (`PI_ML_VERSION`, `PI_ML_REASON`), never the command line |
 | `score` | `ml score` | §10; skips without a champion |
-| `publish` | `ml publish` | §11; `outlets=[cms_nh_scores]` |
+| `publish` | `ml publish` | §11; the asset `cms_nh_scores` comes from `scores_ready`, after `monitor` |
 | `monitor` | `ml monitor` | §12; writes `status/latest.json`; last stdout line: the summary JSON |
 | `retune_requested`, `retune_run` | Python; `TriggerDagRunOperator` | an `auto` run whose monitor requested a re-tune starts one `mode=auto` run of this DAG (§12.2); `retries=0`, so never two |
 | `notify` | Python | emails the summary (XCom from `monitor`, `tuned_gate` on a re-tune, or `decide` on SKIP) |

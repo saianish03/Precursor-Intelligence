@@ -26,6 +26,7 @@ Two are new, because no single answer can show them:
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -123,7 +124,12 @@ def from_failures(final: Check, validation_failures: Iterable[str]) -> Check:
     ``validation_failures`` entry starts with its check, ``"B4: ..."``), plus any problem ``final`` (the same check
     on the final answer) still finds, which should never happen."""
     prefix = FROM_FAILURES[final.metric] + ":"
-    during = tuple(f for f in validation_failures if f.startswith(prefix))
+    # an answer with several problems is one entry, "The answer has N problems; fix them all:\n1. B5: ...", so
+    # each of its numbered lines counts as its own problem
+    problems = (
+        re.sub(r"^\d+\. ", "", line) for f in validation_failures for line in f.splitlines()
+    )
+    during = tuple(p for p in problems if p.startswith(prefix))
     after = tuple(f"final answer: {p}" for p in final.problems)
     return Check(final.metric, during + after)
 

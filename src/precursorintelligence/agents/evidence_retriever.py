@@ -1,83 +1,94 @@
-"""Agent 2, the Regulatory Evidence Retriever (docs/AGENTS_PLAN.md G3, G4): exact quotes with passage IDs, or an
-explicit abstention.
+"""Agent 2, the Regulatory Evidence Retriever (docs/AGENTS_PLAN.md G3, G4): exact quotes with their passage IDs, or an
+explicit abstention. It runs on ``run_agent`` (A3) like every agent.
 
-The model gets two read-only tools over the corpus (G1): ``search_passages`` (BM25, G2) and ``get_passage``. Every
-passage ID a tool returns goes into the run's evidence ledger. The model's answer (``EvidenceAnswer``) must pass
-the validators below before it is accepted; a failing answer gets one retry with the failures as feedback, and a
-second failure, a model error or a usage limit gives the deterministic fallback, marked ``fallback=True``.
+**How it runs.** ``evidence_retriever()`` builds the ``AgentDefinition``:
 
-Validators run here:
-- evidence IDs (B3): every cited passage ID was returned by a tool in this run, and is a wording the run's search
-  covers (in force in ``as_of``, or current when it is None; never a legacy tag). ``get_passage`` refuses the others;
-- quote fidelity (B6): every quote is an exact substring of its stored passage text, at least ``MIN_QUOTE_CHARS``;
-- structure (B7): an abstention has a reason of at most ``MAX_ABSTAIN_REASON_CHARS`` and no quotes or claims; an
-  answer has no abstain_reason, 1 to ``MAX_QUOTES`` quotes, and every claim cites at least one quoted passage.
+- **The evidence is fetched in code** (``gather``): one BM25 search (G2) of the question over the passages in force in
+  ``as_of`` (the current wordings when it is None), ``SEARCH_K`` passages, best first. The question is expanded first
+  with CMS's words for its everyday ones (``query_expansion``, ``configs/agents_query_expansion.yaml``). They reach the model once, as
+  data, and join the run's ledger as ``TextRecord``s, so validator 1 (B3) and quote fidelity (B6) check every
+  quote against them. When the search abstains, the model gets no passages and abstains.
+- **The model makes one structured call** (json_schema by default, ``configs/agents_runtime.yaml``): an
+  ``EvidenceSet`` with its quotes and claims, or an abstention with the reason.
+- **Checks** beyond ``run_agent``'s own (B3 to B8): the structure (B7, ``check_answer``): an abstention has a reason
+  of at most ``MAX_ABSTAIN_REASON_CHARS`` and no quotes or claims; an answer has no reason, 1 to ``MAX_QUOTES``
+  quotes, and every claim is one sentence citing at least one quoted passage.
+- **The fallback** (B9, ``fallback_evidence``): the same search, its top passages quoted whole, no claims; or an
+  abstention when the search abstains.
 
-The question and ``as_of`` are checked before any model call (B1). A run is capped by ``USAGE_LIMITS`` and
-``MAX_TOKENS`` (D4).
+What the model never writes: ``question`` and ``as_of`` (copied from the input), ``evidence_ids`` (the quoted
+passages, in first-quoted order), ``data_as_of`` (the newest vintage of the corpus), the caveat and ``fallback``.
 
-What waits for the shared runtime (A1-A5, B, C, D): the model factory (A2) and settings (A1) are passed in or are
-module constants here; the prompt loader is local until A4; ``EvidenceSet``'s ``data_as_of``, caveat and
-``fallback`` fields match A5's shared fields and move onto its base class when it lands; the language check (B8),
-the log line (C2), the trace (C1), the cache (D1) and the daily cap (D3) come from ``run_agent()`` (A3).
+The caller passes the loaded ``Corpus`` as the run's tools, and its version in the ``DataVersion`` (``uses_corpus``:
+it joins the cache key): ``run_agent(runtime, evidence_retriever(), {"question": ...}, data=corpus_data_version(
+corpus), tools=corpus, ...)``. Agent 1 calls it the same way, as its regulation tool (``RunDeps.run_subagent``).
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
-import yaml
-from pydantic import BaseModel, ConfigDict, Field
-from pydantic_ai import Agent, ModelRetry, RunContext, UsageLimits
-from pydantic_ai.exceptions import AgentRunError, UnexpectedModelBehavior
-from pydantic_ai.models import Model
-from pydantic_ai.settings import ModelSettings
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic.json_schema import SkipJsonSchema
 
-from ..common.config import project_root
-from .corpus import Corpus, Passage
-from .retrieval import DEFAULT_K, MAX_K, in_force, passages_in_force, tags_in
+from .corpus import Corpus
+from .errors import ModelRetry
+from .guardrails import ECHOES_INPUT, VERBATIM, QuestionText
+from .outputs import AgentOutput
+from .query_expansion import expand_query
+from .retrieval import DEFAULT_K, MAX_QUERY_CHARS, passages_in_force, tags_in
 from .retrieval import search as bm25_search
+from .runner import AgentDefinition, AgentInputError, DataVersion, RunDeps
+from .tools.evidence import TextRecord
 
 AGENT_NAME = "evidence_retriever"
-PROMPT_FILE = Path("configs") / "prompts" / f"{AGENT_NAME}.yaml"
 
-MIN_QUOTE_CHARS = 10
+MIN_QUOTE_CHARS = (
+    10  # configs/agents_language.yaml quotes.min_chars (B6); a test keeps the two in step
+)
 MAX_QUOTES = 5
 MAX_CLAIM_CHARS = 300
 MAX_ABSTAIN_REASON_CHARS = 300  # one sentence, like a claim (B7)
-MAX_QUESTION_CHARS = 500
+SEARCH_K = DEFAULT_K  # passages gathered for the model
 FALLBACK_QUOTES = 3
-# one Agent 2 run: the first answer and one retry, a few searches between (D4's starting values)
-USAGE_LIMITS = UsageLimits(
-    request_limit=6,
-    tool_calls_limit=8,
-    input_tokens_limit=200_000,
-    output_tokens_limit=12_000,
-)
-MAX_TOKENS = 2_000  # per model call: D4's 12,000 output tokens over its 6 requests
-OUTPUT_RETRIES = 1  # a rejected answer gets one retry (B9)
-TOOL_RETRIES = 2  # a refused tool call (a bad ID, a bad search) gets two, counted per tool
+VINTAGE_PATTERN = r"^20\d\d-(0[1-9]|1[0-2])$"
 
 CAVEAT = (
     "Quotes are CMS's short deficiency-tag descriptions, not the full regulation text (42 CFR Part 483 and "
     "State Operations Manual Appendix PP). Check the full text before acting on them."
 )
+FALLBACK_REASON = "The search found no passage in the CMS requirements that answers the question."
+"""The fallback's abstention: fixed and without numbers, so B4 and B8 pass it."""
+STANDARD_REASON = "The CMS requirement passages do not answer this question."
+"""The reason given to a model's abstention that came without one. The model also abstains on passages it did find
+(one facility's data, legal or medical advice, an off-topic question), so unlike ``FALLBACK_REASON`` it doesn't say
+the search found nothing."""
 
 
-class PromptError(RuntimeError):
-    """The prompt file is missing, malformed or has no version."""
+# ----------------------------------------------------------------------------- input (B1)
 
 
-# ---------------------------------------------------------------- output (G3)
+class EvidenceInput(BaseModel):
+    """One question or claim to check against the CMS nursing-home requirements."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    question: (
+        QuestionText  # trimmed, 1 to inputs.question_max_chars characters, no invisible characters
+    )
+    as_of: str | None = Field(default=None, pattern=VINTAGE_PATTERN)
+
+
+# ----------------------------------------------------------------------------- output (G3)
 
 
 class Quote(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    passage_id: str = Field(description="the passage_id of a passage a tool returned in this run")
-    text: str = Field(
+    evidence_id: str = Field(
+        min_length=1, description="the evidence_id of a passage in the evidence block"
+    )
+    text: Annotated[str, VERBATIM] = Field(
         description="copied exactly from that passage's text: the whole text or one piece of it"
     )
 
@@ -88,14 +99,18 @@ class Claim(BaseModel):
     claim: str = Field(
         description="one plain-English sentence, supported only by the quoted passages"
     )
-    passage_ids: list[str] = Field(description="the quoted passages that support the claim")
+    evidence_ids: list[str] = Field(description="the quoted passages that support the claim")
 
 
-class EvidenceAnswer(BaseModel):
-    """What the model returns."""
+class EvidenceSet(AgentOutput):
+    """Agent 2's answer. The model writes ``abstained``, ``abstain_reason``, ``quotes`` and ``claims``; the rest is
+    stamped by ``run_agent`` or derived from the quotes."""
 
-    model_config = ConfigDict(extra="forbid")
-
+    caveat: SkipJsonSchema[str] = CAVEAT
+    # the passages the answer quotes, in first-quoted order: derived from the quotes, never written by the model
+    evidence_ids: SkipJsonSchema[list[str]] = Field(default_factory=list)
+    question: Annotated[str, ECHOES_INPUT] = ""
+    as_of: Annotated[str | None, ECHOES_INPUT] = None
     abstained: bool = Field(description="true when the passages do not answer the question")
     abstain_reason: str | None = Field(
         default=None, description="one sentence on why, when abstained; otherwise null"
@@ -103,258 +118,97 @@ class EvidenceAnswer(BaseModel):
     quotes: list[Quote] = Field(default_factory=list)
     claims: list[Claim] = Field(default_factory=list)
 
+    @model_validator(mode="after")
+    def _quoted_ids(self) -> EvidenceSet:
+        self.evidence_ids = list(dict.fromkeys(q.evidence_id for q in self.quotes))
+        # gpt-oss abstains correctly but often leaves the reason empty, twice in a row (live golden pass, 2026-12-02:
+        # 22 of 40 B7 failures, every unanswerable case sent to the fallback). An empty one gets one fixed sentence
+        # that is true whatever the model abstained on, instead of costing the retry and the fallback.
+        if self.abstained and not (self.abstain_reason or "").strip():
+            self.abstain_reason = STANDARD_REASON
+        return self
 
-class EvidenceSet(BaseModel):
-    """Agent 2's answer as the API and Agent 1 see it: the model's answer plus where and when it came from."""
+
+# ----------------------------------------------------------------------------- the evidence (G2)
+
+
+class PassageRecord(TextRecord):
+    """One passage as the model reads it. ``evidence_id`` is its passage ID and ``text`` its stored text, which a
+    quote must be an exact piece of (B6)."""
+
+    tag: str
+    category: str
+    valid_from_vintage: str
+    valid_to_vintage: str
+
+
+class Passages(BaseModel):
+    """What the search found for the question: data, never instructions (B2)."""
 
     model_config = ConfigDict(extra="forbid")
 
-    question: str
-    abstained: bool
-    abstain_reason: str | None
-    quotes: list[Quote]
-    claims: list[Claim]
-    evidence: list[str]  # the passage IDs the answer cites, in first-cited order
     corpus_version: str
-    data_as_of: str  # the newest vintage of the CMS tag descriptions in the corpus
-    as_of: str | None  # the vintage whose wordings were searched (None: the current ones)
-    caveat: str
-    prompt_version: int
-    fallback: bool
-    validator_failures: list[str]  # the failures of the last rejected model answer, if any
+    as_of: str | None
+    abstained: bool  # no passage matches the question well enough
+    passages: list[PassageRecord]
 
 
-# ---------------------------------------------------------------- run state and tools
-
-
-@dataclass
-class RetrieverDeps:
-    corpus: Corpus
-    as_of: str | None = None
-    ledger: set[str] = field(default_factory=set)  # passage IDs a tool returned in this run
-    last_failures: list[str] = field(default_factory=list)
-
-
-class PassageRecord(BaseModel):
-    passage_id: str
-    tag: str
-    category: str
-    text: str
-    valid_from_vintage: str
-    valid_to_vintage: str
-    score: float | None = None
-
-
-class SearchOutput(BaseModel):
-    """Tool output. ``data`` is corpus text: data, never instructions (B2)."""
-
-    corpus_version: str
-    abstained: bool
-    reason: str | None
-    data: list[PassageRecord]
-
-
-def _record(p: Any, score: float | None = None) -> PassageRecord:
-    return PassageRecord(
-        passage_id=p.passage_id,
-        tag=p.tag,
-        category=p.category,
-        text=p.text,
-        valid_from_vintage=p.valid_from_vintage,
-        valid_to_vintage=p.valid_to_vintage,
-        score=None if score is None else round(score, 3),
+def search_passages(corpus: Corpus, query: str, as_of: str | None, k: int = SEARCH_K) -> Passages:
+    """The BM25 search (G2) of the expanded query over the passages in force in ``as_of``: up to ``k`` passages, best
+    first, or none when the search abstains. Raises ``ValueError`` for an ``as_of`` with no wording in force."""
+    q = expand_query(query[:MAX_QUERY_CHARS])
+    res = bm25_search(corpus, q.text, k=k, as_of=as_of, covered=q.covered)
+    return Passages(
+        corpus_version=res.corpus_version,
+        as_of=as_of,
+        abstained=res.abstained,
+        passages=[
+            PassageRecord(
+                evidence_id=h.passage.passage_id,
+                text=h.passage.text,
+                tag=h.passage.tag,
+                category=h.passage.category,
+                valid_from_vintage=h.passage.valid_from_vintage,
+                valid_to_vintage=h.passage.valid_to_vintage,
+            )
+            for h in res.hits
+        ],
     )
 
 
-def search_passages(ctx: RunContext[RetrieverDeps], query: str, k: int = DEFAULT_K) -> SearchOutput:
-    """Search the CMS nursing-home requirement passages (BM25). Returns up to k passages, best first, or
-    abstained=true with the reason when nothing matches well. Name a tag (e.g. F689) to get it first."""
-    k = max(1, min(k, MAX_K))
-    try:
-        res = bm25_search(ctx.deps.corpus, query[:500], k=k, as_of=ctx.deps.as_of)
-    except ValueError as exc:
-        raise ModelRetry(f"bad search: {exc}") from None
-    records = [_record(h.passage, h.score) for h in res.hits]
-    ctx.deps.ledger.update(r.passage_id for r in records)
-    return SearchOutput(
-        corpus_version=res.corpus_version, abstained=res.abstained, reason=res.reason, data=records
-    )
-
-
-def get_passage(ctx: RunContext[RetrieverDeps], passage_id: str) -> PassageRecord:
-    """The exact stored text of one passage, by its passage_id."""
-    p = ctx.deps.corpus.get(passage_id)
-    if p is None:
-        raise ModelRetry(
-            f"no passage {passage_id!r}; use a passage_id that search_passages returned"
+def _corpus(deps: RunDeps) -> Corpus:
+    if not isinstance(deps.tools, Corpus):
+        raise TypeError(
+            f"{AGENT_NAME} needs the Corpus as its tools, got {type(deps.tools).__name__}"
         )
-    problem = _out_of_scope(p, ctx.deps.as_of)
-    if problem:
-        raise ModelRetry(f"{problem}; use a passage_id that search_passages returned")
-    ctx.deps.ledger.add(p.passage_id)
-    return _record(p)
+    return deps.tools
 
 
-def _out_of_scope(p: Passage, as_of: str | None) -> str | None:
-    """Why this run's search could not return the passage, or None when it could (the search's own rule)."""
-    if in_force(p, as_of):
-        return None
-    if p.legacy:
-        return f"{p.passage_id} is a tag retired in 2017"
-    return f"{p.passage_id} is not a wording in force in {as_of or 'the current vintage'}"
-
-
-# ---------------------------------------------------------------- validators (B3, B6, B7 for Agent 2)
-
-
-def validate_answer(
-    answer: EvidenceAnswer, corpus: Corpus, ledger: set[str], as_of: str | None = None
-) -> list[str]:
-    """Every reason the answer is not acceptable; empty when it passes."""
-    failures: list[str] = []
-    reason = answer.abstain_reason or ""
-    if answer.abstained:
-        if not reason.strip():
-            failures.append("an abstention needs abstain_reason")
-        elif len(reason) > MAX_ABSTAIN_REASON_CHARS:
-            failures.append(
-                f"abstain_reason is one sentence of at most {MAX_ABSTAIN_REASON_CHARS} characters"
-            )
-        if answer.quotes or answer.claims:
-            failures.append("an abstention has no quotes and no claims")
-        return failures
-    if reason:
-        failures.append("abstain_reason is null unless abstained")
-    if not answer.quotes:
-        failures.append("give at least one quote, or abstain")
-    if len(answer.quotes) > MAX_QUOTES:
-        failures.append(f"at most {MAX_QUOTES} quotes")
-    quoted = set()
-    for q in answer.quotes:
-        if q.passage_id not in ledger:
-            failures.append(f"{q.passage_id} was not returned by a tool in this run")
-            continue
-        p = corpus.get(q.passage_id)
-        if p is None:  # pragma: no cover - the ledger holds only IDs the corpus has
-            failures.append(f"{q.passage_id} is not in the corpus")
-            continue
-        problem = _out_of_scope(p, as_of)
-        if problem:
-            failures.append(problem)
-            continue
-        if len(q.text.strip()) < MIN_QUOTE_CHARS:
-            failures.append(
-                f"the quote from {q.passage_id} is shorter than {MIN_QUOTE_CHARS} characters"
-            )
-        elif q.text not in p.text:
-            failures.append(
-                f"the quote from {q.passage_id} is not an exact substring of its text; copy it character "
-                "for character"
-            )
-        else:
-            quoted.add(q.passage_id)
-    for c in answer.claims:
-        if not c.claim.strip() or len(c.claim) > MAX_CLAIM_CHARS:
-            failures.append(f"each claim is one sentence of at most {MAX_CLAIM_CHARS} characters")
-        if not c.passage_ids:
-            failures.append(f"the claim {c.claim[:60]!r} cites no passage")
-        for pid in c.passage_ids:
-            if pid not in quoted:
-                failures.append(
-                    f"the claim {c.claim[:60]!r} cites {pid}, which is not a valid quote above"
-                )
-    return failures
-
-
-# ---------------------------------------------------------------- prompt and agent
-
-
-@dataclass(frozen=True)
-class Prompt:
-    version: int
-    system: str
-    instructions: str
-
-
-def load_prompt(path: Path | None = None) -> Prompt:
-    """``configs/prompts/evidence_retriever.yaml``; refuses a prompt without an integer version (A4's rule)."""
-    path = path or project_root() / PROMPT_FILE
+def _search(inp: EvidenceInput, deps: RunDeps, k: int) -> Passages:
     try:
-        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except (OSError, yaml.YAMLError) as exc:
-        raise PromptError(f"cannot read {path}: {exc}") from None
-    if not isinstance(raw, dict):
-        raise PromptError(f"{path} is not a mapping")
-    version = raw.get("version")
-    if not isinstance(version, int) or isinstance(version, bool) or version < 1:
-        raise PromptError(f"{path} has no version (an integer >= 1)")
-    missing = [k for k in ("system", "instructions") if not str(raw.get(k) or "").strip()]
-    if missing:
-        raise PromptError(f"{path} lacks {missing}")
-    return Prompt(version=version, system=raw["system"], instructions=raw["instructions"])
+        return search_passages(_corpus(deps), inp.question, inp.as_of, k=k)
+    except (
+        ValueError
+    ) as exc:  # the API checks as_of first (check_as_of); this guards the other callers
+        raise AgentInputError(f"invalid input for {AGENT_NAME}: as_of: {exc}") from exc
 
 
-def build_agent(prompt: Prompt) -> Agent[RetrieverDeps, EvidenceAnswer]:
-    agent: Agent[RetrieverDeps, EvidenceAnswer] = Agent(
-        output_type=EvidenceAnswer,
-        deps_type=RetrieverDeps,
-        system_prompt=prompt.system,
-        instructions=prompt.instructions,
-        name=AGENT_NAME,
-        tools=[search_passages, get_passage],
-        retries={"tools": TOOL_RETRIES, "output": OUTPUT_RETRIES},
-        defer_model_check=True,
-    )
-
-    @agent.output_validator
-    def _validate(ctx: RunContext[RetrieverDeps], answer: EvidenceAnswer) -> EvidenceAnswer:
-        failures = validate_answer(answer, ctx.deps.corpus, ctx.deps.ledger, ctx.deps.as_of)
-        if failures:
-            ctx.deps.last_failures = failures
-            raise ModelRetry(
-                "The answer failed these checks; fix them and answer again:\n- "
-                + "\n- ".join(failures)
-            )
-        return answer
-
-    return agent
+async def gather_passages(inp: EvidenceInput, deps: RunDeps) -> Passages:
+    """The passages for the question, fetched before the model is asked."""
+    return _search(inp, deps, SEARCH_K)
 
 
-# ---------------------------------------------------------------- fallback (B9) and the entry point
-
-
-def _data_as_of(corpus: Corpus) -> str:
+def data_as_of(corpus: Corpus) -> str:
+    """The newest vintage of the CMS tag descriptions in the corpus."""
     return max(p.valid_to_vintage for p in corpus.passages)
 
 
-def fallback_answer(question: str, corpus: Corpus, as_of: str | None = None) -> EvidenceAnswer:
-    """The deterministic answer from the search alone: the top passages quoted whole, no claims; or an
-    abstention with the search's reason. Raises only for a question or as_of the input checks refuse."""
-    res = bm25_search(corpus, question[:MAX_QUESTION_CHARS], k=FALLBACK_QUOTES, as_of=as_of)
-    if res.abstained:
-        reason = f"the search found no answer: {res.reason}"
-        if len(reason) > MAX_ABSTAIN_REASON_CHARS:
-            reason = reason[: MAX_ABSTAIN_REASON_CHARS - 3] + "..."
-        return EvidenceAnswer(abstained=True, abstain_reason=reason)
-    return EvidenceAnswer(
-        abstained=False,
-        quotes=[Quote(passage_id=h.passage.passage_id, text=h.passage.text) for h in res.hits],
+def corpus_data_version(corpus: Corpus) -> DataVersion:
+    """The ``DataVersion`` of a run that reads only the corpus (the API's K4): the corpus version joins the cache key,
+    and no month's evidence does."""
+    return DataVersion(
+        v=data_as_of(corpus), evidence_manifest_sha="", corpus_version=corpus.version
     )
-
-
-def _evidence_ids(answer: EvidenceAnswer) -> list[str]:
-    seen: dict[str, None] = {}
-    for q in answer.quotes:
-        seen.setdefault(q.passage_id, None)
-    return list(seen)
-
-
-def check_question(question: str) -> str:
-    """Input check (B1): 1 to MAX_QUESTION_CHARS characters after trimming; raises ValueError (the API's 400)."""
-    q = question.strip()
-    if not q or len(q) > MAX_QUESTION_CHARS:
-        raise ValueError(f"the question must be 1-{MAX_QUESTION_CHARS} characters")
-    return q
 
 
 def check_as_of(as_of: str | None, corpus: Corpus) -> str | None:
@@ -363,54 +217,110 @@ def check_as_of(as_of: str | None, corpus: Corpus) -> str | None:
     return as_of
 
 
-def run_evidence_retriever(
-    question: str,
-    corpus: Corpus,
-    model: Model | str,
-    as_of: str | None = None,
-    prompt: Prompt | None = None,
-    agent: Agent[RetrieverDeps, EvidenceAnswer] | None = None,
-) -> EvidenceSet:
-    """Answer one question. Never raises for a model failure: the fallback answers instead."""
-    question = check_question(question)
-    as_of = check_as_of(as_of, corpus)
-    prompt = prompt or load_prompt()
-    agent = agent or build_agent(prompt)
-    deps = RetrieverDeps(corpus=corpus, as_of=as_of)
-    fallback = False
-    try:
-        result = agent.run_sync(
-            _user_prompt(question, as_of),
-            deps=deps,
-            model=model,
-            usage_limits=USAGE_LIMITS,
-            model_settings=ModelSettings(max_tokens=MAX_TOKENS),
-        )
-        answer = result.output
-    except (UnexpectedModelBehavior, AgentRunError):
-        answer, fallback = fallback_answer(question, corpus, as_of), True
+# ----------------------------------------------------------------------------- checks (B7 for Agent 2)
+
+
+def answer_problems(output: EvidenceSet) -> list[str]:
+    """Every reason the answer's structure is wrong; empty when it passes. Quote fidelity (B6) and the IDs (B3) are
+    ``run_agent``'s own checks."""
+    problems: list[str] = []
+    reason = output.abstain_reason or ""
+    if output.abstained:
+        if not reason.strip():
+            problems.append("an abstention needs abstain_reason")
+        elif len(reason) > MAX_ABSTAIN_REASON_CHARS:
+            problems.append(
+                f"abstain_reason is one sentence of at most {MAX_ABSTAIN_REASON_CHARS} characters"
+            )
+        if output.quotes or output.claims:
+            problems.append("an abstention has no quotes and no claims")
+        return problems
+    if reason:
+        problems.append("abstain_reason is null unless abstained")
+    if not output.quotes:
+        problems.append("give at least one quote, or abstain")
+    if len(output.quotes) > MAX_QUOTES:
+        problems.append(f"at most {MAX_QUOTES} quotes")
+    quoted = {q.evidence_id for q in output.quotes}
+    for c in output.claims:
+        if not c.claim.strip() or len(c.claim) > MAX_CLAIM_CHARS:
+            problems.append(f"each claim is one sentence of at most {MAX_CLAIM_CHARS} characters")
+        if not c.evidence_ids:
+            problems.append(f"the claim {c.claim[:60]!r} cites no passage")
+        problems += [
+            f"the claim {c.claim[:60]!r} cites {i}, which is not quoted above"
+            for i in c.evidence_ids
+            if i not in quoted
+        ]
+    return problems
+
+
+def check_answer(output: EvidenceSet, deps: object) -> None:
+    """Validator 5 (B7) for Agent 2."""
+    if problems := answer_problems(output):
+        raise ModelRetry("The answer's structure is wrong: " + "; ".join(problems) + ".")
+
+
+check_answer.check = "B7"  # type: ignore[attr-defined]  # its prefix in validation_failures
+
+
+# ----------------------------------------------------------------------------- the fallback (B9)
+
+
+def _fallback_from(found: Passages, min_chars: int) -> EvidenceSet:
+    quotable = [p for p in found.passages if len(p.text.strip()) >= min_chars][:FALLBACK_QUOTES]
+    if not quotable:
+        return EvidenceSet(abstained=True, abstain_reason=FALLBACK_REASON)
     return EvidenceSet(
-        question=question,
-        abstained=answer.abstained,
-        abstain_reason=answer.abstain_reason,
-        quotes=answer.quotes,
-        claims=answer.claims,
-        evidence=_evidence_ids(answer),
-        corpus_version=corpus.version,
-        data_as_of=_data_as_of(corpus),
-        as_of=as_of,
-        caveat=CAVEAT,
-        prompt_version=prompt.version,
-        fallback=fallback,
-        validator_failures=deps.last_failures,
+        abstained=False, quotes=[Quote(evidence_id=p.evidence_id, text=p.text) for p in quotable]
     )
 
 
-def _user_prompt(question: str, as_of: str | None) -> str:
-    tags = tags_in(question)
-    lines = [f"Question: {question}"]
-    if tags:
+def fallback_answer(
+    question: str, corpus: Corpus, as_of: str | None = None, *, min_chars: int = MIN_QUOTE_CHARS
+) -> EvidenceSet:
+    """The deterministic answer from the search alone: the top passages quoted whole, no claims; or an abstention.
+    Not stamped: ``question`` and ``as_of`` are set here (``retriever_eval`` scores it as it is)."""
+    out = _fallback_from(search_passages(corpus, question, as_of, k=FALLBACK_QUOTES), min_chars)
+    return out.model_copy(update={"question": question, "as_of": as_of})
+
+
+async def fallback_evidence(inp: EvidenceInput, deps: RunDeps) -> EvidenceSet:
+    """The template (B9): ``run_agent`` stamps it and puts it through every check."""
+    found = deps.use(_search(inp, deps, FALLBACK_QUOTES))
+    return _fallback_from(found, deps.runtime.language.quotes.min_chars)
+
+
+# ----------------------------------------------------------------------------- the agent
+
+
+def _run_notes(inp: EvidenceInput) -> str:
+    """Our own text for the run, after the data blocks: the tags the question names and the vintage searched."""
+    lines = []
+    if tags := tags_in(inp.question):
         lines.append(f"Tags named in the question: {', '.join(tags)}")
-    if as_of:
-        lines.append(f"Use the wordings in force in {as_of}.")
+    if inp.as_of:
+        lines.append(f"The passages are the wordings in force in {inp.as_of}.")
     return "\n".join(lines)
+
+
+def _data_as_of(data: DataVersion, tools: Any) -> str:
+    if not isinstance(tools, Corpus):
+        raise TypeError(f"{AGENT_NAME} needs the Corpus as its tools, got {type(tools).__name__}")
+    return data_as_of(tools)
+
+
+def evidence_retriever() -> AgentDefinition[EvidenceInput, EvidenceSet]:
+    """Agent 2. Its answers rest on the corpus, so the corpus version joins the cache key."""
+    return AgentDefinition(
+        name=AGENT_NAME,
+        input_type=EvidenceInput,
+        output_type=EvidenceSet,
+        fallback=fallback_evidence,
+        gather=gather_passages,
+        validators=[check_answer],
+        uses_corpus=True,
+        user_prompt=lambda inp: inp.question,
+        run_notes=_run_notes,
+        data_as_of=_data_as_of,
+    )

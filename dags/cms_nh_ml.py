@@ -10,14 +10,17 @@ prints it; the branches only read it.
        │                              ├─ PROMOTE ─► promote ───────────────────┤                          │
        │                              └─ SCORE ────────────────────────────────┤                          ▼
        │                                         score ─► scored? ─► publish ─► monitor ─► re-tune? ─► notify
-       │                                           └─────────────────────────────►┘    (retune_run)
+       │                                           └─────────────────────────────►┘  │     (retune_run)   ▲
+       │                                                                             └─► ready ───────────┘
        └─ (SKIP) ──────────────────────────────────────────────────────────────────────────────────────────┘
 
 - SKIP stops after `decide` (its `ml_runs` row is written) and `notify` emails decide's summary. REFUSE is exit 2
   and fails the run (alert, no retry); gold not current is exit 1 (retried).
-- `score` skips without a champion (first run, awaiting Checkpoint ML-A); then `scored?` skips `publish`, so the
-  asset `cms_nh_scores` is emitted only when scores were published. `monitor` and `notify` still run: `monitor`
-  waits for `score` and `publish`, never for `scored?`, whose False skips every task directly after it.
+- `score` skips without a champion (first run, awaiting Checkpoint ML-A); then `scored?` skips `publish`, and
+  `scores_ready` (`ready` above) with it, so the asset `cms_nh_scores` is emitted only when scores were published,
+  and only after `monitor` has written `status/latest.json` (cms_nh_agents copies it into the month's evidence).
+  `monitor` and `notify` still run: `monitor` waits for `score` and `publish`, never for `scored?`, whose False skips
+  every task directly after it.
 - RETUNE (§12.2, §13): `tune` writes the proposal, then the tuned challenger goes through `tuned_train`,
   `tuned_evaluate` and `tuned_gate`, the same commands as the retrain path: the run's RETUNE decision makes `train`
   and `evaluate` fit the proposal and `gate` judge it with no G5 tolerance and register it as a challenger only. A
@@ -202,7 +205,7 @@ def cms_nh_ml():
     def scored(output: str | list[str] | None) -> bool:
         return not last_json_object(output, ("skipped",))["skipped"]
 
-    publish = run("publish", f"publish {MODE}", outlets=[SCORES])
+    publish = run("publish", f"publish {MODE}")
     monitor = run("monitor", "monitor", trigger_rule=AFTER_ANY, **with_output())
 
     # False skips only `retune_run`: notify still emails this run's summary
@@ -228,6 +231,12 @@ def cms_nh_ml():
         retries=0,
     )
 
+    # After monitor, not on publish: cms_nh_agents' build_evidence copies status/latest.json, which monitor writes,
+    # into the month's evidence. all_success skips it (no event) when publish was skipped.
+    @task(outlets=[SCORES], retries=0)
+    def scores_ready() -> None:
+        """Emit cms_nh_scores: this run published the month's scores and monitor has written its status."""
+
     @task(retries=0, trigger_rule="none_failed")
     def notify() -> None:
         """Email the run's summary: monitor's, the tuned gate's on a re-tune, or decide's on a SKIP (§12.3)."""
@@ -252,8 +261,10 @@ def cms_nh_ml():
     # not after `scored`: a False short-circuit skips every task directly after it, monitor too (#73 B1)
     [publish, score] >> monitor
     retune_requested(monitor.output, AUTO_RETUNE) >> retune_run
+    ready = scores_ready()
+    [publish, monitor] >> ready
     summary = notify()
-    [decide, monitor, tuned_gate, retune_run] >> summary
+    [decide, monitor, tuned_gate, retune_run, ready] >> summary
     # a no-op setup and the mirror as its teardown: it runs once every task is done (failed, skipped or not) and,
     # unlike a plain all_done leaf, never decides the run's state
     start = EmptyOperator(task_id="start")
