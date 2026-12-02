@@ -1,9 +1,29 @@
 # The demo book (docs/AGENTS_PLAN.md L11, H2): the insurer's list of facilities the demo's Portfolio brief is asked
 # about. L11's pre-build (precursor-pipeline agents prebuild-briefs) caches Agent 1's overview brief of its
-# `prebuild.book_top_n` riskiest facilities this month (configs/agents_runtime.yaml), the same top N Agent 4 summarises,
-# so the demo's Portfolio brief finds them instead of "not briefed yet".
+# `prebuild.book_top_n` riskiest facilities this month (configs/agents_runtime.yaml), before the month's riskiest, so
+# the demo's Facilities page and Portfolio brief find them instead of "not briefed yet".
 #
 # One 6-character CCN per entry (0-9, A-Z), as the API's book input takes them; repeats count once, and a CCN not scored
-# this month is skipped. Empty: only the month's riskiest are pre-built. Paste the demo book here before the demo month's
-# build-evidence, and keep it in step with the book the demo pastes into the Facilities page.
-ccns: []
+# this month is skipped. Keep it in step with the book the demo pastes into the Facilities page.
+#
+# Chosen from the production evidence of 2026-10 (agents/evidence/_current.json: build 0e998d2520f4, evidence manifest
+# f894711c...), all from Agent 1's golden set (evals/facility_investigation/golden.yaml, F4), so the demo shows cases
+# the evaluation checked. Rank is by p among the month's 14,686 scored facilities; "citations" counts health citations
+# surveyed in the 12 months to 2026-09 (G+ = harm level). Three chains have two members each (763, 507, 311), for
+# Agent 4's chain concentration; 9 states.
+ccns:
+  # high risk (decile 1)
+  - "145584"  # IL, rank 1, decile 1, 39 citations (6 G+), chain 776: the month's riskiest facility
+  - "145938"  # IL, rank 3, decile 1, 18 citations (2 G+), chain 763 (with 155053)
+  - "455727"  # TX, rank 418, decile 1, 16 citations (3 G+), chain 507, the largest chain (347 facilities; with 555765)
+  - "056039"  # CA, rank 373, decile 1, 70 citations (1 G+), chain 690: the longest citation history
+  # mid risk (deciles 2-6)
+  - "435137"  # SD, rank 2676, decile 2, no citations, chain 726: high risk with nothing recent cited
+  - "395552"  # PA, rank 4407, decile 4, 4 citations, chain 573
+  - "555765"  # CA, rank 7175, decile 5, 28 citations (none G+), chain 507 (with 455727)
+  - "155053"  # IN, rank 7346, decile 6, 3 citations, chain 763 (with 145938)
+  # low risk (deciles 9-10)
+  - "155348"  # IN, rank 11750, decile 9, 9 citations, chain 311 (with 155343)
+  - "155343"  # IN, rank 11751, decile 9, 4 citations (1 G+), chain 311 (with 155348)
+  - "185258"  # KY, rank 13221, decile 10, no citations, chain 614
+  - "335873"  # NY, rank 14679, decile 10, no citations, chain 489: among the month's least risky

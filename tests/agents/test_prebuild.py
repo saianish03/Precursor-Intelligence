@@ -31,6 +31,7 @@ from precursorintelligence.agents.model import ModelPair
 from precursorintelligence.agents.prebuild import (
     JobLimit,
     PrebuildPlan,
+    brief_max_cost_usd,
     load_demo_book,
     prebuild_briefs,
     run_job,
@@ -38,7 +39,7 @@ from precursorintelligence.agents.prebuild import (
     select_ccns,
 )
 from precursorintelligence.agents.runner import AgentDefinition, DataVersion, Runtime, run_agent
-from precursorintelligence.agents.settings import load_agents_settings
+from precursorintelligence.agents.settings import AgentsSettings, PriceCfg, load_agents_settings
 from precursorintelligence.agents.testing import ScriptedChatModel, answer
 from precursorintelligence.common.io.object_store import LocalObjectStore
 
@@ -122,6 +123,7 @@ class BriefModel(ScriptedChatModel):
 
     failing: set[str] = set()
     delay_s: float = 0.0
+    usage: dict[str, int] | None = None  # the token counts every reply reports (default: the scripted model's)
     in_flight: int = 0
     max_in_flight: int = 0
 
@@ -129,7 +131,10 @@ class BriefModel(ScriptedChatModel):
         ccn = _ccn_in(messages)
         if ccn in self.failing:
             raise TimeoutError("vertex is slow")
-        return answer(**valid_brief(ccn))(messages, settings)
+        reply = answer(**valid_brief(ccn))(messages, settings)
+        if self.usage is not None:
+            reply.usage_metadata = dict(self.usage)  # type: ignore[assignment]
+        return reply
 
     def __init__(self, **kw: Any) -> None:
         super().__init__(steps={"*": []}, **kw)
@@ -156,9 +161,14 @@ def open_month(store: LocalObjectStore, tables=None):
 
 
 def job_runtime(
-    model: ScriptedChatModel, cache, *, run_limit_: int = 1000, spend: float = 3.0
+    model: ScriptedChatModel,
+    cache,
+    *,
+    run_limit_: int = 1000,
+    spend: float = 3.0,
+    settings: AgentsSettings | None = None,
 ) -> Runtime:
-    s = load_agents_settings()
+    s = load_agents_settings() if settings is None else settings
     return Runtime(
         settings=s,
         model=ModelPair(primary=model, primary_id=s.model.primary),
@@ -325,6 +335,54 @@ def test_the_jobs_spend_stop_refuses_runs():
         asyncio.run(limit.reserve_run(DAY))
 
 
+# A reply as large as a real Agent 1 call (§7: about 50k input and 5k output tokens a run), and prices ten times the
+# configured ones: a brief then costs about what D3's worst case says (D4's ceiling), so a few dozen reach $3
+BIG_REPLY = {"input_tokens": 60_000, "output_tokens": 4_000, "total_tokens": 64_000}
+
+
+def pricey(s: AgentsSettings, times: float = 10.0) -> AgentsSettings:
+    prices = {m: PriceCfg(input=p.input * times, output=p.output * times) for m, p in s.prices.items()}
+    return s.model_copy(update={"prices": prices})
+
+
+def test_the_spend_stop_is_three_dollars_and_a_brief_at_its_most_is_one_plus_k_runs():
+    s = load_agents_settings()
+    assert s.prebuild.spend_stop_usd == 3.0
+    lim, price = s.limits, s.price(s.model.primary)
+    one_run = (lim.input_tokens_limit * price.input + lim.output_tokens_limit * price.output) / 1e6
+    assert brief_max_cost_usd(s) == pytest.approx((1 + lim.max_subagent_calls) * one_run)
+    assert 0.04 < brief_max_cost_usd(s) < 0.15  # D3: about $0.12 for an Agent 1 run with k = 2 Agent 2 runs
+
+
+def test_the_jobs_spend_stop_holds_and_skips_the_rest_in_order(store):
+    s = pricey(load_agents_settings())
+    stop = load_agents_settings().prebuild.spend_stop_usd  # the configured $3
+    ev = open_month(store)
+    users = user_runtime(ScriptedChatModel(steps={"*": []}), InMemoryAnswerCache())
+    model = BriefModel(usage=BIG_REPLY)
+    ccns = [ccn_of(i) for i in range(N_FACILITIES, 0, -1)]
+    out = prebuild(job_runtime(model, InMemoryAnswerCache(), spend=stop, settings=s), ev, ccns)
+
+    assert out.built > 0 and out.skipped > 0, out.line()
+    assert (out.built + out.skipped, out.failed, out.fallback) == (len(ccns), 0, 0), out.failures
+    assert out.cost_usd <= stop  # never past the stop, even with 5 briefs in flight
+    assert out.cost_usd + brief_max_cost_usd(s) > stop  # it stopped only when one more brief might not fit
+    assert out.skipped_ccns == ccns[out.built :]  # the list's tail: the demo book, first, is built first
+    assert sorted(out.in_cache) == sorted(ccns[: out.built])
+    assert out.as_dict()["skipped"] == out.skipped and out.as_dict()["spend_stop_usd"] == stop
+    assert f"{out.skipped} skipped (the $3.00 spend stop)" in out.line()
+    assert asyncio.run(users.counter.usage(DAY)).runs == 0  # never the users' counter
+
+
+def test_a_stop_below_one_brief_at_its_most_skips_everything_without_a_model_call(store):
+    ev = open_month(store)
+    model = BriefModel()
+    rt = job_runtime(model, InMemoryAnswerCache(), spend=0.01)
+    out = prebuild(rt, ev, [ccn_of(60), ccn_of(59)])
+    assert (out.built, out.skipped, out.failed, out.runs, out.cost_usd) == (0, 2, 0, 0, 0.0)
+    assert model.calls == []
+
+
 def test_the_prebuild_refuses_the_users_counter(store):
     ev = open_month(store)
     rt = user_runtime(BriefModel(), InMemoryAnswerCache())
@@ -345,12 +403,12 @@ def test_briefs_run_at_most_concurrency_at_a_time(store):
 # ----------------------------------------------------------------------------- which facilities
 
 
-def test_the_months_top_riskiest_then_the_books_riskiest(store):
+def test_the_books_riskiest_then_the_months_top_riskiest(store):
     ev = open_month(store)
     book = [ccn_of(3), ccn_of(55), "999999", ccn_of(2)]  # 55 is in the top 50; 999999 isn't scored
     ccns = asyncio.run(select_ccns(ev.tools, ev.source, top=50, book=book, book_top_n=2))
-    assert ccns[:50] == [ccn_of(i) for i in range(60, 10, -1)]  # by p, riskiest first
-    assert ccns[50:] == [ccn_of(3)]  # the book's top 2 are 55 (already in) and 3
+    assert ccns[:2] == [ccn_of(55), ccn_of(3)]  # the book's top 2 first, by p
+    assert ccns[2:] == [ccn_of(i) for i in range(60, 10, -1) if i != 55]  # then the month's, without 55 again
     assert len(set(ccns)) == len(ccns)
     assert asyncio.run(select_ccns(ev.tools, ev.source, top=0, book=[], book_top_n=10)) == []
 
@@ -359,7 +417,9 @@ def test_the_demo_book_file_loads_normalized(tmp_path):
     path = tmp_path / "book.yaml"
     path.write_text(yaml.safe_dump({"ccns": [" 01a193", "015009", "01A193"]}), encoding="utf-8")
     assert load_demo_book(path) == ["01A193", "015009"]
-    assert isinstance(load_demo_book("configs/demo_book.yaml"), list)  # the repo's file
+    demo = load_demo_book("configs/demo_book.yaml")  # the repo's file
+    assert len(demo) == len(set(demo)) >= 10
+    assert load_agents_settings().prebuild.book_top_n >= len(demo)  # every demo facility is pre-built
 
 
 def test_run_job_opens_the_current_month_and_caches_the_selection(store, tmp_path):
@@ -417,9 +477,11 @@ def test_the_cli_prints_one_summary_and_exits_0(tmp_path, monkeypatch):
         "cached_hit": 0,
         "fallback": 0,
         "failed": 0,
+        "skipped": 0,
         "runs": 2,
         "run_limit": 2 * (1 + s.limits.max_subagent_calls),
         "cost_usd": 0,
+        "spend_stop_usd": s.prebuild.spend_stop_usd,
     }
     assert f"prebuild-briefs {V}: 2 briefs: 2 built" in res.output
 

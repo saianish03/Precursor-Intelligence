@@ -120,7 +120,8 @@ def prebuild_briefs_command(
     """Cache Agent 1's overview brief of the month's riskiest facilities and of the demo book's riskiest, under the
     key a user request builds (L11). Run after build-evidence. Its runs have their own limit, never the users' daily
     cap; a cached brief is skipped and a fallback is never cached, so a rerun is cheap. Last stdout line: a JSON
-    summary. Exit 1 when a brief failed (a rerun retries only what isn't cached)."""
+    summary. Exit 1 when a brief failed (a rerun retries only what isn't cached); briefs the spend stop skipped are
+    listed, and exit 0."""
     import asyncio
     import json
 
@@ -164,6 +165,8 @@ def prebuild_briefs_command(
     typer.echo(summary.line())
     for ccn, why in sorted(summary.failures.items()):
         typer.echo(f"  failed {ccn}: {why}", err=True)
+    if summary.skipped_ccns:
+        typer.echo(f"  skipped by the spend stop: {' '.join(summary.skipped_ccns)}", err=True)
     typer.echo(json.dumps(summary.as_dict()))
     if summary.failed:
         raise typer.Exit(EXIT_ERROR)
