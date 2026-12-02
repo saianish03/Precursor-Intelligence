@@ -43,10 +43,12 @@ variable "vm_machine_type" {
   default     = "e2-highmem-4"
 }
 
+# CD's api image of f2374a5 on dev (#149, CD run 46784042423). A tag that isn't main-<sha> is deleted after 7 days once
+# 5 newer versions exist (modules/artifact_registry), so check it is still there before the merge, or take a newer one.
 variable "api_image_tag" {
   description = "precursor-api's first image: a tag of <artifact_registry_url>/api that CD has pushed (L8), the full git sha. Null = no Cloud Run service yet (infra/README.md, \"The API: first apply\"). Only the first revision uses it; deploy-api.yml (L9) owns the image after that."
   type        = string
-  default     = null
+  default     = "f2374a51c9e543971960b989ef6d356d854ae40e"
 
   validation {
     condition     = var.api_image_tag == null || can(regex("^(main-)?[0-9a-f]{40}$", var.api_image_tag))
@@ -54,10 +56,12 @@ variable "api_image_tag" {
   }
 }
 
+# PLACEHOLDER, replace before this merges: the real client ID, once it exists (gcp-bootstrap.md). This one passes the
+# validation below, but with it the service starts and refuses every sign-in (no Google token has this audience).
 variable "api_oauth_client_id" {
   description = "The OAuth client ID every Google ID token must be issued for: PI_API_OAUTH_CLIENT_ID, the same value as the React build's VITE_GOOGLE_CLIENT_ID. Not a secret. Required once api_image_tag is set."
   type        = string
-  default     = null
+  default     = "REPLACE_ME.apps.googleusercontent.com"
 
   validation {
     condition     = endswith(coalesce(var.api_oauth_client_id, ".apps.googleusercontent.com"), ".apps.googleusercontent.com")
