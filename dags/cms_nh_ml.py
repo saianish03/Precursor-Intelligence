@@ -5,25 +5,33 @@ Started by every `cms_nh_gold` event (a published, validated gold) or by hand. E
 with the run's `--run-id`, so the run folder is `ml/runs/<run id>/`. No business logic here: `decide` (monitoring/decide.py) picks the path and
 prints it; the branches only read it.
 
-    decide ─► go? ─► prepare ─► path ─┬─ RETUNE ─► tune ─────────────────────────────────────────────┐
-       │                              ├─ RETRAIN ─► train ─► evaluate ─► gate ─┐                       │
-       │                              ├─ PROMOTE ─► promote ───────────────────┤                       │
-       │                              └─ SCORE ────────────────────────────────┤                       ▼
-       │                                         score ─► scored? ─► publish ─► monitor ──────────► notify
-       │                                           └─────────────────────────────►┘
-       └─ (SKIP) ───────────────────────────────────────────────────────────────────────────────────────┘
+    decide ─► go? ─► prepare ─► path ─┬─ RETUNE ─► tune ─► tuned_train ─► tuned_evaluate ─► tuned_gate ─┐
+       │                              ├─ RETRAIN ─► train ─► evaluate ─► gate ─┐                          │
+       │                              ├─ PROMOTE ─► promote ───────────────────┤                          │
+       │                              └─ SCORE ────────────────────────────────┤                          ▼
+       │                                         score ─► scored? ─► publish ─► monitor ─► re-tune? ─► notify
+       │                                           └─────────────────────────────►┘    (retune_run)
+       └─ (SKIP) ──────────────────────────────────────────────────────────────────────────────────────────┘
 
 - SKIP stops after `decide` (its `ml_runs` row is written) and `notify` emails decide's summary. REFUSE is exit 2
   and fails the run (alert, no retry); gold not current is exit 1 (retried).
 - `score` skips without a champion (first run, awaiting Checkpoint ML-A); then `scored?` skips `publish`, so the
   asset `cms_nh_scores` is emitted only when scores were published. `monitor` and `notify` still run: `monitor`
   waits for `score` and `publish`, never for `scored?`, whose False skips every task directly after it.
-- RETUNE (`mode=retune` only, Phase 1) runs `tune` alone: its proposal and plots. `train` doesn't apply a proposal,
-  so a re-tune trains, gates and scores nothing (§12.2); a drift flag only asks a human for one.
-- `train`, `tune` and `evaluate` take the `heavy` pool's one slot (shared with gold's `build_gold`, §15.6), each
-  with a timeout a few times its measured time and no retry, so a hung fit alerts instead of holding the slot.
-- Alerts: a failed run emails through on_dag_failure; every finished run emails its summary (`notify`), which
-  says when the gate held, a signal flagged or a re-tune was requested (course §7.5).
+- RETUNE (§12.2, §13): `tune` writes the proposal, then the tuned challenger goes through `tuned_train`,
+  `tuned_evaluate` and `tuned_gate`, the same commands as the retrain path: the run's RETUNE decision makes `train`
+  and `evaluate` fit the proposal and `gate` judge it with no G5 tolerance and register it as a challenger only. A
+  re-tune scores and publishes nothing, so the champion, its scores and status/latest.json stay as they are.
+- A re-tune starts from `mode=retune`, or from monitor: when an `auto` run's monitor requests one (a drift, score
+  drift or performance flag), `retune_run` starts one follow-up `auto` run of this DAG; max_active_runs=1 makes it
+  wait for this one. Its decide finds the month's work done and the request open, and re-tunes. A re-tune runs no
+  monitor, so it never asks again, and decide re-tunes a gold run at most once.
+- `train`, `tune`, `evaluate` and the tuned `train` and `evaluate` take the `heavy` pool's one slot (shared with
+  gold's `build_gold`, §15.6), each with a timeout a few times its measured time and no retry, so a hung fit alerts
+  instead of holding the slot.
+- Alerts: a failed run emails through on_dag_failure; every finished run emails its summary (`notify`): monitor's,
+  the tuned gate's on a re-tune, or decide's. It says when the gate held, a signal flagged or a re-tune was
+  requested (course §7.5).
 - The run ends with `mirror_metadata` (data spec §0.6, §15.3), the metadata store's copy in BigQuery, so it has
   this run's `ml_runs` rows. It is the teardown of `start`, a no-op setup before `decide`, so a failed or skipped
   run is mirrored too and the mirror never decides the run's state (a failed mirror emails on its own). Only the
@@ -45,6 +53,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 from airflow.providers.standard.operators.empty import EmptyOperator
+from airflow.providers.standard.operators.trigger_dagrun import TriggerDagRunOperator
 from airflow.sdk import Asset, Param, dag, get_current_context, task
 from utils.alerts import on_dag_failure, on_mirror_failure
 from utils.pipeline_operator import (
@@ -62,6 +71,7 @@ GOLD, SCORES = Asset("cms_nh_gold"), Asset("cms_nh_scores")
 ML = "precursor-pipeline ml"
 DECISION_KEYS = ("decision", "proceed")  # tell the decision from a JSON log line
 SUMMARY_KEYS = ("decision", "flags", "retune_requested")  # monitor's summary
+GATE_KEYS = ("decision", "gate_outcome")  # gate's summary (the tuned challenger's, on a re-tune)
 # a hung fit must not hold the heavy pool (and, on the VM, the idle shutdown): a few times the measured times
 # on the ml-dev gold, ~10 min train, ~31 min tune (Optuna stops itself at 60), and evaluate's 5 reweighting fits
 TRAIN_TIMEOUT = timedelta(minutes=45)
@@ -159,6 +169,22 @@ def cms_nh_ml():
         execution_timeout=EVALUATE_TIMEOUT,
     )
     gate = run("gate", f"gate {MODE}")
+    # the tuned challenger: the same commands on the RETUNE path, which the run's decision makes the tuned ones
+    tuned_train = run(
+        "tuned_train",
+        f"train {MODE}",
+        pool=HEAVY_POOL,
+        retries=0,
+        execution_timeout=TRAIN_TIMEOUT,
+    )
+    tuned_evaluate = run(
+        "tuned_evaluate",
+        f"evaluate {MODE}",
+        pool=HEAVY_POOL,
+        retries=0,
+        execution_timeout=EVALUATE_TIMEOUT,
+    )
+    tuned_gate = run("tuned_gate", f"gate {MODE}", **with_output())
     promote = run("promote", "promote", **with_request)
     score = run("score", f"score {MODE}", trigger_rule=AFTER_ANY, **with_output())
 
@@ -170,13 +196,31 @@ def cms_nh_ml():
     publish = run("publish", f"publish {MODE}", outlets=[SCORES])
     monitor = run("monitor", "monitor", trigger_rule=AFTER_ANY, **with_output())
 
+    # False skips only `retune_run`: notify still emails this run's summary
+    @task.short_circuit(retries=0, ignore_downstream_trigger_rules=False)
+    def retune_requested(output: str | list[str] | None) -> bool:
+        """An automatic run whose monitor asked for a re-tune starts the follow-up run that re-tunes (§12.2)."""
+        mode = get_current_context()["params"]["mode"]
+        return mode == "auto" and bool(last_json_object(output, SUMMARY_KEYS)["retune_requested"])
+
+    # retries=0: a retried trigger could start a second run. No wait: max_active_runs=1 queues it behind this one
+    retune_run = TriggerDagRunOperator(
+        task_id="retune_run",
+        trigger_dag_id="cms_nh_ml",
+        conf={"mode": "auto"},
+        wait_for_completion=False,
+        retries=0,
+    )
+
     @task(retries=0, trigger_rule="none_failed")
     def notify() -> None:
-        """Email the run's summary: monitor's, or decide's when the run skipped or only re-tuned (§12.3)."""
+        """Email the run's summary: monitor's, the tuned gate's on a re-tune, or decide's on a SKIP (§12.3)."""
         context = get_current_context()
         ti = context["ti"]
         output, keys = ti.xcom_pull(task_ids="monitor"), SUMMARY_KEYS
-        if output is None:  # SKIP or RETUNE: monitor never ran
+        if output is None:  # RETUNE or SKIP: monitor never ran
+            output, keys = ti.xcom_pull(task_ids="tuned_gate"), GATE_KEYS
+        if output is None:  # SKIP, or a re-tune that stopped before its gate
             output, keys = ti.xcom_pull(task_ids="decide"), DECISION_KEYS
         send(
             *ml_run_alert(context["dag"].dag_id, context["run_id"], last_json_object(output, keys))
@@ -185,13 +229,15 @@ def cms_nh_ml():
     branch = path(decide.output)
     is_scored = scored(score.output)
     go(decide.output) >> prepare >> branch >> [tune, train, promote, score]
+    tune >> tuned_train >> tuned_evaluate >> tuned_gate
     train >> evaluate >> gate >> score
     promote >> score
     score >> is_scored >> publish
     # not after `scored`: a False short-circuit skips every task directly after it, monitor too (#73 B1)
     [publish, score] >> monitor
+    retune_requested(monitor.output) >> retune_run
     summary = notify()
-    [decide, monitor, tune] >> summary
+    [decide, monitor, tuned_gate, retune_run] >> summary
     # a no-op setup and the mirror as its teardown: it runs once every task is done (failed, skipped or not) and,
     # unlike a plain all_done leaf, never decides the run's state
     start = EmptyOperator(task_id="start")

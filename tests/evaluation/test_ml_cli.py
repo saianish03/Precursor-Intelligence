@@ -43,6 +43,9 @@ def test_evaluate_then_gate_without_tracking(trained, monkeypatch, capsys, tmp_p
     summary, out = last_json(capsys)
     assert summary["action"] == "hold" and summary["version"] is None
     assert "G7" in out
+    # what the run's email reads on a re-tune (dags/cms_nh_ml.py notify): the decision, its month and the outcome
+    assert (summary["decision"], summary["v"]) == ("RETRAIN", None)  # a manual gate: no decide
+    assert summary["gate_outcome"] == ("pass" if summary["passed"] else "hold")
 
 
 def test_gate_before_evaluate_is_a_data_refusal(trained, monkeypatch, capsys, tmp_path):

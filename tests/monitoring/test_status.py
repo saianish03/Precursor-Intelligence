@@ -48,7 +48,7 @@ def test_without_a_champion_the_status_says_awaiting_checkpoint_ml_a(trained):
     assert enforcement & set(out.psi["skew"])
 
 
-def test_a_drifting_key_feature_asks_a_human_to_retune_and_auto_never_does(trained):
+def test_a_drifting_key_feature_requests_a_retune_for_its_gold_run(trained):
     with_key_features(trained, ["sev_points_12m", "hprd_total"])
     strict = trained.cfg.model_copy(
         update={"monitor": trained.cfg.monitor.model_copy(update={"feature_psi_max": -1.0})}
@@ -61,11 +61,14 @@ def test_a_drifting_key_feature_asks_a_human_to_retune_and_auto_never_does(train
     rows = trained.meta().read("ml_runs")
     [row] = [r for r in rows if r["action"] == "monitor"]
     assert row["retune_requested"] is True
+    # decide's automatic re-tune keys on the request's gold run (test_decide covers once per gold run)
+    assert row["gold_run_id"]
     decision, _ = decision_for(
         mode="auto",
         v="2026-10",
         v_labels="2026-10",
         dataset_version="dv",
+        gold_run_id=row["gold_run_id"],
         verified=True,
         allow_unverified=True,
         recipe_hash="r",
@@ -74,7 +77,9 @@ def test_a_drifting_key_feature_asks_a_human_to_retune_and_auto_never_does(train
         last_scored=None,
         rows=rows,
     )
-    assert decision != "RETUNE"  # Phase 1: only mode=retune re-tunes, so a request can't loop
+    assert (
+        decision == "RETRAIN"
+    )  # this recipe never retrained here: the month's own work comes first
 
 
 def test_skew_alone_alerts_without_a_retune(trained):

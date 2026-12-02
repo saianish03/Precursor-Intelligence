@@ -12,8 +12,24 @@ from precursorintelligence.monitoring.decide import decision_for, run_decide
 from precursorintelligence.training import GoldPinError
 from precursorintelligence.training.contracts import RunPaths
 
-GOLD = {"v": "2026-10", "v_labels": "2026-10", "dataset_version": "dv1", "verified": True}
+GOLD = {
+    "v": "2026-10",
+    "v_labels": "2026-10",
+    "dataset_version": "dv1",
+    "verified": True,
+    "gold_run_id": "gr1",
+}
 RECIPE, GOLD_SHA = "r1", "g1"
+
+
+def request(id_, gold_run_id="gr1", requested=True):
+    """monitor's row: its re-tune request for the gold run it scored (§12.2)."""
+    return {
+        "id": id_,
+        "action": "monitor",
+        "gold_run_id": gold_run_id,
+        "retune_requested": requested,
+    }
 
 
 def gate_row(id_, decision="RETRAIN", **kw):
@@ -68,10 +84,19 @@ DONE = [gate_row(1), published_row(2)]
         ({"rows": DONE, "verified": False, "allow": False}, "REFUSE"),
         ({"rows": DONE, "verified": False, "allow": True}, "SKIP"),
         ({"rows": DONE, "mode": "retune"}, "RETUNE"),
+        ({"rows": [*DONE, request(3)]}, "RETUNE"),  # monitor asked for this gold run (§12.2)
         (
-            {"rows": [*DONE, {"id": 3, "action": "monitor", "retune_requested": True}]},
+            {"rows": [*DONE, request(3), gate_row(4, decision="RETUNE", gold_run_id="gr1")]},
             "SKIP",
-        ),  # a drift request asks a human: Phase 1 never re-tunes on its own
+        ),  # already re-tuned for this gold run: never twice
+        (
+            {"rows": [*DONE, request(3, gold_run_id="gr0")]},
+            "SKIP",
+        ),  # a request for an older gold run
+        ({"rows": [*DONE, request(3, requested=False)]}, "SKIP"),
+        ({"rows": [request(3)]}, "RETRAIN"),  # the month's normal work comes first
+        ({"rows": [gate_row(1), request(3)]}, "SCORE"),
+        ({"rows": [*DONE, request(3)], "mode": "score_only"}, "SCORE"),
         ({"rows": DONE, "mode": "retrain"}, "RETRAIN"),
         ({"rows": []}, "RETRAIN"),  # first run
         ({"rows": [gate_row(1, recipe_hash="old")]}, "RETRAIN"),  # new code or config

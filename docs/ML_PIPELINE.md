@@ -71,7 +71,7 @@ of a run's files live in `ml/runs/<run id>/` (GCS, `ml-dev/` prefix). The number
 
 | Step | Stage | Command | Built in | Writes |
 |---|---|---|---|---|
-| 1 | Decide and pin | `ml decide` | W6, W0 | `decision.json`: RETRAIN, SCORE, SKIP (or by hand RETUNE, PROMOTE); the pinned gold run |
+| 1 | Decide and pin | `ml decide` | W6, W0 | `decision.json`: RETRAIN, SCORE, SKIP, RETUNE (monitor's request, or by hand), or by hand PROMOTE; the pinned gold run |
 | 2 | Prepare | `ml prepare` | W0 | `input/` (pinned gold copy, manifest with sha256s), `windows.json`, `frames/` |
 | 3 | Train and select | `ml train` | W1 | `models/eval/<candidate>/`, `models/refit/<chosen>/`, `oof/`, `selection.json`, `train.json`; one MLflow run |
 | 4 | Evaluate | `ml evaluate` | W2 | `evaluation.json`, `report/*.png`, `slices.csv`, `shap_mean_abs.csv`; one MLflow run |
@@ -83,18 +83,18 @@ of a run's files live in `ml/runs/<run id>/` (GCS, `ml-dev/` prefix). The number
 **Paths through the DAG** (`decide` chooses, the branches only read its output):
 
 ```
-decide ─► prepare ─┬─ RETUNE ─► tune ───────────────────────────────────────────────────┐
-   │               ├─ RETRAIN ─► train ─► evaluate ─► gate ─┐                           │
-   │               ├─ PROMOTE ─► promote ───────────────────┤                           ▼
-   │               └─ SCORE ────────────────────────────────┴─► score ─► publish ─► monitor ─► notify
-   └─ SKIP ─────────────────────────────────────────────────────────────────────────────────────┘
+decide ─► prepare ─┬─ RETUNE ─► tune ─► tuned train ─► tuned evaluate ─► tuned gate ──────────────────┐
+   │               ├─ RETRAIN ─► train ─► evaluate ─► gate ─┐                                         │
+   │               ├─ PROMOTE ─► promote ───────────────────┤                                         ▼
+   │               └─ SCORE ────────────────────────────────┴─► score ─► publish ─► monitor ─► re-tune? ─► notify
+   └─ SKIP ───────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 | Mode (DAG param) | What `decide` does |
 |---|---|
-| `auto` (the asset trigger) | **RETRAIN** when new matured labels or a new recipe (code or `ml.yaml`) arrive; **SCORE** when only a new month of features arrives; **SKIP** when nothing is new. Never re-tunes or promotes |
+| `auto` (the asset trigger) | **RETRAIN** when new matured labels or a new recipe (code or `ml.yaml`) arrive; **SCORE** when only a new month of features arrives; **SKIP** when nothing is new; **RETUNE** when monitor requested a re-tune for this gold run and none ran yet (the follow-up run the DAG starts). Never promotes |
 | `retrain`, `score_only` | forces that path |
-| `retune` | runs `tune` alone (a proposal and the sensitivity plots); nothing is trained, gated or promoted in Phase 1 |
+| `retune` | tunes (a proposal and the sensitivity plots), then trains, evaluates and gates the tuned challenger: registered as `@challenger` only, nothing scored |
 | `promote` + `version` + `reason` | moves `@champion` to that version: Checkpoint ML-A, or a rollback to any earlier version |
 
 `train`, `tune` and `evaluate` share the Airflow pool `heavy` (one slot, also taken by gold's build) with timeouts
@@ -316,8 +316,9 @@ decision is revisited every month.
   - `tune-phase1-1` (CLI, 120 features, 889 s): best CV PR-AUC **0.5112**; trials 0.509 to 0.511.
   - `p1-retune-1` (the DAG's `mode=retune`, 119 features, 11 min): best **0.5111** (trial 22); trials 0.5091 to 0.5111 (median 0.5104). Its best: learning rate 0.076, 112 leaves, depth 3, 146 trees, LR `C` 1.0.
 - **Output and decision:** `tuning/tuning_proposal.yaml`, ready to paste into `ml.yaml`, but applied only through a
-  reviewed PR (ML-19). The gain over the current parameters is within noise, so PR #49's parameters stay. In Phase 1 a
-  re-tune runs only by hand (`mode=retune`); a drift flag emails a request for one.
+  reviewed PR (ML-19). The gain over the current parameters is within noise, so PR #49's parameters stay. Since item 8
+  (Phase 2) a drift flag's request also starts a follow-up run that re-tunes, and every re-tune trains and gates a
+  tuned challenger, registered as `@challenger` only (spec §12.2, §13).
 
 ---
 
@@ -467,7 +468,7 @@ docker compose exec airflow-scheduler airflow dags trigger cms_nh_ml \
   --conf '{"mode": "promote", "version": 1, "reason": "ML-A approved by <name> after reading model_card.md"}'
 ```
 `retrain` → train, evaluate and gate (the first version becomes `@challenger`); `promote` → the champion scores,
-publishes and is monitored. A rollback is the same `promote` with an earlier version; `retune` runs the tuning alone.
+publishes and is monitored. A rollback is the same `promote` with an earlier version; `retune` tunes and gates a tuned challenger (never promoted).
 
 ---
 
@@ -547,7 +548,7 @@ recipients are redacted. Click a screenshot for the full size.
 - **Unverified gold is allowed** (`allow_unverified: true`, tagged on every run) until the data spec's §11
   verification gate exists.
 - **Phase 2:** MLflow and the ML DAG on the GCP VM (the registry starts fresh there); BigQuery publish; the tuned
-  challenger and an automatic re-tune; the performance trend and score drift in monitoring (built in #120); per-state empirical-Bayes
+  challenger and an automatic re-tune (item 8); the performance trend and score drift in monitoring (built in #120); per-state empirical-Bayes
   shrinkage and `state` in G7(a) with Benjamini-Hochberg (built in #123); MLflow authentication (the UI is local only today); the API, the four agents and the dashboard.
 - **States differ most** in calibration; they are compared with the champion (G7(a)) and reported shrunk, not gated in
   absolute terms.

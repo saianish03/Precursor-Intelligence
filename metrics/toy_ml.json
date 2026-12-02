@@ -20,9 +20,12 @@
     "action": "promote",
     "alias": "champion",
     "champion_version": 1,
+    "decision": "RETRAIN",
     "failed_gates": [],
+    "gate_outcome": "pass",
     "ml_run_id": "toy-ml",
     "passed": true,
+    "v": "2026-10",
     "version": 1
   },
   "monitor": {
