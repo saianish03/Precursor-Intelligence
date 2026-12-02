@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import get_args
 
 import pytest
@@ -10,6 +11,7 @@ from pydantic import ValidationError
 from precursorintelligence.agents.errors import ModelRetry
 from precursorintelligence.agents.facility_investigation import (
     AGENT,
+    DEEPER,
     MAX_LOWERS,
     MAX_RAISES,
     SECTIONS,
@@ -226,11 +228,46 @@ def test_a_missing_repeated_extra_or_overlong_part_goes_back_to_the_model(update
         check_structure(brief(**update), None)
 
 
+@pytest.mark.parametrize(
+    ("question_type", "title", "chars"),
+    [("citations", "Recent citations", 2000), ("penalties", "Penalties", 1400)],
+)
+def test_the_asked_about_section_may_go_into_more_depth(question_type, title, chars):
+    long = sections(**{title: "x" * chars})
+    check_structure(brief(question_type=question_type, sections=long), None)
+    with pytest.raises(ModelRetry, match=f"the section {title!r} is {chars} characters"):
+        check_structure(brief(question_type="overview", sections=long), None)
+    with pytest.raises(ModelRetry, match="the limit is"):
+        check_structure(
+            brief(question_type=question_type, sections=sections(**{title: "x" * (chars + 1)})),
+            None,
+        )
+
+
+def test_the_other_sections_stay_short_when_one_is_asked_about():
+    with pytest.raises(ModelRetry, match="the limit is 800"):
+        check_structure(
+            brief(question_type="citations", sections=sections(Penalties="x" * 801)), None
+        )
+
+
 # ----------------------------------------------------------------------------- F2: the prompt
 
 
-def test_the_prompt_loads_at_version_1():
-    assert load_prompt(AGENT).version == 1
+def test_the_prompt_loads_at_version_2():
+    assert load_prompt(AGENT).version == 2
+
+
+def test_the_prompt_says_the_tools_take_no_ccn_and_what_is_already_given():
+    text = load_prompt(AGENT).instructions
+    assert "for the CCN" not in text
+    assert "already in the evidence block" in text
+
+
+def test_the_prompt_states_the_section_limits_the_checks_use():
+    text = load_prompt(AGENT).instructions
+    for title, limits in [*SECTIONS.items(), *DEEPER.values()]:
+        assert re.search(rf"\b{limits.max_chars}\b", text), title
 
 
 def test_the_prompt_says_decile_1_is_the_riskiest():

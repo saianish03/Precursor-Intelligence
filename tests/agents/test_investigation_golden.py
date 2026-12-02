@@ -81,21 +81,26 @@ def test_the_long_history_case_is_longer_than_a_fallback_section_lists():
 def test_the_golden_set_passes_offline(method):
     rep = run(method=method)
     assert rep["passed"], markdown(rep)
-    assert rep["prompt_version"] == 1 and rep["mode"] == "offline"
+    assert rep["prompt_version"] == 2 and rep["mode"] == "offline"
     assert {row["metric"] for row in rep["metrics"]} == set(SUITE.metrics)
 
 
-def test_a_wrong_first_answer_fails_its_metric_after_the_retry():
-    # one problem only (a percent no record holds, B4): an answer with several is recorded as one "The answer has N
-    # problems" entry, which the harness's metrics don't attribute to a check yet
+def test_a_wrong_first_answer_fails_its_metrics_after_the_retry():
+    # several problems in one answer (a percent no record holds, B4, and every driver flipped, B5): each is counted
     golden = GOLDEN.model_copy(deep=True)
     first = golden.cases[0]
     right = first.replies[-1].answer
     assert right is not None and "91%" in right["summary"]
-    wrong = {**right, "summary": right["summary"].replace("91%", "13%")}
+    flipped = {"raises": "lowers", "lowers": "raises"}
+    wrong = {
+        **right,
+        "summary": right["summary"].replace("91%", "13%"),
+        "drivers": [{**d, "direction": flipped[d["direction"]]} for d in right["drivers"]],
+    }
     golden.cases[0] = first.model_copy(
         update={"replies": [*first.replies[:-1], Reply(answer=wrong), first.replies[-1]]}
     )
     rep = run(golden)
-    numbers = next(row for row in rep["metrics"] if row["metric"] == "numeric_consistency")
-    assert numbers["failing"] == [first.id]
+    failing = {row["metric"]: row["failing"] for row in rep["metrics"]}
+    assert failing["numeric_consistency"] == [first.id]
+    assert failing["driver_direction"] == [first.id]

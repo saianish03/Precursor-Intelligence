@@ -45,9 +45,8 @@ def make_tools(case: Case, suite_dir: Path) -> Replay:
     tools = RecordedInvestigation(
         evidence=cast(EvidenceTools, recorded), ccn=case.input["ccn"], ledger=recorded.ledger
     )
-    return cast(
-        Replay, tools
-    )  # its ledger is read-only (a frozen dataclass); the harness only reads it
+    # its ledger is read-only (a frozen dataclass); the harness only reads it
+    return cast(Replay, tools)
 
 
 SUITE = Suite(

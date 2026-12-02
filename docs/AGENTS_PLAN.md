@@ -192,7 +192,7 @@ Not needed: LangGraph and LangChain's `create_agent` (the runner's own small loo
 | ID | Task | Done when |
 |---|---|---|
 | F1 | `InvestigationBrief`: risk (probability, decile and percentile; the band too once B8's band table is switched on), the top raising and lowering drivers, recent citations and penalties as evidence, "what to look at", data-as-of and the caveat | the model and the fallback both fill it |
-| F2 | `configs/prompts/facility_investigation.yaml` v1 | the prompt is reviewed by `agent-reviewer` |
+| F2 | `configs/prompts/facility_investigation.yaml` v2 (v1 had the model fetch the gathered score, citations and penalties again, "for the CCN", though the tools take none); the section a `question_type` asks about has a longer limit (`DEEPER`) | the prompt is reviewed by `agent-reviewer` |
 | F3 | The agent with E3's tools, plus Agent 2 as a tool for regulation quotes. Its input is a CCN and a `question_type` from a fixed list, never free text, so user requests hit L11's pre-built cache keys. The model calls the tools in a loop that ends on `final_answer` (A3) | unit tests on the scripted chat model pass, including the fallback |
 | F4 | A golden set of about 40 facilities (high, mid, low risk; with and without recent citations; one closed facility) with recorded tool outputs in `evals/facility_investigation/` | the evaluation targets are met |
 
