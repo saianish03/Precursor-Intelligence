@@ -11,6 +11,7 @@ name: Deploy API
 # tab's button needs this file on the default branch, main):
 #   gh workflow run deploy-api.yml --ref dev                  # dev's newest commit with images, i.e. its last green CD run
 #   gh workflow run deploy-api.yml --ref dev -f sha=<sha>     # a given commit of dev, e.g. to roll back
+#   gh workflow run deploy-api.yml --ref main -f sha=<sha>    # main's releases (image api:main-<sha>): use the image's branch
 # The run's branch decides which commits it may deploy, and only runs on dev and main can log in as sa-api-deployer.
 on:
   workflow_dispatch:
@@ -32,11 +33,14 @@ defaults:
   run:
     shell: bash # -eo pipefail
 
-# One deploy at a time, never cancelled halfway: two at once would each move the traffic to whichever revision came
-# last. GitHub keeps one pending run per group, so a third dispatch replaces a second that is still waiting (start it
-# again once the first has finished). A dry run stays out of the group.
+# The group `terraform`, shared with terraform.yml's applies and deploy.yml: one at a time, never cancelled halfway.
+# This workflow changes a Terraform-managed resource (google_cloud_run_v2_service.api), so an apply and an API deploy
+# must not race on the service (a newer revision mid-run, or a conflict on its generation); two deploys at once would
+# each move the traffic to whichever revision came last. GitHub keeps one pending run per group and a newer one
+# replaces it: a queued deploy can cancel a queued apply, and the reverse (rerun whichever shows as cancelled), as
+# for deploy.yml. A dry run, or a dispatch from anything but dev or main (it fails its first step), stays out.
 concurrency:
-  group: ${{ github.event_name == 'workflow_dispatch' && 'deploy-api' || format('deploy-api-{0}', github.run_id) }}
+  group: ${{ github.event_name == 'workflow_dispatch' && contains(fromJSON('["refs/heads/dev", "refs/heads/main"]'), github.ref) && 'terraform' || format('deploy-api-{0}', github.run_id) }}
   cancel-in-progress: false
 
 env:
@@ -208,3 +212,20 @@ jobs:
             gcloud run services update-traffic "$SERVICE" --project "$PROJECT" --region "$REGION" --remove-tags "$old" --quiet \
               || echo "::warning::couldn't remove the old tags $old (the deploy itself succeeded)"
           fi
+
+      # `gcloud run deploy --no-traffic` first turns "latest" into a pin on the revision that was latest, and only the
+      # last step's --to-latest undoes that. So a run that fails after the deploy leaves the old revision serving
+      # (safe) but pinned: a later Terraform change to the service then makes a revision with 0% of the traffic, and
+      # the apply is green (traffic is in ignore_changes). Say so. Not an automatic --to-latest: if this run's revision
+      # became ready, "latest" would send the traffic to it untested.
+      - name: Say where the traffic is
+        if: failure() && github.event_name == 'workflow_dispatch'
+        run: |
+          svc=$(gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" --format=json 2> /dev/null) || exit 0
+          if jq -e '[.spec.traffic[]? | select(.latestRevision == true and (.percent // 0) > 0)] | length > 0' <<< "$svc" > /dev/null; then
+            echo "Traffic still follows 'latest': nothing pinned by this failed run" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          served=$(jq -r '[.status.traffic[]? | select((.percent // 0) > 0) | "\(.revisionName // "LATEST")=\(.percent)"] | join(",")' <<< "$svc")
+          echo "::error title=Traffic is pinned::the service serves $served and doesn't follow 'latest': a Terraform change to it won't reach users until a deploy succeeds. Fix the cause and run this workflow again."
+          echo "Traffic after this failed run: \`$served\` (pinned, not on 'latest')" >> "$GITHUB_STEP_SUMMARY"
