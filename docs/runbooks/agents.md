@@ -57,15 +57,39 @@ gh run watch "$(gh run list --workflow deploy-api.yml --limit 1 --json databaseI
 From `main` the same way (`--ref main`), once `main` has the workflow. The run's summary names the commit, the image,
 the revision and its URL.
 
-- **Before the first deploy:** the service must exist (`infra/README.md`, "The API: first apply": `api_image_tag`
-  set), and the apply of this workflow's Terraform (`sa-api-deployer` and its grants) must have run. The `run.developer`
-  grant is on the service itself, so it only exists once the service does.
+**Which `--ref`:** the branch the running image came from. `.../api:main-<sha>` → `--ref main -f sha=<sha>` (the sha
+without `main-`); `.../api:<sha>` → `--ref dev`. Once `dev` is fast-forwarded to `main` for the demo (D17), that is
+`main`: with `--ref dev` the run picks `api:<sha>`, which the registry's cleanup deletes (section 2), not the
+`api:main-<sha>` it keeps. The same holds for sections 2 and 3.
+
+- **Before the first deploy**, in this order (`infra/README.md`, "The API: first apply"):
+  1. the allowlist secret's first version (section 3, step 2). `api-email-allowlist` has no version until then, and
+     the service reads it at `version = "latest"`, so a revision created before it exists fails to start;
+  2. the one-line PR that sets `api_image_tag` **and** `api_oauth_client_id` (required together), and its apply, which
+     creates the service;
+  3. the apply of this workflow's Terraform (`sa-api-deployer` and its grants). The `run.developer` grant is on the
+     service itself, so it only exists once the service does: if this PR's apply ran first, the next apply after step 2
+     adds it;
+  4. then `deploy-api.yml`.
+- **Check with a signed-in call** after the first real deploy, and after any change to the service's environment
+  variables: open the facility view in the app, or
+  `curl -H "Authorization: Bearer <ID token>" "$URL/api/v1/status"`. The smoke test only reaches `/api/v1/health`
+  and `/`, which need no sign-in and read no evidence, corpus, Vertex or cache, so a wrong `PI_API_ENV` (#146 adds
+  `PI_API_ENV=prod`; without it every search is a 500), a wrong bucket or a missing grant on `sa-api` passes it. Until
+  the cached-brief check exists (the TODO in the workflow), this call is that check.
+- **A failed run after "Deploy with no traffic" leaves the traffic pinned** to the old revision. `--no-traffic` turns
+  "latest" into a pin on the revision that was latest, and only the last step puts "latest" back. The old revision
+  keeps serving, which is safe, but a later Terraform change to the service gets 0% of the traffic until a deploy
+  succeeds. The run's last step, "Say where the traffic is", reports it ("Traffic is pinned"). Fix the cause and run
+  the workflow again.
 - **A failed smoke test leaves the traffic where it was.** The new revision stays at 0%, reachable at the tagged URL in
   the run's summary for debugging (its logs: section 5). Nothing needs undoing; deploy a fixed commit.
 - **"the newest revisions are ..., not ...":** something made a newer revision during the run, most likely a
   Terraform apply that changed the service (an environment variable, scaling). The traffic wasn't moved. Run the
   workflow again once the apply has finished.
-- **One deploy at a time.** A second dispatch waits for the first; a third replaces a second that is still waiting.
+- **One at a time, with Terraform too.** A dispatch joins the group `terraform` that `terraform.yml`'s applies and
+  `deploy.yml` share, so it waits for a running apply and the reverse. GitHub keeps one pending run per group: a queued
+  deploy can replace a queued apply or deploy, and the reverse. Rerun whichever shows as cancelled.
 - **A Terraform change to the service** (scaling, resources, environment variables, the probe) makes a new revision
   with the image that's running, and since the traffic follows "latest" it gets the traffic straight away, untested by
   this workflow (the startup probe still guards it). Check the health URL after such an apply.
@@ -74,7 +98,7 @@ the revision and its URL.
 A rollback is a deploy of an older commit: a new revision of the old image, through the same smoke test.
 ```bash
 gcloud run revisions list --service $SERVICE --project $PROJECT --region $REGION --limit 10   # the sha is in each name
-gh workflow run deploy-api.yml --ref dev -f sha=<the previous good sha>
+gh workflow run deploy-api.yml --ref dev -f sha=<the previous good sha>    # --ref main if it ran api:main-<sha> (section 1)
 ```
 - **The registry keeps** each image's 5 newest versions, and deletes any other version once it is older than 7 days.
   `main`'s releases (`api:main-<sha>`) are kept whatever their age, which is why a deploy on `main` prefers that tag.
@@ -96,15 +120,16 @@ revision. Email addresses stay out of this public repository, so the list lives 
    ```bash
    gcloud secrets versions access latest --secret=api-email-allowlist --project=$PROJECT
    ```
+   **The first time**, the secret has no version and this fails: skip to step 2 with the whole list.
 2. **Add the whole list again** with the new email (comma-separated, no spaces, no trailing newline). Anyone with
-   Editor can do this:
+   Editor can do this. `read` keeps the emails out of the shell history; paste the list at its prompt:
    ```bash
-   printf %s "<email1>,<email2>,<new email>" | gcloud secrets versions add api-email-allowlist --data-file=- --project=$PROJECT
+   read -r list && printf %s "$list" | gcloud secrets versions add api-email-allowlist --data-file=- --project=$PROJECT
    ```
 3. **Deploy the running commit again**, which makes a new revision that reads the new version:
    ```bash
-   gcloud run services describe $SERVICE --project $PROJECT --region $REGION --format='value(spec.template.spec.containers[0].image)'   # .../api:<sha>
-   gh workflow run deploy-api.yml --ref dev -f sha=<that sha>
+   gcloud run services describe $SERVICE --project $PROJECT --region $REGION --format='value(spec.template.spec.containers[0].image)'   # .../api:<sha> or .../api:main-<sha>
+   gh workflow run deploy-api.yml --ref dev -f sha=<that sha>     # --ref main for api:main-<sha> (section 1, "Which --ref")
    ```
 4. **Check:** the user signs in. A 403 "not on the allowlist" means the old revision still served the request
    (check the run moved the traffic) or the email differs (case doesn't matter; a Google Workspace alias does).
@@ -170,7 +195,9 @@ stay in Cloud Logging (30 days by default).
   gcloud storage cat "gs://precursor-intel-mlops-agents-cache/counter/$(date -u +%F).json"   # {"day", "runs", "cost_usd", "ops"}
   gcloud storage ls gs://precursor-intel-mlops-agents-cache/counter/                         # the last 45 days
   ```
-- **From the logs**, the model cost of the last day (each model call's estimate; `$base` as in section 5):
+- **From the logs**, the model cost of the last day (each model call's estimate; `$base` as in section 5). Agent 2
+  (#146, Pydantic AI) writes only `agent_run` lines until it's ported, with its cost in their `cost_usd`, so this
+  total leaves its searches out (as does #142's "Cost per day" chart and spend alert); the counter above includes them:
   ```bash
   gcloud logging read "$base AND jsonPayload.event=\"llm_call\"" --project $PROJECT --freshness 1d \
     --format='value(jsonPayload.cost_usd)' | awk '{s += $1} END {printf "%d calls, $%.4f\n", NR, s}'
@@ -194,6 +221,7 @@ stay in Cloud Logging (30 days by default).
 | 429 for everyone | the day's run cap or spend stop is reached (UTC day) | section 6 for the counter; section 4 to raise it, or wait for 00:00 UTC |
 | 503 on LLM calls | the daily counter can't be reached or kept losing the race (D3), or Google's sign-in certificates can't be fetched | the `severity>=ERROR` logs (section 5); a burst is throttled by GCS's one write a second per object |
 | A deploy stops at "Deploy with no traffic" | the image is missing, or the revision didn't pass its startup probe | the run's log; the revision's logs (section 5) |
+| A Terraform change to the service has no effect | the traffic is pinned since a failed deploy (section 1) | run `deploy-api.yml` again; `gcloud run services describe` shows whether `spec.traffic` has `latestRevision: true` |
 | A deploy fails at "Pick and check the commit" | the sha isn't on the branch, or is older than L8 | deploy a commit of that branch that CD built |
 | `PERMISSION_DENIED` in the workflow | the login isn't from `deploy-api.yml` on `dev` or `main`, or a grant is missing | `infra/README.md`, "Which workflow can act as which account"; the grants on `sa-api-deployer` in `infra/terraform/envs/prod/main.tf` |
 | Vertex errors (403, 404, 429) in `llm_call` lines | see `vertex-l4.md`, "Troubleshooting" | |
