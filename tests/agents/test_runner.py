@@ -9,7 +9,7 @@ import asyncio
 import json
 import re
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from datetime import date
 from typing import Annotated, Any, Literal
@@ -230,7 +230,7 @@ def test_a_validated_answer_is_returned_cached_and_counted(tmp_path):
     assert asyncio.run(rt.counter.usage(DAY)).cost_usd == pytest.approx(out.cost_usd)
     assert [line.outcome for line in hooks.lines] == ["answered"]
     assert hooks.lines[0].prompt_version == 1
-    assert hooks.spans == ["agent.demo"]
+    assert hooks.spans == ["agent.demo", "model.call", "tool.get_score", "model.call"]
 
 
 def test_the_loop_offers_the_answer_as_a_tool_and_ends_when_the_model_calls_it(tmp_path):
@@ -1040,10 +1040,8 @@ class SwallowingSpans(Hooks):
 
     @contextmanager
     def span(self, name: str, attributes: dict[str, Any]) -> Iterator[Any]:
-        try:
+        with suppress(Exception):
             yield None
-        except Exception:
-            pass
 
 
 def test_a_span_hook_cant_swallow_the_runs_error(tmp_path):

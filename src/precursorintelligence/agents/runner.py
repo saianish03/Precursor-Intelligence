@@ -340,7 +340,9 @@ def _safe_span(hooks: RunHooks, name: str, attributes: dict[str, Any]) -> Iterat
     except BaseException as exc:
         if manager is not None:
             try:
-                manager.__exit__(type(exc), exc, exc.__traceback__)  # its return value can't swallow exc
+                manager.__exit__(
+                    type(exc), exc, exc.__traceback__
+                )  # its return value can't swallow exc
             except Exception as hook_exc:
                 if hook_exc is not exc:
                     _hook_failed("span")
@@ -673,14 +675,23 @@ async def _run_tool(
     args = dict(call["args"])
     if _takes_deps(tool):
         args[DEPS_ARG] = deps
-    try:
-        result = await asyncio.wait_for(tool.ainvoke(args), timeout=_tool_timeout(tool, settings))
-    except (ModelRetry, ToolInputError) as exc:
-        # a bad argument from the model (ToolInputError: e.g. a malformed CCN) is the model's to fix
-        return ToolMessage(content=str(exc), tool_call_id=call_id, name=name, status="error")
-    except ValidationError as exc:
-        content = f"Invalid arguments for {name}: {exc}"
-        return ToolMessage(content=content, tool_call_id=call_id, name=name, status="error")
+    # C1: one span per tool call, under the run's span (a nested run's span goes under this one). Only the tool's
+    # name and the run's ids: never its arguments or its result. A name the model made up gets no span
+    attrs = {"tool": name, "agent": deps.agent, "request_id": deps.request_id}
+    with _safe_span(deps.runtime.hooks, f"tool.{name}", attrs) as span:
+        try:
+            result = await asyncio.wait_for(
+                tool.ainvoke(args), timeout=_tool_timeout(tool, settings)
+            )
+        except (ModelRetry, ToolInputError) as exc:
+            # a bad argument from the model (ToolInputError: e.g. a malformed CCN) is the model's to fix
+            span.set_attribute("outcome", "retry")
+            return ToolMessage(content=str(exc), tool_call_id=call_id, name=name, status="error")
+        except ValidationError as exc:
+            span.set_attribute("outcome", "invalid_arguments")
+            content = f"Invalid arguments for {name}: {exc}"
+            return ToolMessage(content=content, tool_call_id=call_id, name=name, status="error")
+        span.set_attribute("outcome", "ok")
     deps.ledger.record(result)
     return ToolMessage(content=data_block(name, result), tool_call_id=call_id, name=name)
 
@@ -879,15 +890,27 @@ async def _converse(
                 error=error,
             )
 
-        try:
-            answer = await runtime.model.ainvoke(messages, bind)
-        except ModelCallFailed as exc:
-            _safe_hook(
-                "call",
-                runtime.hooks.call,
-                call_log(settings.model.primary, None, 0, f"{type(exc).__name__}: {exc}"),
-            )
-            raise
+        # C1: one span per model call, under the run's span: the run's ids and the call's place in it, never the
+        # messages or the reply
+        model_attrs = {
+            "agent": definition.name,
+            "prompt_version": prompt.version,
+            "request_id": deps.request_id,
+            "call": usage.requests + 1,
+            "phase": "tools" if tool_phase else "answer",
+        }
+        with _safe_span(runtime.hooks, "model.call", model_attrs) as span:
+            try:
+                answer = await runtime.model.ainvoke(messages, bind)
+            except ModelCallFailed as exc:
+                _safe_hook(
+                    "call",
+                    runtime.hooks.call,
+                    call_log(settings.model.primary, None, 0, f"{type(exc).__name__}: {exc}"),
+                )
+                raise
+            span.set_attribute("model", answer.configured_id)
+            span.set_attribute("tool_calls", len(answer.message.tool_calls))
         used = usage.add(
             answer, settings, sent=messages, max_tokens=settings.agent(definition.name).max_tokens
         )
@@ -997,13 +1020,18 @@ async def run_agent(
         *,
         error: str | None = None,
     ) -> None:
+        model = usage.answered_by[-1] if usage.answered_by else s.model.primary
+        run_span.set_attribute("outcome", outcome)
+        run_span.set_attribute("model", model)
+        if prompt_version is not None:
+            run_span.set_attribute("prompt_version", prompt_version)
         _safe_hook(
             "log",
             runtime.hooks.log,
             RunLog(
                 agent=definition.name,
                 prompt_version=prompt_version,
-                model=usage.answered_by[-1] if usage.answered_by else s.model.primary,
+                model=model,
                 request_id=request_id,
                 parent=parent,
                 outcome=outcome,
@@ -1020,7 +1048,7 @@ async def run_agent(
         )
 
     span_attrs = {"agent": definition.name, "request_id": request_id, "parent": parent or ""}
-    with _safe_span(runtime.hooks, f"agent.{definition.name}", span_attrs):
+    with _safe_span(runtime.hooks, f"agent.{definition.name}", span_attrs) as run_span:
         # 1. input checks
         try:
             # B1: the input limits reach the shared field types (agents/guardrails.py) as the context
