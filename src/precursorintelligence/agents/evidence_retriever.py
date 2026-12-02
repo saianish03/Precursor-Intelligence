@@ -17,7 +17,8 @@ Validators run here:
   decline"), so they aren't checked.
 
 The question and ``as_of`` are checked before any model call (B1). A run is capped by ``USAGE_LIMITS`` and
-``MAX_TOKENS`` (D4).
+``MAX_TOKENS`` (D4); the API's run also by a wall-clock ``timeout_s`` (``tools.api_run_timeout_s``), which ends a
+slow run in the fallback.
 
 What waits for the shared runtime (A1-A5, B, C, D): the model factory (A2) and settings (A1) are passed in or are
 module constants here; the prompt loader is local until A4; ``EvidenceSet``'s ``data_as_of``, caveat and
@@ -30,6 +31,7 @@ changes the prompt, so it needs a new prompt version and a golden-set run (J4).
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -483,9 +485,11 @@ async def arun_evidence_retriever(
     prompt: Prompt | None = None,
     agent: Agent[RetrieverDeps, EvidenceAnswer] | None = None,
     language: LanguageRules | None = None,
+    timeout_s: float | None = None,
 ) -> RetrieverRun:
     """``run_evidence_retriever`` for an event loop (the API), with the run's usage for the cost and the log line.
-    Raises ``ValueError`` for a question or ``as_of`` the input checks refuse, before any model call."""
+    Raises ``ValueError`` for a question or ``as_of`` the input checks refuse, before any model call. A run still
+    going after ``timeout_s`` seconds is stopped and the fallback answers (what it used is still in the usage)."""
     question, as_of, prompt, agent, deps = _prepare(
         question, corpus, as_of, prompt, agent, language
     )
@@ -494,14 +498,15 @@ async def arun_evidence_retriever(
     )  # Pydantic AI adds to it call by call, so it holds what a failed run used too
     fallback = False
     try:
-        result = await agent.run(
-            _user_prompt(question, as_of),
-            deps=deps,
-            model=model,
-            usage_limits=USAGE_LIMITS,
-            model_settings=ModelSettings(max_tokens=MAX_TOKENS),
-            usage=usage,
-        )
+        async with asyncio.timeout(timeout_s):
+            result = await agent.run(
+                _user_prompt(question, as_of),
+                deps=deps,
+                model=model,
+                usage_limits=USAGE_LIMITS,
+                model_settings=ModelSettings(max_tokens=MAX_TOKENS),
+                usage=usage,
+            )
         answer = result.output
     except FALLBACK_ON:
         answer, fallback = fallback_answer(question, corpus, as_of), True

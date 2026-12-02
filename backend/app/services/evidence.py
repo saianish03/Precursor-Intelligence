@@ -269,7 +269,13 @@ async def search_evidence(request: Request, body: EvidenceSearchRequest) -> Evid
         failures: list[str] = []
         try:
             run = await arun_evidence_retriever(
-                body.question, corpus, model, as_of=as_of, prompt=prompt, language=runtime.language
+                body.question,
+                corpus,
+                model,
+                as_of=as_of,
+                prompt=prompt,
+                language=runtime.language,
+                timeout_s=runtime.settings.tools.api_run_timeout_s,  # under Cloud Run's request timeout
             )
             usage, answer = run.usage, run.evidence
             failures = answer.validator_failures

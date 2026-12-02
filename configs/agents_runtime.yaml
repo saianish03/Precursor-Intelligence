@@ -57,6 +57,10 @@ tools:
   # A tool that runs another agent (Agent 2 from Agent 1, marked with subagent_tool) makes model calls of its own,
   # several at Vertex latency, so it gets its own timeout. Its run has its own D4 limits; this only stops a hang.
   subagent_timeout_s: 180
+  # The whole of one API request's Agent 2 run (K4: up to 6 calls of request_timeout_s each, plus its tools), under
+  # the precursor-api service's 120 s request timeout (L3), so a slow search ends in the fallback answer, not
+  # Cloud Run's 504. Move it with that timeout.
+  api_run_timeout_s: 100
   # D2: each instance keeps the month's evidence in memory and re-reads only _current.json this often, to pick up a
   # new month or a rebuild
   evidence_recheck_s: 300

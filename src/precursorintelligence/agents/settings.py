@@ -68,6 +68,8 @@ class InputsCfg(_Strict):
 class ToolsCfg(_Strict):
     timeout_s: float = Field(gt=0)
     subagent_timeout_s: float = Field(gt=0)  # a tool marked with runner.subagent_tool
+    # K4: one API request's whole Agent 2 run, under Cloud Run's request timeout
+    api_run_timeout_s: float = Field(gt=0)
     evidence_recheck_s: float = Field(gt=0)  # D2: how often an instance re-reads _current.json
 
 

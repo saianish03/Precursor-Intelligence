@@ -190,6 +190,34 @@ def test_quotes_are_cms_wording_and_not_language_checked():
     assert language_failures(answer, load_language_rules()) == []
 
 
+def test_a_run_past_its_timeout_gives_the_fallback(corpus):
+    import asyncio
+
+    async def slow(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        await asyncio.sleep(5)
+        raise AssertionError("not reached")
+
+    run = asyncio.run(
+        er.arun_evidence_retriever(
+            "accident hazards supervision", corpus, FunctionModel(slow), timeout_s=0.05
+        )
+    )
+    assert run.evidence.fallback and run.evidence.evidence[0] == F689
+
+
+def test_the_api_run_timeout_is_under_cloud_runs_request_timeout():
+    import re
+
+    from precursorintelligence.agents.settings import load_agents_settings
+    from precursorintelligence.common.config import project_root
+
+    tf = (project_root() / "infra" / "terraform" / "envs" / "prod" / "main.tf").read_text(
+        encoding="utf-8"
+    )
+    [cloud_run_s] = re.findall(r'^\s+timeout\s+=\s+"(\d+)s"', tf, re.M)
+    assert load_agents_settings().tools.api_run_timeout_s < int(cloud_run_s)
+
+
 def test_the_fallback_abstains_when_the_search_does(corpus):
     es = run_evidence_retriever("weather in Boston tomorrow", corpus, scripted([EDITED, EDITED]))
     assert es.fallback and es.abstained and es.quotes == [] and es.abstain_reason
