@@ -6,13 +6,14 @@ Thin web layer. Business logic lives in `src/precursorintelligence/` (`serving/`
 backend/
   app/
     main.py        # create_app(): routers, sign-in, error handlers, request ids, the React app (K1)
-    settings.py    # PI_API_OAUTH_CLIENT_ID, PI_API_EMAIL_ALLOWLIST, PI_API_FRONTEND_DIST, PI_API_DOCS
+    settings.py    # PI_API_OAUTH_CLIENT_ID, PI_API_EMAIL_ALLOWLIST, PI_API_FRONTEND_DIST, PI_API_DOCS, PI_API_ENV
     auth.py        # Google ID token check and the allowlist (require_user)
     errors.py      # the one error shape (ErrorBody); 429 for the daily cap
     request_id.py  # X-Request-ID on every response
     llm.py         # run_llm(): the shared agents runtime, the daily cap and the log lines (K2)
+    evidence.py    # evidence_of(): the month's evidence, opened once per instance (D2); 503 when it can't be read
     frontend.py    # serves frontend/dist when it exists
-    routers/       # endpoints (health.py so far)
+    routers/       # endpoints: health.py, data.py (K6: GET /status, GET /facilities/{ccn})
     schemas/       # Pydantic request/response models
     services/      # BigQuery reads, calls into precursorintelligence.serving / precursorintelligence.agents
 ```
@@ -28,7 +29,9 @@ PI_API_OAUTH_CLIENT_ID=<the OAuth client ID> PI_API_EMAIL_ALLOWLIST=you@example.
   uv run --extra api --extra agents uvicorn backend.app.main:app --factory --reload
 ```
 
-`/api/v1/health` answers with no sign-in. The API docs (`/api/v1/docs`, `/api/v1/openapi.json`) are off unless
+`/api/v1/health` answers with no sign-in. The data endpoints read the evidence from the object store of
+`configs/<PI_API_ENV>.yaml`: `./data` by default (`dev`, after a local `build-evidence`), or the data bucket with
+`PI_API_ENV=prod` (needs `gcloud auth application-default login`). The API docs (`/api/v1/docs`, `/api/v1/openapi.json`) are off unless
 you add `PI_API_DOCS=true`; keep them off in prod. LLM endpoints need Google credentials
 (`gcloud auth application-default login`) the first time one is called.
 
@@ -50,7 +53,9 @@ so a CI `/api/v1/health` check must set them too (any non-empty values).
 
 1. Write an `APIRouter` in `routers/`, with paths relative to `/api/v1` (`@router.get("/status")`).
 2. Add it to one list in `main.py`:
-   - `DATA_ROUTERS`: no LLM call (K5, K6). Sign-in is added for you.
+   - `DATA_ROUTERS`: no LLM call (K5, K6). Sign-in is added for you. Read the month with
+     `evidence = await evidence_of(request)` (`evidence.tools`, the agents' tools; `evidence.source`, the tables,
+     manifest and ops files).
    - `LLM_ROUTERS`: runs an agent (K3, K4). Sign-in and the 429 are added for you. Run the agent with
      `await run_llm(request, definition, body, data=...)`: it uses the shared runtime and the request id, so the
      daily cap and the JSON log lines (one per model call, one per run) come with it.
