@@ -138,7 +138,7 @@ Limit: `build_gold` publishes before `validate_gold` runs, so a gold that fails 
 - Retries and reads: replace a run's `dq_results` rows on a retry with the same run id; write NaN as null; read each
   month once and list the partitions once.
 - Cover the other silver tables (ledgers, lookups, universe, QM), which are not one file per month.
-- Leakage checks on gold, per label, while the spec §11 gate is not built: `status = immature` exactly when
+- Leakage checks on gold, per label (the spec §11 gate in `gold/verify.py` also checks them on every gold run): `status = immature` exactly when
   `t + H + B > v_labels` (H and B from `configs/labels.yaml`, `v_labels` from the gold manifest); one split value per
   month `t`; `y_g6 = 1` implies `y_g12` is 1 or null.
 - Rows the checks miss: gold rows with a null `t` are dropped by month discovery, so count them once per table as an

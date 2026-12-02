@@ -712,8 +712,8 @@ The course's example structure maps onto this repository as follows:
   streaming fix in `docs/AIRFLOW_PIPELINE.md` §9.1 would bring it back to a smaller machine.
 - **Team decisions in #27:** which slices are fairness groups, whether state effects are risk or bias, whether
   sample weights are used by default.
-- **Snapshots of real gold:** `snapshot-gold` and the pointer exist (section 12.1). The first snapshot is of the sample archive (test data), and every snapshot is of an unverified gold until the spec §11 verification gate is built.
-- **Unverified gold in ML:** `allow_unverified: true` (tagged on every run) until the spec §11 verification gate exists.
+- **Snapshots of real gold:** `snapshot-gold` and the pointer exist (section 12.1). The first snapshot is of the sample archive (test data), taken before the spec §11 verification gate existed, so it is unverified.
+- **Unverified gold in ML:** refused (`allow_unverified: false`): gold is verified by the spec §11 gate in every gold run (`gold/verify.py`, report in `reports/step10/run=<id>/`). One ML run can override it, tagged on the run.
 - **Next (Phase 2):** the ML DAG and MLflow on the GCP VM, BigQuery publish, the tuned challenger and an automatic
   re-tune, per-state calibration shrinkage, MLflow authentication, the agents, the API and the dashboard
   (`docs/ML_PIPELINE.md` section 15).

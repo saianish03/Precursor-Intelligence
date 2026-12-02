@@ -89,7 +89,7 @@ There is no online model server: CMS publishes once a month and every score chan
 | Reasons per facility | top 5 raising + top 3 lowering | `explain` |
 | Drift flag | PSI > 0.25 on a key feature | `monitor` |
 | Optuna | 30 trials, 3 folds, early stopping, 60 minutes | `tuning` |
-| Unverified gold | allowed and tagged, until the data spec's §11 gate exists | `allow_unverified` |
+| Unverified gold | refused since the data spec's §11 gate exists (2026-12-02); one run can override it, tagged | `allow_unverified` |
 | Output prefix | `""` (bucket root) on the VM; `ml-dev/` for Phase 1 laptop runs | `outputs.root_prefix` |
 
 ### 0.6 Architecture
@@ -147,7 +147,7 @@ There is no online model server: CMS publishes once a month and every score chan
 | `CLAUDE.md` (older copies): "star ratings are never features" | `staffing_rating`, `qm_rating` may be features (subject to the 2025-07 check, §1.4); `overall_rating`, `health_inspection_rating` never | ML-17: registry and data spec §8 decide; the wording is fixed (O6) |
 | Data spec §9.5: purge rows "are not used at all"; gold's purge is H | the refit trains on purge and test months; the ML evaluation gap is H + B | the refit is never evaluated on them (§3.3); the production lag is H + B (§3.1) |
 | Data spec §11.5: the dataset is frozen at Checkpoint 5 (`training_dataset_vN`) | every RETRAIN trains on the newest gold; the pinned input of each **registered** model version is kept and tagged as its `training_dataset` | monthly retraining (ML-2) needs each month's data; pinning gives the same reproducibility per version |
-| `GOLD_HANDOFF.md`, `AIRFLOW_PIPELINE.md`: ML must refuse `verified: false` | allowed and tagged until the §11 gate exists (ML-9) | every gold is unverified today |
+| `GOLD_HANDOFF.md`, `AIRFLOW_PIPELINE.md`: ML must refuse `verified: false` | refused since the §11 gate exists (ML-9); one run can override it | gold built before 2026-12-02 is unverified |
 | Course: push to GCP Artifact Registry or a model registry | MLflow Model Registry (artifacts in GCS) | the brief allows "a model registry" |
 | PR #49: probability average, uncalibrated, window chosen on test | log-odds average (ML-16), calibrated (§5), windows fixed in config | exact SHAP; probabilities are the product; no selection on test |
 
@@ -174,7 +174,7 @@ Never read: the per-family partitions (the merged file has them), `gold/spine`, 
 Every later task reads only the pinned copy, so `cms_nh_ml` needs no run lock and can run while `cms_nh_pipeline` builds the next gold. The `input/` of a run that registers a model version is kept for good (that version's training set). Its `train.json` and selected packages are copied by `gate` to the package store, and `score`, `evaluate` and rollback load them only from there (§9.4), so the rest of the folder isn't needed to score. Other run folders may be deleted after 90 days.
 
 ### 1.3 The `verified` flag (ML-9)
-Gold writes `verified: false` until the data spec's §11 gate and Checkpoint 5 exist (`gold/build.py: VERIFIED = False`). With `allow_unverified: true` (the default until then) the pipeline trains and scores; every MLflow run, model version, score row and `status/latest.json` carries `gold_verified = false`. Once the gate exists, prod sets `allow_unverified: false` and an unverified gold is refused (exit 2, alert).
+Gold writes `verified: true` only when the data spec's §11 gate passed on it (`gold/verify.py`, since 2026-12-02); a gold built before then, or published with `--checks report`, says `verified: false`. `ml.yaml` sets `allow_unverified: false`, so an unverified gold is refused (exit 2, alert). One run can override it (`--allow-unverified`, the DAG param); that run trains and scores, and every MLflow run, model version, score row and `status/latest.json` it writes carries `gold_verified = false`.
 
 ### 1.4 Features
 - **The feature list** = every `configs/feature_registry.yaml` entry with `model_use: model` (`common/config.py: load_feature_registry`), in registry order, minus `ml.yaml: features.exclude`. Today 121 features: 90 − 2 = 88, plus 33 of the quality family's 41 columns (W5, #55); 120 if W1 also excludes `d12_turnover_total` (below). For the quality family, `features.exclude` also takes out its two month keys (`qm_age_months_*`), its two definition flags (`qm_def_post_*`) and the values of the four measures whose scale changed with a new definition.
@@ -775,7 +775,7 @@ Before the first promotion (and after any change to the gates or mitigation), a 
 | ML-6 | Image | ML tasks in `precursor-pipeline`; a small `mlflow` image for the server | §16.1, §16.2 |
 | ML-7 | Team | 5 people; sequential foundation and integration, parallel middle | §18 |
 | ML-8 | Base model | PR #49's best model (LightGBM + LR); PRs #38/#49 are the baseline for features, transforms and parameters | §4, Appendix A |
-| ML-9 | Unverified gold | allowed and tagged until the data spec's §11 gate exists | §1.3 |
+| ML-9 | Unverified gold | allowed and tagged until the data spec's §11 gate existed; refused since 2026-12-02 (one run can override) | §1.3 |
 | ML-10 | Demo | end to end. **Amended by the lead 2026-11-22** (was "monitoring may be thin"): the demo shows the whole product working end to end at production level, the ML pipeline with its monitoring, drift detection and bias slicing included | §18 |
 | ML-11 | Chain roll-up | yes, as an aggregation | §10.3 |
 | ML-12 | MLflow artifacts | a new bucket `precursor-intel-mlops-mlflow`, proxied | §16.1, §16.3 |

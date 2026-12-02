@@ -24,6 +24,17 @@ kinds:
     abs: 0.005               # two decimal places
   exact:
     abs: 0                   # counts, deciles, days, beds
+  # Agent 3's model metrics (PR-AUC, lift, Brier, their intervals, PSI). They are stored to 3 or more decimals and read
+  # to 2 ("PR-AUC 0.47" for 0.47012), so half of the second decimal; never as a percent: PR-AUC 0.47 isn't a share
+  # of anything a reader would write as "47%".
+  metric:
+    abs: 0.005
+  # Agent 3's score-drift mean shift: the move in the mean probability between two months, a small number (0.003,
+  # 0.021) that 0.005 would let swing by its own size. So half of the third decimal, or as percentage points within
+  # 0.05 ("2.1%" for 0.021).
+  mean_shift:
+    abs: 0.0005
+    percent_points: 0.05
 
 # The record fields with their kind. A string field listed here is read with the same parser as the model's text, so
 # a value stored formatted is compared like with like: "62%" is the share 0.62 (percent_kind, so "62%" and "62.4%"
@@ -41,6 +52,29 @@ fields:
   contribution_logodds: decimal
   expected_facilities_with_event: decimal
   feature_value: decimal
+  # Agent 3 (agents/tools/ops.py). Shares a reader writes as a percent are probabilities (the base rate, the precision
+  # in the top tenth); the model metrics are `metric`; months and versions are exact (a champion "3 months old" is
+  # never 4, and a version is a name, not a measurement).
+  base_rate: probability
+  precision_at_10: probability
+  pr_auc: metric
+  pr_auc_lift: metric
+  roc_auc: metric
+  lift_at_10: metric
+  brier: metric
+  brier_skill: metric
+  ece: metric
+  calibration_slope: metric
+  estimate: metric         # an interval's point estimate (ModelCard.intervals)
+  ci_low: metric
+  ci_high: metric
+  psi: metric              # the score drift's PSI
+  lift: metric             # a test month's pr_auc_lift in the performance trend
+  median_earlier: metric
+  mean_shift: mean_shift
+  champion_age_months: exact
+  stale_champion_lag_months: exact
+  champion_version: exact
 default_kind: exact            # a whole-number field not listed: counts, deciles, days
 default_float_kind: decimal    # a decimal field not listed (Agent 3's PR-AUC 0.47012 as "0.470"); list shares as probability
 percent_kind: probability

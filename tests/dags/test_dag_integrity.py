@@ -116,8 +116,11 @@ def test_schedule_and_params(dag):
     assert dag.max_active_runs == 1 and dag.catchup is False
     # started by cms_nh_release_check through the asset (spec §2.0), or by hand; never on a clock
     assert [a.name for _, a in dag.timetable.asset_condition.iter_assets()] == ["cms_nh_release"]
-    assert set(dag.params) == {"mode", "calibrate", "stop_after", "entry_ids"}
+    assert set(dag.params) == {"mode", "calibrate", "stop_after", "entry_ids", "gold_checks"}
     assert dag.params["mode"] == "monthly" and dag.params["entry_ids"] == ""
+    assert (
+        dag.params["gold_checks"] == "enforce"
+    )  # a failed verification check stops gold unless a run says report
 
 
 def test_alerts_are_wired(dag):
@@ -166,6 +169,7 @@ def test_validation_runs_after_silver_and_gold_and_gold_is_published_only_once_v
     # a monthly run checks the latest month; a backfill checks every month against the one before
     assert "{{ '--all-months' if params.mode == 'backfill' else '' }}" in silver
     assert " validate --layer gold " in tasks["gold.validate_gold"].command
+    assert " gold --checks {{ params.gold_checks }} " in tasks["gold.build_gold"].command
     outlets = {t.task_id: [a.name for a in t.outlets] for t in dag.tasks if t.outlets}
     assert outlets["gold.validate_gold"] == [
         "cms_nh_gold"

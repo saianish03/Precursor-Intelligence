@@ -30,7 +30,7 @@ from .evidence import EvidenceFactory, evidence_factory, install_evidence
 from .frontend import install_frontend
 from .llm import RuntimeFactory, build_runtime, install_runtime
 from .request_id import RequestIdMiddleware
-from .routers import brief, data, health
+from .routers import brief, data, health, ops_report
 from .settings import ApiSettings
 
 API_PREFIX = "/api/v1"
@@ -38,12 +38,12 @@ API_PREFIX = "/api/v1"
 # Data endpoints: sign-in only, no LLM call.
 DATA_ROUTERS: list[APIRouter] = [
     data.router,  # K6: GET /status, GET /facilities/{ccn} (the ADR's /overview and /facilities to follow)
-    # K5 (Tanoj): GET /ops/report
 ]
 
 # LLM endpoints: sign-in, plus a 429 when the daily cap is reached. Each endpoint calls llm.run_llm, which logs one
 # JSON line per model call and per run (C2).
 LLM_ROUTERS: list[APIRouter] = [
+    ops_report.router,  # K5: GET /ops/report (Agent 3)
     brief.router,  # K3: POST /facilities/{ccn}/brief (POST /portfolio/brief comes with Agent 4)
     # K4 (Aakash): POST /evidence/search
 ]
