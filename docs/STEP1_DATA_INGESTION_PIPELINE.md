@@ -6,7 +6,7 @@
 |---|---|
 | Module | `src/precursorintelligence/` (`common/` + `ingestion/`) in the Precursor-Intelligence repo. CLI: `precursor-ingest` (console command from `pyproject.toml`), or `python -m precursorintelligence.ingestion`. |
 | Implements | `dataset/Dataset_build_guide_v1.md` §2 (STEP 1), ending at 🛑 Checkpoint 1 |
-| Python env | uv project: `uv sync --all-extras` (Python 3.12 from `.python-version`; 3.11 also supported and tested in CI) |
+| Python env | uv project: `uv sync --all-extras` (Python 3.12 from `.python-version`) |
 | Status | Implemented; 149 offline tests (+6 Postgres variants, opt-in) + 2 live contract tests passing; first full archive run completed (§15). **It is the `ingestion` node (TaskGroup) of the one-DAG pipeline `cms_nh_pipeline`** (`DATA_PIPELINE_SPEC.md` §15; rechecked against the spec 2026-10-16): shared run id, run lock (D8), per-zip task list, exit codes, landing backlog for `check_release`, per-run manifest (D11). Other storage and metadata decisions of §0 (BigQuery adapter, append-only writes, warehouse port) are not implemented yet. |
 | Implementation reference | **`docs/DATA_PIPELINE_SPEC.md` wins** where this document differs (spec §0 precedence). |
 
@@ -100,7 +100,7 @@ The remaining Step 1 backlog, and what the spec changed about each item, is in [
 | Monthly download method | Per-table CSVs from the metastore `downloadURL` | One monthly zip from the archive/current JSON endpoints | Both work. The zip gives all tables of a release at once and uses the same code for history and new months. |
 | Backfill source | Annual zips uploaded to GCS manually (the archive page was thought to need JavaScript) | All monthly zips downloaded automatically through the archive JSON endpoint (§3.2) | Manual upload is no longer needed. |
 | Stale refresh check | Hash each table ignoring the date column; flag `stale_refresh` | Not implemented in Step 1 | **Confirmed in the data:** in vintage 2025-09, health citations, penalties, survey dates and claims QMs are identical to 2025-07; only Provider Info and MDS QMs changed. Added to the Step 2 checks (`STEP2_HANDOFF.md` §7.6). |
-| Python tooling | Python 3.11+, `uv` | `uv` (`uv.lock`), Python 3.12; CI tests 3.11 and 3.12 | Aligned. |
+| Python tooling | Python 3.11+, `uv` | `uv` (`uv.lock`), Python 3.12; CI tests 3.12 | Aligned. |
 
 ---
 

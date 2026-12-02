@@ -9,7 +9,7 @@ import asyncio
 import json
 import re
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from datetime import date
 from typing import Annotated, Any, Literal
@@ -230,7 +230,7 @@ def test_a_validated_answer_is_returned_cached_and_counted(tmp_path):
     assert asyncio.run(rt.counter.usage(DAY)).cost_usd == pytest.approx(out.cost_usd)
     assert [line.outcome for line in hooks.lines] == ["answered"]
     assert hooks.lines[0].prompt_version == 1
-    assert hooks.spans == ["agent.demo"]
+    assert hooks.spans == ["agent.demo", "model.call", "tool.get_score", "model.call"]
 
 
 def test_the_loop_offers_the_answer_as_a_tool_and_ends_when_the_model_calls_it(tmp_path):
@@ -1019,3 +1019,61 @@ def test_tool_results_reach_the_model_as_json_in_a_labelled_data_block(tmp_path)
         "gold_run_id": "gold-test",
         "p": 0.31,
     }
+
+
+# ----------------------------------------------------------------------------- the span hook never costs an answer
+
+
+class BrokenSpans(Hooks):
+    """A span hook that raises when ``where`` says: opening, closing or setting an attribute."""
+
+    def __init__(self, where: str) -> None:
+        super().__init__()
+        self.where = where
+
+    @contextmanager
+    def span(self, name: str, attributes: dict[str, Any]) -> Iterator[Any]:
+        if self.where == "open":
+            raise RuntimeError("the span hook broke on open")
+        self.spans.append(name)
+        yield self
+        if self.where == "close":
+            raise RuntimeError("the span hook broke on close")
+
+    def set_attribute(self, key: str, value: Any) -> None:
+        if self.where == "attribute":
+            raise RuntimeError("the span hook broke on an attribute")
+
+
+@pytest.mark.parametrize("where", ["open", "close", "attribute"])
+def test_a_span_hook_that_raises_never_costs_the_user_an_answer(tmp_path, where, caplog):
+    rt, _ = runtime(tmp_path, happy())
+    hooks = BrokenSpans(where)
+    rt.hooks = hooks
+    out = run(rt, {"ccn": "015009"}, Backend())
+    assert out.output == Brief(summary="ok", evidence_ids=[score_id("015009")])
+    assert not out.fallback
+    assert [line.outcome for line in hooks.lines] == ["answered"]  # the log hook still ran
+
+
+def test_a_span_hook_that_raises_on_close_never_hides_the_runs_own_error(tmp_path):
+    rt, _ = runtime(tmp_path, happy())
+    rt.hooks = BrokenSpans("close")
+    with pytest.raises(AgentInputError):
+        run(rt, {"ccn": "not-a-ccn"}, Backend())
+
+
+class SwallowingSpans(Hooks):
+    """A span hook that tries to swallow the run's error."""
+
+    @contextmanager
+    def span(self, name: str, attributes: dict[str, Any]) -> Iterator[Any]:
+        with suppress(Exception):
+            yield None
+
+
+def test_a_span_hook_cant_swallow_the_runs_error(tmp_path):
+    rt, _ = runtime(tmp_path, happy())
+    rt.hooks = SwallowingSpans()
+    with pytest.raises(AgentInputError):
+        run(rt, {"ccn": "not-a-ccn"}, Backend())

@@ -84,6 +84,16 @@ class CacheCfg(_Strict):
     bucket: str = Field(min_length=1)
 
 
+class TracingCfg(_Strict):
+    """C1: where the spans go (agents/tracing.py). none: no tracing (tests and local runs); cloud_trace: Cloud Run;
+    mlflow: evaluation runs, whose harness passes its own exporter."""
+
+    exporter: Literal["none", "cloud_trace", "mlflow"]
+    sample_ratio: float = Field(
+        ge=0, le=1
+    )  # the share of traces kept; a nested run follows its parent
+
+
 class PriceCfg(_Strict):
     """USD per million tokens."""
 
@@ -103,6 +113,7 @@ class AgentsSettings(_Strict):
     tools: ToolsCfg
     cost_control: CostControlCfg
     cache: CacheCfg
+    tracing: TracingCfg
     prices: dict[str, PriceCfg]
 
     @model_validator(mode="after")
