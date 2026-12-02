@@ -39,6 +39,9 @@ idle shutdown).
   because FastAPI checks sign-in (ADR 0001);
 - the agents' log-based metrics, four alerts and the "Agents" dashboard (`observability.tf`; section "The agents'
   metrics and alerts");
+- the agents' calls in BigQuery (`agents_logs.tf`; section "The agents' calls in BigQuery"): the dataset
+  `precursorintelligence_agents`, the log sink `agents-llm-calls` that exports every `llm_call` line into it, and,
+  once `agents_llm_calls_view` is set, the view `llm_calls`;
 - the `wif` module.
 
 The data and state buckets, `sa-pipeline`, the CI accounts and one `sa-tf-apply` role were created by hand
@@ -209,6 +212,51 @@ done
 gcloud logging write c4-test '{"event":"llm_call","agent":"c4-test","model":"c4-test","cost_usd":1.6}' \
   --payload-type=json "${res[@]}"
 ```
+
+## The agents' calls in BigQuery (L5)
+
+`envs/prod/agents_logs.tf` exports every `llm_call` line (one per model call, C2) from `precursor-api` to BigQuery, so
+the calls can be queried with SQL; the C4 metrics only count them. It uses the C4 service filter, so it exports only
+`precursor-api`'s lines, and only those written after the sink exists. `agent_run` lines aren't exported.
+
+| What | Details |
+|---|---|
+| Dataset `precursorintelligence_agents` | us-central1, like the score datasets. Its own dataset, because only the sink writes it and its daily partitions expire after `agents_logs_retention_days` (90; Cloud Logging keeps the lines 30) |
+| Log sink `agents-llm-calls` | filter: `precursor-api`'s Cloud Run lines with `jsonPayload.event="llm_call"`; partitioned tables; its own writer identity (`service-<number>@gcp-sa-logging.iam.gserviceaccount.com`), which has `bigquery.dataEditor` on this dataset and nothing else |
+| Table `run_googleapis_com_stdout` | made by the sink, not Terraform, from the first line it exports. A sink names the table after the log (Cloud Run's stdout), not `llm_calls`. Partitioned by day on `timestamp`; the fields are under `jsonPayload` |
+| View `llm_calls` | one row per call with the fields of `logline.CallLine` and their types (Cloud Logging stores every JSON number as a double), plus `timestamp`, `severity` and `revision`. `tests/agents/test_agents_logs_tf.py` checks its fields against `CallLine` |
+
+`sa-tf-apply` (`roles/editor`) can create the dataset and the sink, and set the dataset's IAM, as it does for the
+score datasets; nothing is done by hand.
+
+**The view comes second.** BigQuery refuses a view over a table that doesn't exist, and the table exists only once
+the sink has exported a line. So:
+1. The apply creates the dataset, the sink and its grant (`agents_llm_calls_view` is `false`).
+2. One agent call on `precursor-api`; within a few minutes the table appears:
+   ```bash
+   bq ls precursor-intel-mlops:precursorintelligence_agents          # run_googleapis_com_stdout
+   ```
+3. A PR sets `agents_llm_calls_view`'s default to `true` in `agents_logs.tf`; its apply creates the view.
+
+The view reads the payload as JSON, so a field that no line has had yet (`error` before the first failed call; the
+sink adds a column the first time it sees a field) reads as NULL instead of breaking the view.
+
+**Checking it (L5 is done when a call shows up within minutes).** Make one call, then:
+
+```bash
+bq query --use_legacy_sql=false --maximum_bytes_billed=10000000 '
+SELECT timestamp, agent, model, phase, input_tokens, output_tokens, cost_usd, latency_ms, error
+FROM `precursor-intel-mlops.precursorintelligence_agents.llm_calls`
+WHERE timestamp >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 1 HOUR)
+ORDER BY timestamp DESC
+LIMIT 20'
+```
+
+Before the view exists, read the table: `jsonPayload.agent`, `jsonPayload.cost_usd`, ... from
+`precursorintelligence_agents.run_googleapis_com_stdout`. Always filter on `timestamp`, the partition column, so
+the query reads only those days. The C4 test lines written with `gcloud logging write c4-test` (above) go to the log
+`c4-test`, so the sink puts any `llm_call` among them in a table `c4_test`, not in the view. The agents runbook
+(`docs/runbooks/agents.md`, coming in #147) will link here for these queries.
 
 ## When an apply fails
 
