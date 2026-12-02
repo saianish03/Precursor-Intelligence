@@ -206,21 +206,33 @@ def check_cites(output: OpsReport, deps: object) -> None:
 
 
 NOT_CHECKED = re.compile(
-    r"(?:\bnot|\bnever|n't|n’t)\s+(?:\w+\s+){0,2}?checked\b|\bunchecked\b|\bno\s+(?:drift|monitor)\b",
+    # not "no drift": "No drift was flagged" says drift was checked (#156 review)
+    r"(?:\bnot|\bnever|n't|n’t)\s+(?:\w+\s+){0,2}?checked\b|\bunchecked\b|\bno\s+monitor\b",
     re.IGNORECASE,
 )
 # the ways of saying the gold isn't verified (#156 review): "unverified", "not (yet) verified", "never verified",
 # "didn't pass the data checks", "published without passing the data checks", "failed its verification",
-# "verification of the gold failed"
+# "verification of the gold failed". Gate talk ("G5 failed its checks") matches some of these, so says_unverified
+# also needs the word "gold" in the text, as the drift check needs "drift".
 UNVERIFIED = re.compile(
     r"\bunverified\b"
     r"|(?:\bnot|\bnever|n't|n’t)\s+(?:\w+\s+){0,2}?verified\b"
     r"|(?:\bnot|\bnever|n't|n’t|\bwithout)\s+(?:\w+\s+){0,2}?pass(?:ed|ing)?\s+(?:\w+\s+){0,2}?"
-    r"(?:data\s+)?(?:checks?|verification|gate)\b"
+    r"(?:data\s+)?(?:checks?|verification)\b"
     r"|\bfail(?:ed|s|ing)?\s+(?:\w+\s+){0,2}?(?:data\s+)?(?:checks?|verification)\b"
     r"|\bverification\s+(?:\w+\s+){0,3}?failed\b",
     re.IGNORECASE,
 )
+
+
+def says_drift_unchecked(text: str) -> bool:
+    return bool(re.search(r"\bdrift\b", text, re.IGNORECASE) and NOT_CHECKED.search(text))
+
+
+def says_unverified(text: str) -> bool:
+    return bool(re.search(r"\bgold\b", text, re.IGNORECASE) and UNVERIFIED.search(text))
+
+
 FILE_WORDS: dict[OpsFile, re.Pattern[str]] = {
     "status": re.compile(r"\b(?:status|monitor)\b", re.IGNORECASE),
     "gates": re.compile(r"\bgates?\b", re.IGNORECASE),
@@ -238,10 +250,9 @@ def check_states_gaps(output: OpsReport, deps: object) -> None:
         problems.append(
             f"the monitor's status file is from {d.status_v}, not this month: say so, naming {d.status_v}"
         )
-    said = bool(re.search(r"\bdrift\b", text, re.IGNORECASE) and NOT_CHECKED.search(text))
-    if output.drift is not None and not output.drift.checked and not said:
+    if output.drift is not None and not output.drift.checked and not says_drift_unchecked(text):
         problems.append("drift wasn't checked in this build: say so (\"drift wasn't checked\")")
-    if output.gold_verified is False and not UNVERIFIED.search(text):
+    if output.gold_verified is False and not says_unverified(text):
         problems.append("this month's scores come from gold that isn't verified: say so")
     for name in output.missing:
         if not FILE_WORDS[name].search(text):

@@ -18,13 +18,13 @@ from precursorintelligence.agents.ledger import EvidenceLedger
 from precursorintelligence.agents.model_ops import (
     AGENT,
     CHECK_SECTION,
-    NOT_CHECKED,
-    UNVERIFIED,
     OpsReport,
     check_cites,
     check_states_gaps,
     facts_from_ledger,
     report_facts,
+    says_drift_unchecked,
+    says_unverified,
 )
 from precursorintelligence.agents.outputs import Section
 from precursorintelligence.agents.tools.ops import OpsTools
@@ -264,13 +264,13 @@ def test_unverified_gold_is_a_fact_and_must_be_said(store):
         "The gold was not yet verified.",
         "The gold behind these scores was never verified.",
         "The gold didn't pass the data checks.",
-        "It was published without passing the data checks.",
+        "The gold was published without passing the data checks.",
         "The gold failed its verification.",
         "Verification of the gold failed.",
     ],
 )
 def test_ways_of_saying_the_gold_isnt_verified_are_accepted(text):
-    assert UNVERIFIED.search(text), text
+    assert says_unverified(text), text
 
 
 @pytest.mark.parametrize(
@@ -282,10 +282,16 @@ def test_ways_of_saying_the_gold_isnt_verified_are_accepted(text):
         "Verification passed for this month's gold.",
         "Version 2 passed all seven gates.",
         "The gold has been verified since 2026-11.",
+        # gate talk that never mentions the gold (#156 review)
+        "Version 3 did not pass gate G5.",
+        "G5 failed its checks this month.",
+        "The candidate failed verification of its refit (G6).",
+        # the right words without naming the gold
+        "It was published without passing the data checks.",
     ],
 )
 def test_saying_the_gold_is_verified_doesnt_count(text):
-    assert not UNVERIFIED.search(text), text
+    assert not says_unverified(text), text
 
 
 @pytest.mark.parametrize(
@@ -295,12 +301,14 @@ def test_saying_the_gold_is_verified_doesnt_count(text):
         ("Drift was not yet checked this month.", True),
         ("Drift has never been checked for this build.", True),
         ("Drift is unchecked.", True),
-        ("There is no drift data in this build.", True),
+        ("There is no monitor status, so drift is unknown.", True),
+        ("The build has no monitor status, so the last decision and drift weren't checked.", True),
+        ("No drift was flagged.", False),  # the opposite: drift was checked (#156 review)
         ("Drift was checked and nothing was flagged.", False),
     ],
 )
 def test_ways_of_saying_drift_wasnt_checked(text, said):
-    assert bool(NOT_CHECKED.search(text)) is said, text
+    assert says_drift_unchecked(text) is said, text
 
 
 def test_drift_not_checked_and_missing_files_are_said(store):
