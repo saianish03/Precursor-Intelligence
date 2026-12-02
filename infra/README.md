@@ -167,10 +167,6 @@ does and count from its first line (never lines written before the metric was cr
 
 The "Agents" dashboard shows calls, failed calls, runs by outcome and cost per day, and the hourly fallback rate.
 
-Agent 2 on `POST /evidence/search` (K4) still runs on Pydantic AI, so until its port it writes one `llm_call` line
-per run, with the run's totals (`call: 1`): its spend is in "Cost per day" and the spend alert, but `agents/llm_calls`
-counts its runs, not its model calls.
-
 These count only `precursor-api`'s request runs. L11's pre-build runs on the VM or as a Cloud Run job (decision 7),
 so its cost and fallbacks aren't on the dashboard or in the spend alert, the same way D3 leaves the pre-build out of
 the users' daily cap. "Cost per day" is the API's spend, not the project's total.
