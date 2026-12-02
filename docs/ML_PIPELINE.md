@@ -420,7 +420,7 @@ difference excludes zero.
 ## 12. CI/CD, notifications and containers
 
 - **CI on every pull request** (`.github/workflows/ci.yml`): ruff and the offline test suite (1,500+ tests, with a
-  leakage suite) on Python 3.11 and 3.12, and `dvc repro` of the **`toy_ml` stage: the whole chain**, prepare →
+  leakage suite) on Python 3.12, and `dvc repro` of the **`toy_ml` stage: the whole chain**, prepare →
   train → evaluate → gate → register (a SQLite MLflow store) → score → publish, **on a synthetic gold**
   (`tests/ml/make_ml_gold.py`). A failed step or a gate that holds the model (validation or bias) fails the check, and
   the `ci-ok` check is required to merge. The images job builds the three images, runs the DAG tests in the Airflow
@@ -544,8 +544,8 @@ recipients are redacted. Click a screenshot for the full size.
   Checkpoint ML-A (2026-11-17) read 2025-02, the only test month so far (spec §17.3 asks for non-development months
   *where available*); it is re-read on 2025-03 when the next CMS release (due 2026-12-02) brings it in. G5 on v2 and v3 was also
   decided on 2025-02. The threshold review (spec O2) also waits for 2025-03.
-- **Unverified gold is allowed** (`allow_unverified: true`, tagged on every run) until the data spec's §11
-  verification gate exists.
+- **Unverified gold is refused** (`allow_unverified: false`) since the data spec's §11 verification gate exists
+  (2026-12-02); one run can override it (`--allow-unverified`, the DAG param), tagged on the run.
 - **Phase 2:** MLflow and the ML DAG on the GCP VM (the registry starts fresh there); BigQuery publish; the tuned
   challenger and an automatic re-tune; the performance trend and score drift in monitoring (built in #120); per-state empirical-Bayes
   shrinkage and `state` in G7(a) with Benjamini-Hochberg (built in #123); MLflow authentication (the UI is local only today); the API, the four agents and the dashboard.

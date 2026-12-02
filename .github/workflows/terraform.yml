@@ -124,6 +124,17 @@ jobs:
         run: terraform show -json tfplan | jq -e '[.resource_changes[]?.change.actions[] | select(. == "delete")] | length == 0'
         working-directory: ${{ env.TF_WORKING_DIR }}
 
+      # A known failure gets a message of its own that names it and says how to fix it (infra/README.md, "When an
+      # apply fails"). TF-APPLY-NEW-METRIC: Cloud Monitoring can refuse an alert policy for a few seconds after the
+      # log-based metric it queries was created; the code is fine and a re-run of this job applies what's left.
       - name: Apply
-        run: terraform apply -input=false -lock-timeout=5m tfplan
+        run: |
+          set -o pipefail
+          if terraform apply -input=false -lock-timeout=5m -no-color tfplan 2>&1 | tee apply.txt; then exit 0; fi
+          if grep -qE 'PromQL metric\(s\) are invalid: +logging_googleapis_com:user_' apply.txt; then
+            msg="Known apply failure TF-APPLY-NEW-METRIC: an alert policy was refused because the log-based metric it queries was created seconds earlier and Cloud Monitoring couldn't see it yet. The code is fine; everything else was applied. Fix: re-run this job with 'gh run rerun ${GITHUB_RUN_ID} --failed' (infra/README.md, 'When an apply fails')."
+            echo "::error title=TF-APPLY-NEW-METRIC: re-run this job::${msg}"
+            { echo '### Known apply failure: TF-APPLY-NEW-METRIC'; echo; echo "${msg}"; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit 1
         working-directory: ${{ env.TF_WORKING_DIR }}

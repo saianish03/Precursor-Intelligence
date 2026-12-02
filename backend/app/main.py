@@ -16,7 +16,8 @@ of the two lists below. ``main`` adds the prefix, the sign-in and the documented
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import AsyncIterator, Callable, Sequence
+from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import Any
 
@@ -66,6 +67,13 @@ LLM_RESPONSES: dict[int | str, dict[str, Any]] = {
 }
 
 
+@asynccontextmanager
+async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
+    yield
+    # C1: send the spans still queued before the instance stops
+    await app.state.runtime.close()
+
+
 def create_app(
     settings: ApiSettings | None = None,
     *,
@@ -88,6 +96,7 @@ def create_app(
         docs_url=f"{API_PREFIX}/docs" if settings.docs else None,
         redoc_url=None,
         openapi_url=f"{API_PREFIX}/openapi.json" if settings.docs else None,
+        lifespan=_lifespan,
     )
     app.state.verifier = (
         verifier if verifier is not None else GoogleVerifier(settings.oauth_client_id)

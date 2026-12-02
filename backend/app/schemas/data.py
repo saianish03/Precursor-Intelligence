@@ -1,11 +1,11 @@
-"""The data endpoints' responses (docs/AGENTS_PLAN.md K6): ``Status`` and ``FacilityProfile`` in
-``frontend/src/api/openapi.yaml``, field for field. Nested records leave out what the page doesn't need (``v``,
+"""The data endpoints' responses (docs/AGENTS_PLAN.md K6, and the frontend's G1, G2, G5): ``Status``,
+``FacilityProfile``, ``FacilityPage``, ``Overview`` and ``Ops`` in ``frontend/src/api/openapi.yaml``, field for field. Nested records leave out what the page doesn't need (``v``,
 ``gold_run_id``, ``ccn``): ``data_as_of`` says the month and the gold run once."""
 
 from __future__ import annotations
 
 from datetime import date
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -106,3 +106,45 @@ class FacilityProfile(BaseModel):
     citations: list[Citation] = Field(description="last 36 months, newest first")
     penalties: list[Penalty] = Field(description="last 36 months, newest first")
     chain: Chain | None
+
+
+class FacilityPage(BaseModel):
+    items: list[FacilityRow]
+    total: int
+    offset: int
+    limit: int
+    data_as_of: DataAsOf
+    missing_ccns: list[str] | None = Field(
+        default=None,
+        description="Only with ccns, in the order given; the requested CCNs that have no score this month.",
+    )
+
+
+class DecileCount(BaseModel):
+    risk_decile: int
+    n: int
+    mean_p: float
+
+
+class StateCount(BaseModel):
+    state: str | None
+    n: int
+    n_top_decile: int
+    mean_p: float
+
+
+class Overview(BaseModel):
+    data_as_of: DataAsOf
+    deciles: list[DecileCount]
+    states: list[StateCount]
+    riskiest: list[FacilityRow]
+    chains: list[Chain]
+
+
+class Ops(BaseModel):
+    """The model page's view of the ops files (``evidence.ops_view``): monitor's status as written, the selected
+    candidate's evaluation and the registering gate run's results."""
+
+    status: dict[str, Any] = Field(description="monitor's status/latest.json as written")
+    evaluation: dict[str, Any]
+    gates: dict[str, Any] | None

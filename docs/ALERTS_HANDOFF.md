@@ -22,7 +22,7 @@
 | **`vintage_flags`** (`precursor_meta`) | bronze | no (by design) | `stale_refresh` (CMS re-posted old event data; 2025-09) and `revised_after_publication` (CMS corrected an old release; 2026-07 Provider Info). Worth a notice, not a failure |
 | **`bronze_files` / `silver_partitions`** | bronze / silver | yes, if any is `failed` | A failed file or partition is written nowhere, recorded as `failed` and retried next run; the task exits 2 |
 | **Run manifests** | `metadata/<layer>/run_date=…/<layer>_run_<run_id>_*.json` | — | `exit_code`, `failures`, counts. Gold's also holds `v`, `v_labels`, `split_windows` and `promoted` |
-| **`gold/_current.json`** | gold | — | Which run gold holds: `run_id`, `v`, `verified` (always `false` until the spec §11 gate exists) |
+| **`gold/_current.json`** | gold | — | Which run gold holds: `run_id`, `v`, `verified` (`true` when the spec §11 gate passed) |
 | **Asset events** | Airflow (`asset_event` table) | — | `cms_nh_landing`, `cms_nh_bronze`, `cms_nh_silver`, `cms_nh_gold`, emitted only when that task succeeds. `cms_nh_gold` = published |
 | **Logs** | Airflow task logs + `reports/<node>/run=<id>/logs/` | — | Per-process JSON logs shipped to the bucket, so they outlive the containers |
 

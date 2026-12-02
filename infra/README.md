@@ -28,6 +28,8 @@ idle shutdown).
 - the image repository `precursor` and `sa-deployer`, which only CD's runs on `dev` or `main` can act as (it pushes);
 - `sa-release`, only the Deploy workflow's runs on those branches ("Which workflow can act as which account"): sets `pi-release` on the VM (the custom role `piReleasePointer`
   on that instance, actAs `sa-pipeline`; "sa-release's role on the VM"), reads the image repository and compute settings;
+- `sa-llm-eval`, only the LLM eval workflow's runs on those branches: calls Vertex AI's models (`roles/aiplatform.user`
+  on the project) to run an agent's golden set (docs/AGENTS_PLAN.md J3), and nothing else;
 - nine empty Secret Manager secrets for the VM (values are added by hand, never by Terraform);
 - the VM network: `pi-vpc`, `pi-subnet` with Private Google Access, Cloud NAT, and SSH from IAP as the only
   inbound rule;
@@ -212,6 +214,35 @@ gcloud logging write c4-test '{"event":"llm_call","agent":"c4-test","model":"c4-
   --payload-type=json "${res[@]}"
 ```
 
+## When an apply fails
+
+The apply job names a failure it recognizes in a red `::error` annotation (at the top of the run page) and in the
+job summary, with the fix. Search for the name below.
+
+**TF-APPLY-NEW-METRIC.** The apply's log ends with:
+
+```
+Error: Error creating AlertPolicy: googleapi: Error 400: The following PromQL metric(s) are invalid:  logging_googleapis_com:user_<metric>
+```
+
+- **Why:** a log-based metric (`google_logging_metric`) and an alert policy that queries it are created in the same
+  apply. Terraform starts the policy as soon as the metric's create call returns (`depends_on`), but Cloud Monitoring
+  can take a few seconds to see a new metric, so one policy can be refused while others on the same metric succeed.
+  The code is fine, and everything else in the apply was applied.
+- **Fix:** re-run the failed job. The re-run's plan holds only what's left, and by then the metric is visible:
+  ```bash
+  gh run list --workflow terraform.yml --branch dev --limit 3   # the failed run's ID
+  gh run rerun <run-id> --failed
+  gh run watch <run-id>
+  ```
+  The annotation prints the command with the run's ID filled in.
+- **Seen:** 2026-12-01, the apply of #142 (run 46773675744): 8 of 9 resources were created, and
+  `google_monitoring_alert_policy.agents_capped_runs` was refused, though `agents_failed_runs` on the same metric was
+  created at the same moment. The re-run (attempt 2) created it: "1 added, 1 changed". The change was the "Agents"
+  dashboard: the API rewrites its JSON (it adds `targetAxis`, drops empty `thresholds` and zero positions), so every
+  plan shows `google_monitoring_dashboard.agents` as changed (#150's plan did too). That's harmless, until
+  `observability.tf` writes the JSON the way the API stores it.
+
 ## How changes reach GCP
 
 - Open a pull request that touches `infra/`. CI runs `fmt`, `validate` and `plan` as the read-only account; read
@@ -229,6 +260,7 @@ file. A compromised action in one workflow can't act as another workflow's accou
 | `sa-tf-apply` | `terraform.yml` (`apply_from_workflow`, `modules/wif`) |
 | `sa-deployer` | `cd.yml` (`deployer_from_workflow`) |
 | `sa-release` | `deploy.yml` (`release_from_workflow`) |
+| `sa-llm-eval` | `llm-eval.yml` (`llm_eval_from_workflow`) |
 | `sa-api-deployer` | `deploy-api.yml` (`api_deployer_from_workflow`) |
 | `sa-tf-plan` | any pull request (read-only; a PR controls its own workflow files anyway) |
 
