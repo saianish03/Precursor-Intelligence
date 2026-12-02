@@ -5,7 +5,8 @@ info:
   description: >
     The contract the React app codes against, proposed in docs/adr/0001-ui-hosting-and-auth.md. Paths are under
     /api/v1 so they never collide with the app's own routes on the same origin. Every endpoint needs a Google ID
-    token (Authorization: Bearer) except /api/v1/health. Agent endpoints (K3-K5) join once their output models exist (K5's /ops/report has).
+    token (Authorization: Bearer) except /api/v1/health. Agent endpoints (K3-K5) join once their output models exist:
+    /api/v1/evidence/search (K4) and /api/v1/ops/report (K5) have.
     When the FastAPI app exists, `npm run gen:api` points at its /openapi.json instead of this file.
 paths:
   /api/v1/status:
@@ -54,6 +55,19 @@ paths:
       responses:
         "200": {description: OK, content: {application/json: {schema: {$ref: "#/components/schemas/Ops"}}}}
         default: {$ref: "#/components/responses/Error"}
+  /api/v1/evidence/search:
+    post:
+      summary: What the CMS nursing-home requirements say about one question or claim (K4, Agent 2)
+      description: >
+        Exact quotes from the CMS deficiency-tag descriptions, each with its passage ID (evidence_id), and the claims they support;
+        or abstained true with the reason (a 200 too). fallback true marks an answer built from the search alone. An
+        LLM endpoint: 429 at the daily cap, 503 when the cap can't be checked or the corpus can't be read.
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/EvidenceSearchRequest"}}}
+      responses:
+        "200": {description: OK, content: {application/json: {schema: {$ref: "#/components/schemas/EvidenceSearchResponse"}}}}
+        default: {$ref: "#/components/responses/Error"}
   /api/v1/ops/report:
     get:
       summary: The Model Ops Analyst's report on the scoring model, an AI answer (K5)
@@ -68,7 +82,7 @@ paths:
 components:
   responses:
     Error:
-      description: Any error. 400 bad input, 401 no or bad token, 403 not on the allowlist, 404 unknown CCN, 429 the daily cap.
+      description: Any error. 400 bad input, 401 no or bad token, 403 not on the allowlist, 404 unknown CCN, 429 the daily cap, 503 unavailable for now.
       content: {application/json: {schema: {$ref: "#/components/schemas/ErrorBody"}}}
   schemas:
     ErrorBody:
@@ -212,6 +226,41 @@ components:
         citations: {type: array, items: {$ref: "#/components/schemas/Citation"}, description: last 36 months, newest first}
         penalties: {type: array, items: {$ref: "#/components/schemas/Penalty"}, description: last 36 months, newest first}
         chain: {oneOf: [{$ref: "#/components/schemas/Chain"}, {type: "null"}]}
+    EvidenceSearchRequest:
+      type: object
+      additionalProperties: false
+      required: [question]
+      properties:
+        question: {type: string, minLength: 1, maxLength: 500, description: "the question or claim, 1-500 characters after trimming"}
+        as_of: {type: [string, "null"], pattern: "^20[0-9]{2}-(0[1-9]|1[0-2])$", description: "search the wordings in force in this month (YYYY-MM); null or left out for the current ones"}
+    Quote:
+      type: object
+      required: [evidence_id, text]
+      properties:
+        evidence_id: {type: string, minLength: 1, description: the passage ID}
+        text: {type: string, description: "copied exactly from that passage's text"}
+    Claim:
+      type: object
+      required: [claim, evidence_ids]
+      properties:
+        claim: {type: string, description: one plain-English sentence}
+        evidence_ids: {type: array, items: {type: string}, description: the quoted passages that support it}
+    EvidenceSearchResponse:
+      type: object
+      required: [abstained, corpus_version, prompt_version]
+      properties:
+        question: {type: string}
+        as_of: {type: [string, "null"], description: "the vintage searched; null for the current wordings"}
+        abstained: {type: boolean}
+        abstain_reason: {type: [string, "null"], description: "why, when abstained"}
+        quotes: {type: array, items: {$ref: "#/components/schemas/Quote"}}
+        claims: {type: array, items: {$ref: "#/components/schemas/Claim"}}
+        evidence_ids: {type: array, items: {type: string}, description: "the passage IDs the answer quotes, in first-quoted order"}
+        data_as_of: {type: [string, "null"], description: the newest vintage (YYYY-MM) of the CMS tag descriptions}
+        caveat: {type: string}
+        fallback: {type: boolean, description: the answer was built from the search alone}
+        corpus_version: {type: string}
+        prompt_version: {type: integer}
     Interval:
       type: object
       required: [estimate, ci_low, ci_high]
