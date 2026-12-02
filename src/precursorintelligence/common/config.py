@@ -361,6 +361,75 @@ class SplitsConfig(BaseModel):
         return v
 
 
+class GoldRowsPerT(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    min: int = Field(ge=1)
+    max: int = Field(ge=1)
+
+    @model_validator(mode="after")
+    def _ordered(self) -> GoldRowsPerT:
+        if self.min > self.max:
+            raise ValueError(f"rows_per_t: min {self.min} is above max {self.max}")
+        return self
+
+
+class GoldShareBand(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    expected: float = Field(gt=0, lt=1)
+    tolerance: float = Field(gt=0, lt=1)
+
+
+class GoldPriorCfg(BaseModel):
+    """Spec §11.2 "sanity vs prior analysis": shares among mature standard surveys from ``surveys_from`` on."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    surveys_from: str
+    survey_type: str = Field(min_length=1)
+    ij_severities: list[str]
+    g_plus_share: GoldShareBand
+    ij_share: GoldShareBand
+    same_day_penalty_share: GoldShareBand
+
+    @field_validator("surveys_from")
+    @classmethod
+    def _yyyy_mm(cls, v: str) -> str:
+        if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", v):
+            raise ValueError("surveys_from must be YYYY-MM")
+        return v
+
+
+class GoldSparseOk(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    feature: str = Field(min_length=1)
+    reason: str = Field(min_length=1)
+
+
+class GoldHandTraceCfg(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    per_class: int = Field(ge=0)
+    months_around: int = Field(ge=1)
+    seed: int = 0
+
+
+class GoldChecksConfig(BaseModel):
+    """``configs/gold_checks.yaml``: the thresholds of the gold verification gate (spec §11, gold/verify.py)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    rows_per_t: GoldRowsPerT
+    max_month_change_pct: float = Field(gt=0)
+    min_non_null_rate_train: float = Field(ge=0, lt=1)
+    sparse_ok: list[GoldSparseOk] = []
+    base_rate_jump_pp: float = Field(gt=0)
+    hand_trace: GoldHandTraceCfg
+    prior: GoldPriorCfg | None  # null: skip the check (it needs the full archive)
+
+
 _SEVERITIES = "ABCDEFGHIJKL"
 _YYYY_MM_RE = r"\d{4}-(0[1-9]|1[0-2])"
 
@@ -549,6 +618,11 @@ def load_labels_config(path: str | Path | None = None) -> LabelsConfig:
 def load_splits_config(path: str | Path | None = None) -> SplitsConfig:
     """Load and validate ``configs/splits.yaml``."""
     return _load_model(SplitsConfig, path or project_root() / "configs" / "splits.yaml")
+
+
+def load_gold_checks_config(path: str | Path | None = None) -> GoldChecksConfig:
+    """Load and validate ``configs/gold_checks.yaml``."""
+    return _load_model(GoldChecksConfig, path or project_root() / "configs" / "gold_checks.yaml")
 
 
 # --------------------------------------------------------------------------- ml.yaml (docs/ML_PIPELINE_SPEC.md)

@@ -4,7 +4,7 @@ writes lies in that node's own folders, so on GCS each layer stays in its own pr
 import uuid
 
 import yaml
-from make_toy_silver import TOY_SPLITS, make_toy
+from make_toy_silver import TOY_CHECKS, TOY_SPLITS, make_toy
 from test_gold_command import run
 
 from precursorintelligence.common.io.object_store import (
@@ -30,13 +30,14 @@ def test_gold_and_validation_write_only_their_own_folders(tmp_path, monkeypatch)
     env_file.write_text(yaml.safe_dump(env))
     before = set(store.list(""))
 
-    splits = str(toy / TOY_SPLITS)
-    assert (
-        run(monkeypatch, "gold", "--env-file", str(env_file), "--splits-config", splits) == EXIT_OK
-    )
+    splits, checks = str(toy / TOY_SPLITS), str(toy / TOY_CHECKS)
+    args = ["--env-file", str(env_file), "--splits-config", splits, "--checks-config", checks]
+    assert run(monkeypatch, "gold", *args) == EXIT_OK
     gold = set(store.list("")) - before
     assert {"gold/_current.json", "gold/spine/part-0.parquet"} <= gold
-    assert [k for k in gold if not k.startswith(("gold/", "reports/gold/", "metadata/gold/"))] == []
+    assert any(k.startswith("reports/step10/") for k in gold)  # the verification report (spec §11)
+    allowed = ("gold/", "reports/gold/", "reports/step10/", "metadata/gold/")
+    assert [k for k in gold if not k.startswith(allowed)] == []
 
     code = run(monkeypatch, "validate", "--layer", "gold", "--env-file", str(env_file))
     assert code in (

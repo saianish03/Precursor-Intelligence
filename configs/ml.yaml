@@ -3,7 +3,7 @@
 # through a reviewed PR (ML-19).
 version: 1
 label: g12                          # y_g12 / status_g12 / split_g12 (ML-1); must be a label in configs/labels.yaml
-allow_unverified: true              # false once the data spec's §11 gate exists (ML-9)
+allow_unverified: false             # ML-9: refuse gold the data spec's §11 gate did not verify; one run can override
 
 features:
   # Taken out of the registry's model list (§1.4). Regime flags until training covers both values (ML-21).

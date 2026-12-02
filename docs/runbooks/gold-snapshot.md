@@ -28,7 +28,7 @@ good run; Airflow never calls DVC or commits to Git.
 # --env prod reads configs/prod.yaml, which requires PI_DATABASE_URL to be set. The command opens only the object store,
 # never the metadata store, so a placeholder is enough
 export PI_DATABASE_URL=sqlite:////tmp/unused_meta.db
-uv run precursor-pipeline snapshot-gold --env prod --allow-unverified   # until the §11 gate exists; prints the tag and next commands
+uv run precursor-pipeline snapshot-gold --env prod   # prints the tag and next commands
 uv run dvc add snapshots/gold_real                           # makes snapshots/gold_real.dvc
 git checkout -b chore/gold-snapshot-<V>
 git add snapshots/gold_real.dvc snapshots/.gitignore
@@ -55,9 +55,9 @@ the content hash. An overridden refusal adds a suffix: `-unverified` (`--allow-u
 snapshot of unchanged data gets the same tag again; it already exists, so there is nothing new to tag.
 
 ## When the command refuses (exit 2)
-- **`verified=false`:** the spec §11 verification gate is not built, so every gold manifest says `verified: false` and nothing
-  should train on it. Until the gate exists, a snapshot needs `--allow-unverified`; say so in the commit message and the PR.
-  When the gate lands, the flag stops being needed.
+- **`verified=false`:** the gold did not pass the spec §11 verification gate (built before 2026-12-02, or published with
+  `--checks report`), so nothing should train on it. Rebuild it; `--allow-unverified` overrides (tag suffix `-unverified`):
+  say so in the commit message and the PR.
 - **Built from a dirty tree** (`git_dirty: true`): the manifest's commit does not name the code. Rebuild from a clean checkout.
   `--allow-dirty` overrides it (tag suffix `-dirty`); `--allow-unverified` does not. `git_dirty: null` (gold built in the
   pipeline image, which has no `.git`) is reported, not refused: the image's commit comes from `PI_GIT_SHA`.
