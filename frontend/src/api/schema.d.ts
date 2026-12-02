@@ -214,7 +214,7 @@ export interface paths {
         put?: never;
         /**
          * What the CMS nursing-home requirements say about one question or claim (K4, Agent 2)
-         * @description Exact quotes from the CMS deficiency-tag descriptions, each with its passage ID, and the claims they support; or abstained true with the reason (a 200 too). fallback true marks an answer built from the search alone. An LLM endpoint: 429 at the daily cap, 503 when the cap can't be checked or the corpus can't be read.
+         * @description Exact quotes from the CMS deficiency-tag descriptions, each with its passage ID (evidence_id), and the claims they support; or abstained true with the reason (a 200 too). fallback true marks an answer built from the search alone. An LLM endpoint: 429 at the daily cap, 503 when the cap can't be checked or the corpus can't be read.
          */
         post: {
             parameters: {
@@ -235,7 +235,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["EvidenceSet"];
+                        "application/json": components["schemas"]["EvidenceSearchResponse"];
                     };
                 };
                 default: components["responses"]["Error"];
@@ -390,36 +390,37 @@ export interface components {
             as_of?: string | null;
         };
         Quote: {
-            passage_id: string;
-            /** @description copied exactly from the passage's text */
+            /** @description the passage ID */
+            evidence_id: string;
+            /** @description copied exactly from that passage's text */
             text: string;
         };
         Claim: {
             /** @description one plain-English sentence */
             claim: string;
             /** @description the quoted passages that support it */
-            passage_ids: string[];
+            evidence_ids: string[];
         };
-        EvidenceSet: {
-            question: string;
+        EvidenceSearchResponse: {
+            question?: string;
+            /** @description the vintage searched; null for the current wordings */
+            as_of?: string | null;
             abstained: boolean;
             /** @description why, when abstained */
-            abstain_reason: string | null;
-            quotes: components["schemas"]["Quote"][];
-            claims: components["schemas"]["Claim"][];
-            /** @description the passage IDs the answer cites, in first-cited order */
-            evidence: string[];
-            corpus_version: string;
-            /** @description the newest vintage (YYYY-MM) of the CMS tag descriptions in the corpus */
-            data_as_of: string;
-            /** @description the vintage searched; null for the current wordings */
-            as_of: string | null;
-            caveat: string;
-            prompt_version: number;
+            abstain_reason?: string | null;
+            quotes?: components["schemas"]["Quote"][];
+            claims?: components["schemas"]["Claim"][];
+            /** @description the passage IDs the answer quotes, in first-quoted order */
+            evidence_ids?: string[];
+            /** @description the newest vintage (YYYY-MM) of the CMS tag descriptions */
+            data_as_of?: string | null;
+            caveat?: string;
             /** @description the answer was built from the search alone */
-            fallback: boolean;
-            /** @description the failures of the last rejected model answer, if any */
-            validator_failures: string[];
+            fallback?: boolean;
+            corpus_version: string;
+            prompt_version: number;
+            /** @description why the model's rejected answers were sent back, if any */
+            validation_failures?: string[];
         };
         Interval: {
             estimate: number;

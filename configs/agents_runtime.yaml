@@ -49,7 +49,7 @@ limits:
 
 # B1's input checks (agents/guardrails.py), before any model call: a bad input is a 400.
 inputs:
-  question_max_chars: 500          # as Agent 2's MAX_QUESTION_CHARS
+  question_max_chars: 500          # every question, Agent 2's included (guardrails.QuestionText)
   portfolio_max_ccns: 500          # an insurer's book, Agent 4 (H2)
 
 tools:

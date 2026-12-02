@@ -1,14 +1,20 @@
-"""``POST /api/v1/evidence/search`` (docs/AGENTS_PLAN.md K4): the request, and Agent 2's ``EvidenceSet`` as the
-response (G3)."""
+"""``POST /api/v1/evidence/search`` (docs/AGENTS_PLAN.md K4): the request, and Agent 2's ``EvidenceSet`` with where
+it came from as the response (G3)."""
 
 from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from precursorintelligence.agents.evidence_retriever import Claim, EvidenceSet, Quote
+from precursorintelligence.agents.evidence_retriever import (
+    CAVEAT,
+    VINTAGE_PATTERN,
+    Claim,
+    EvidenceSet,
+    Quote,
+)
 from precursorintelligence.agents.guardrails import QuestionText
 
-__all__ = ["Claim", "EvidenceSearchRequest", "EvidenceSet", "Quote"]
+__all__ = ["Claim", "EvidenceSearchRequest", "EvidenceSearchResponse", "Quote"]
 
 
 class EvidenceSearchRequest(BaseModel):
@@ -23,6 +29,31 @@ class EvidenceSearchRequest(BaseModel):
     )
     as_of: str | None = Field(
         default=None,
-        pattern=r"^20\d\d-(0[1-9]|1[0-2])$",
+        pattern=VINTAGE_PATTERN,
         description="search the wordings in force in this month (YYYY-MM); null for the current wordings",
+    )
+
+
+class EvidenceSearchResponse(EvidenceSet):
+    """Agent 2's answer, with the fields ``run_agent`` stamps shown in the API's schema (the model never sees them),
+    and the corpus, prompt and checks it came from."""
+
+    question: str = ""
+    as_of: str | None = None
+    evidence_ids: list[str] = Field(
+        default_factory=list, description="the passage IDs the answer quotes, in first-quoted order"
+    )
+    data_as_of: str | None = Field(
+        default=None, description="the newest vintage (YYYY-MM) of the CMS tag descriptions"
+    )
+    caveat: str = CAVEAT
+    fallback: bool = Field(
+        default=False,
+        description="true when the answer was built from the search alone (the model's couldn't be used)",
+    )
+    corpus_version: str
+    prompt_version: int
+    validation_failures: list[str] = Field(
+        default_factory=list,
+        description="why the model's rejected answers were sent back, if any (empty for a cache hit)",
     )

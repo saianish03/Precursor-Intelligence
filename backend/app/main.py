@@ -31,13 +31,7 @@ from .frontend import install_frontend
 from .llm import RuntimeFactory, build_runtime, install_runtime
 from .request_id import RequestIdMiddleware
 from .routers import data, evidence, health
-from .services.evidence import (
-    CorpusFactory,
-    RetrieverModelFactory,
-    install_retriever,
-    load_current_corpus,
-    vertex_retriever_model,
-)
+from .services.evidence import CorpusFactory, install_corpus, load_current_corpus
 from .settings import ApiSettings
 
 API_PREFIX = "/api/v1"
@@ -87,12 +81,10 @@ def create_app(
     llm_routers: Sequence[APIRouter] | None = None,
     now: Callable[[], datetime] | None = None,
     corpus_factory: CorpusFactory | None = None,
-    retriever_model: RetrieverModelFactory = vertex_retriever_model,
 ) -> FastAPI:
     """The app. With no ``settings``, they come from the environment (``ApiSettings``), and a missing client ID
     or allowlist stops the app here. Tests pass a fake ``verifier``, a scripted ``runtime_factory``, a local
-    ``evidence`` holder and their own routers; for Agent 2 (K4, still on Pydantic AI), a ``corpus_factory`` and a
-    ``retriever_model``."""
+    ``evidence`` holder and their own routers, and for Agent 2 (K4) a ``corpus_factory``."""
     settings = settings if settings is not None else ApiSettings()  # type: ignore[call-arg]
     app = FastAPI(
         title="Precursor Intelligence API",
@@ -109,12 +101,11 @@ def create_app(
     app.state.allowed_emails = settings.allowed_emails
     install_runtime(app, runtime_factory)
     install_evidence(app, evidence if evidence is not None else evidence_factory(settings.env))
-    install_retriever(
+    install_corpus(
         app,
         corpus_factory
         if corpus_factory is not None
         else partial(load_current_corpus, settings.env),
-        retriever_model,
     )
     install_error_handlers(app, now=now)
     app.add_middleware(RequestIdMiddleware)

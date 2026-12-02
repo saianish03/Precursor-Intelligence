@@ -17,7 +17,7 @@ backend/
                    # evidence.py (K4: POST /evidence/search)
     schemas/       # Pydantic request/response models
     services/      # BigQuery reads, calls into precursorintelligence.serving / precursorintelligence.agents
-                   # (evidence.py: Agent 2 until its port)
+                   # (evidence.py: Agent 2's corpus and its search through run_llm)
 ```
 
 ## Endpoints
@@ -25,13 +25,13 @@ backend/
 | Method and path (under `/api/v1`) | Sign-in | What it does |
 |---|---|---|
 | `GET /health` | no | `{"status": "ok"}` for Cloud Run's health checks (K1) |
-| `POST /evidence/search` | yes, LLM (429 at the cap, 503 if the shared counter is down or the corpus can't be read) | Agent 2, the Regulatory Evidence Retriever (K4): body `{"question": "...", "as_of": "YYYY-MM" or null}`, the question 1-500 characters; answers an `EvidenceSet` (exact quotes with passage IDs and the claims they support, or `abstained: true` with the reason, a 200 too) |
+| `GET /status`, `/facilities`, `/facilities/{ccn}`, `/overview`, `/ops` | yes | K6: the dashboard's data from the month's evidence, no LLM (503 `evidence_unavailable` when it can't be read) |
+| `POST /evidence/search` | yes, LLM (429 at the cap, 503 if the shared counter is down or the corpus can't be read) | Agent 2, the Regulatory Evidence Retriever (K4): body `{"question": "...", "as_of": "YYYY-MM" or null}`, the question 1-500 characters; answers an `EvidenceSearchResponse`: Agent 2's `EvidenceSet` (exact quotes, each with its passage ID as `evidence_id`, and the claims they support; or `abstained: true` with the reason, a 200 too), plus `corpus_version`, `prompt_version` and `validation_failures` |
 
 `POST /evidence/search` reads the corpus `agents/corpus/_current.json` points at, in the object store of
-`configs/<PI_API_ENV>.yaml` (`dev` by default), on its first call. Agent 2 still runs on Pydantic AI, so it doesn't
-go through `run_llm` yet: `services/evidence.py` gives it the same runtime, answer cache, daily cap, language check
-(B8) and log lines: an `agent_run` line and one `llm_call` line with the run's totals, until the port onto
-`run_agent`, after which the endpoint calls `run_llm`.
+`configs/<PI_API_ENV>.yaml` (`dev` by default), on its first call. It goes through `run_llm` like every LLM
+endpoint (the answer cache, the daily cap, the fallback, the `llm_call` and `agent_run` log lines); an `as_of` with
+no wording in force is a 400 before any model call.
 A corpus that can't be read is a 503 `evidence_unavailable` (the reason is in the log).
 
 **Before K4 answers in prod, the corpus must be published.** The data bucket holds `agents/evidence/` but no
