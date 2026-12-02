@@ -65,9 +65,6 @@ agents = [
     "opentelemetry-exporter-gcp-trace>=1.15.0",
     "opentelemetry-sdk>=1.45.1",
     "polars>=2.0.0",
-    # temporary: #114's Agent 2 (agents/evidence_retriever.py) still runs on Pydantic AI until it is ported onto
-    # run_agent (docs/AGENTS_PLAN.md); the runtime itself is on LangChain
-    "pydantic-ai-slim[openai]>=2.55.0",
     "rank-bm25>=0.2.2",
 ]
 api = [

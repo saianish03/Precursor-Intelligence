@@ -19,6 +19,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
 from datetime import datetime
+from functools import partial
 from typing import Any
 
 from fastapi import APIRouter, Depends, FastAPI
@@ -30,7 +31,8 @@ from .evidence import EvidenceFactory, evidence_factory, install_evidence
 from .frontend import install_frontend
 from .llm import RuntimeFactory, build_runtime, install_runtime
 from .request_id import RequestIdMiddleware
-from .routers import brief, data, health, ops_report
+from .routers import brief, data, evidence, health, ops_report
+from .services.evidence import CorpusFactory, install_corpus, load_current_corpus
 from .settings import ApiSettings
 
 API_PREFIX = "/api/v1"
@@ -45,7 +47,7 @@ DATA_ROUTERS: list[APIRouter] = [
 LLM_ROUTERS: list[APIRouter] = [
     ops_report.router,  # K5: GET /ops/report (Agent 3)
     brief.router,  # K3: POST /facilities/{ccn}/brief (POST /portfolio/brief comes with Agent 4)
-    # K4 (Aakash): POST /evidence/search
+    evidence.router,  # K4 (Aakash): POST /evidence/search
 ]
 
 
@@ -62,7 +64,10 @@ SIGNED_IN_RESPONSES: dict[int | str, dict[str, Any]] = {
 }
 LLM_RESPONSES: dict[int | str, dict[str, Any]] = {
     **SIGNED_IN_RESPONSES,
-    503: _error("Sign-in, or the shared daily cap, can't be checked right now; see Retry-After"),
+    503: _error(
+        "Sign-in or the shared daily cap can't be checked right now (see Retry-After), or the data the endpoint"
+        " reads isn't available"
+    ),
     429: _error("The daily cap of AI answers or the daily spend stop is reached; see Retry-After"),
 }
 
@@ -83,10 +88,11 @@ def create_app(
     data_routers: Sequence[APIRouter] | None = None,
     llm_routers: Sequence[APIRouter] | None = None,
     now: Callable[[], datetime] | None = None,
+    corpus_factory: CorpusFactory | None = None,
 ) -> FastAPI:
     """The app. With no ``settings``, they come from the environment (``ApiSettings``), and a missing client ID
     or allowlist stops the app here. Tests pass a fake ``verifier``, a scripted ``runtime_factory``, a local
-    ``evidence`` holder and their own routers."""
+    ``evidence`` holder and their own routers, and for Agent 2 (K4) a ``corpus_factory``."""
     settings = settings if settings is not None else ApiSettings()  # type: ignore[call-arg]
     app = FastAPI(
         title="Precursor Intelligence API",
@@ -104,6 +110,12 @@ def create_app(
     app.state.allowed_emails = settings.allowed_emails
     install_runtime(app, runtime_factory)
     install_evidence(app, evidence if evidence is not None else evidence_factory(settings.env))
+    install_corpus(
+        app,
+        corpus_factory
+        if corpus_factory is not None
+        else partial(load_current_corpus, settings.env),
+    )
     install_error_handlers(app, now=now)
     app.add_middleware(RequestIdMiddleware)
 
