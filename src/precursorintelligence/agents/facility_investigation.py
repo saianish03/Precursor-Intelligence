@@ -5,18 +5,45 @@ cache keys (L11). The output is an ``InvestigationBrief``: the facility's risk a
 drivers its reason records state, and three sections on its citations, its penalties and what to look at, each
 citing the records it rests on. ``data_as_of``, the caveat and ``fallback`` are stamped by ``run_agent`` (A5).
 
-The agent itself (its tools, prompt wiring and fallback template) comes in F3.
+**How it runs (F3).** ``facility_investigation()`` builds the ``AgentDefinition``:
+
+- The run fetches the facility's score, citations and penalties in code first (``gather``), so the validators know
+  what the facility has, whatever the model asks for.
+- The model then calls the E3 tools in a loop. They are **bound to the input's CCN** (``InvestigationTools``), so
+  they take no CCN and the model can't pull another facility's records into the run; ``get_chain`` reads the
+  facility's own chain.
+- With Agent 2's definition, the model can also ask ``ask_regulation`` (at most ``limits.max_subagent_calls`` a run,
+  D4). Until Agent 2 runs on ``run_agent`` the agent is built without it.
+- Checks beyond ``run_agent``'s own (B3 to B8): the structure (B7), the drivers, that ``risk`` cites and copies the
+  run's own score record whenever the facility has one, and that a section with records behind it cites them.
+- The fallback (B9) writes the brief from the tool data alone, with lists cut short to fit the section limits.
+
+The caller builds the tools for each request: ``run_agent(runtime, facility_investigation(), {"ccn": ...},
+tools=InvestigationTools(evidence.tools, ccn), ...)``.
 """
 
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from dataclasses import dataclass
+from typing import Annotated, Any, Literal
 
+from langchain_core.tools import BaseTool, InjectedToolArg, tool
 from pydantic import BaseModel, ConfigDict, Field
 
 from .errors import ModelRetry
 from .guardrails import ECHOES_INPUT, Ccn, TextLimits, structure
-from .outputs import AgentOutput, Driver, Section
+from .outputs import AgentOutput, Driver, Section, evidence_ids_of
+from .runner import AgentDefinition, RunDeps, subagent_tool
+from .templates import citations_sentence, drivers_sentence, risk_sentence
+from .tools.evidence import (
+    Chain,
+    Citation,
+    EvidenceTools,
+    FacilityScore,
+    Penalty,
+    Reason,
+    normalize_ccn,
+)
 
 AGENT = "facility_investigation"
 
@@ -45,8 +72,9 @@ class InvestigationInput(BaseModel):
 
 
 class Risk(BaseModel):
-    """The facility's risk, copied from its ``score:<ccn>:<v>`` record (B4 checks each number against it). Described
-    by decile and percentile only: risk bands aren't defined yet (configs/agents_language.yaml)."""
+    """The facility's risk, copied from its ``score:<ccn>:<v>`` record (``check_risk`` compares each number with it:
+    B4 reads only text). Described by decile and percentile only: risk bands aren't defined yet
+    (configs/agents_language.yaml)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -83,3 +111,274 @@ def check_drivers(output: InvestigationBrief, deps: object) -> None:
             problems.append(f"{n} drivers {direction} the risk; list at most {limit}")
     if problems:
         raise ModelRetry("The drivers are wrong: " + "; ".join(problems) + ".")
+
+
+# ----------------------------------------------------------------------------- F3: the tools, bound to one CCN
+
+
+@dataclass(frozen=True)
+class InvestigationTools:
+    """The E3 tools for one facility: what ``run_agent`` passes to every tool, the gather step and the fallback.
+    ``regulation`` is Agent 2's tools object, passed on to it by ``ask_regulation``."""
+
+    evidence: EvidenceTools
+    ccn: str
+    regulation: Any = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "ccn", normalize_ccn(self.ccn))
+
+
+def _tools(deps: RunDeps) -> InvestigationTools:
+    tools = deps.tools
+    if not isinstance(tools, InvestigationTools):
+        raise TypeError(f"{AGENT} needs InvestigationTools, got {type(tools).__name__}")
+    return tools
+
+
+Deps = Annotated[RunDeps, InjectedToolArg]
+
+
+@tool
+async def get_facility_score(deps: Deps) -> FacilityScore | None:
+    """The facility's calibrated probability of a serious health citation within 12 months, its decile (1 is the
+    riskiest tenth of facilities this month) and its percentile; null when it has no score this month."""
+    t = _tools(deps)
+    return await t.evidence.get_facility_score(t.ccn)
+
+
+@tool
+async def get_reasons(deps: Deps) -> list[Reason]:
+    """The facility's top drivers: those that raise its risk, then those that lower it, by rank."""
+    t = _tools(deps)
+    return await t.evidence.get_reasons(t.ccn)
+
+
+@tool
+async def get_citations(deps: Deps) -> list[Citation]:
+    """The facility's health citations of the last 36 months, newest first."""
+    t = _tools(deps)
+    return await t.evidence.get_citations(t.ccn)
+
+
+@tool
+async def get_penalties(deps: Deps) -> list[Penalty]:
+    """The facility's fines and payment denials of the last 36 months, newest first."""
+    t = _tools(deps)
+    return await t.evidence.get_penalties(t.ccn)
+
+
+@tool
+async def get_chain(deps: Deps) -> Chain | None:
+    """The roll-up of the chain the facility belongs to; null when it belongs to none."""
+    t = _tools(deps)
+    score = await t.evidence.get_facility_score(t.ccn)
+    if score is None or not score.chain_id:
+        return None
+    return await t.evidence.get_chain(score.chain_id)
+
+
+EVIDENCE_TOOLS: tuple[BaseTool, ...] = (
+    get_facility_score,
+    get_reasons,
+    get_citations,
+    get_penalties,
+    get_chain,
+)
+
+
+def _regulation_tool(retriever: AgentDefinition[Any, Any]) -> BaseTool:
+    @tool
+    async def ask_regulation(question: str, deps: Deps) -> Any:
+        """Ask the regulatory evidence agent what the CMS nursing-home requirements say, e.g. "What does F0689
+        require?". It answers with exact quotes and their passage IDs, or abstains."""
+        regulation = _tools(deps).regulation
+        if regulation is None:  # the caller passed no corpus tools: answer without the regulation
+            raise ModelRetry(
+                "The regulation tool is unavailable in this run; answer from the records you have."
+            )
+        return await deps.run_subagent(retriever, {"question": question}, tools=regulation)
+
+    return subagent_tool(ask_regulation)
+
+
+# ----------------------------------------------------------------------------- F3: the checks
+
+
+async def gather_records(inp: InvestigationInput, deps: RunDeps) -> dict[str, Any]:
+    """The facility's score, citations and penalties, fetched before the model is asked: they join the ledger, so
+    ``check_risk`` knows whether it has a score and ``check_sections_cite`` whether it has citations or penalties."""
+    t = _tools(deps)
+    if t.ccn != inp.ccn:
+        raise ValueError(f"the tools are bound to {t.ccn}, the input is {inp.ccn}")
+    return {
+        "score": await t.evidence.get_facility_score(t.ccn),
+        "citations": await t.evidence.get_citations(t.ccn),
+        "penalties": await t.evidence.get_penalties(t.ccn),
+    }
+
+
+RISK_FIELDS = ("p", "risk_decile", "risk_percentile")
+
+
+def check_risk(output: InvestigationBrief, deps: RunDeps) -> None:
+    """When the facility has a score this month, ``risk`` must cite that record and copy its numbers, within the
+    rounding ``configs/agents_numbers.yaml`` allows for each (B4 checks only the text, not these fields). A facility
+    with no score has no ``risk``: a made-up one fails validator 1."""
+    score_id = f"score:{output.ccn}:{deps.data.v}"
+    record = deps.ledger.record_of(score_id)
+    if record is None:
+        return
+    if output.risk is None:
+        raise ModelRetry(f"The facility has a score ({score_id}): fill `risk` from that record.")
+    if output.risk.evidence_id != score_id:
+        raise ModelRetry(f"`risk` must cite the facility's score record, {score_id}.")
+    wrong = []
+    for name in RISK_FIELDS:
+        value = getattr(record, name)
+        if abs(getattr(output.risk, name) - value) > deps.runtime.numbers.kind(name, value).abs:
+            wrong.append(f"{name} is {value}")
+    if wrong:
+        raise ModelRetry(f"`risk` must copy {score_id}: its " + ", ".join(wrong) + ".")
+
+
+SECTION_RECORDS = {"Recent citations": "citation:", "Penalties": "penalty:"}
+
+
+def check_sections_cite(output: InvestigationBrief, deps: RunDeps) -> None:
+    """A section that makes claims cites the records behind them (B3 checks only that cited IDs exist): "What to look
+    at" whenever the run has read any record, "Recent citations" and "Penalties" whenever it has read one of theirs.
+    Citations and penalties are gathered, so a section can't skip them by the model never asking."""
+    ids = deps.ledger.ids
+    missing = [
+        s.title
+        for s in output.sections
+        if not s.evidence_ids
+        and (
+            ids
+            if s.title not in SECTION_RECORDS
+            else {i for i in ids if i.startswith(SECTION_RECORDS[s.title])}
+        )
+    ]
+    if missing:
+        raise ModelRetry(
+            f"These sections cite no records: {missing}. Cite the records each one rests on."
+        )
+
+
+# ----------------------------------------------------------------------------- F3: the fallback (B9)
+
+MAX_LISTED = 8
+"""Records a fallback section lists; the rest are counted, so a long history fits the section's limit."""
+SUMMARY_DRIVERS = 3
+"""Drivers the fallback's summary names (the strongest that raise the risk), so it fits the summary's limit."""
+
+
+def _citations_body(citations: list[Citation]) -> str:
+    if len(citations) <= MAX_LISTED:
+        return citations_sentence(citations)
+    listed = "; ".join(
+        f"{c.ftag} at scope and severity {c.scope_severity}, surveyed {c.survey_date.isoformat()}"
+        for c in citations[:MAX_LISTED]
+    )
+    return f"{len(citations)} health citations in the evidence; the most recent: {listed}."
+
+
+def _penalty_text(p: Penalty) -> str:
+    kind = p.penalty_type.strip().lower()
+    if kind == "fine":
+        amount = (
+            f" of ${p.fine_amount:,.0f}" if p.fine_amount is not None else " (amount not reported)"
+        )
+        return f"a fine{amount} on {p.penalty_date.isoformat()}"
+    if kind == "payment denial":
+        days = f" for {p.payment_denial_length_days:g} days" if p.payment_denial_length_days else ""
+        start = p.payment_denial_start_date or p.penalty_date
+        return f"a payment denial from {start.isoformat()}{days}"
+    return f"a {kind} on {p.penalty_date.isoformat()}"
+
+
+def _penalties_body(penalties: list[Penalty]) -> str:
+    if not penalties:
+        return "No fines or payment denials are in the evidence."
+    listed = "; ".join(_penalty_text(p) for p in penalties[:MAX_LISTED])
+    noun = "penalty" if len(penalties) == 1 else "penalties"
+    most = "" if len(penalties) <= MAX_LISTED else " the most recent:"
+    return f"{len(penalties)} {noun} in the evidence,{most} {listed}."
+
+
+async def fallback_brief(inp: InvestigationInput, deps: RunDeps) -> InvestigationBrief:
+    """The brief from the tool data alone (B9): the same records the model reads, in fixed plain sentences."""
+    t = _tools(deps)
+    score = deps.use(await t.evidence.get_facility_score(t.ccn))
+    reasons = deps.use(await t.evidence.get_reasons(t.ccn))
+    citations = deps.use(await t.evidence.get_citations(t.ccn))
+    penalties = deps.use(await t.evidence.get_penalties(t.ccn))
+    raising = [r for r in reasons if r.direction == "raises"][:SUMMARY_DRIVERS]
+    if score is None:
+        summary = "This facility has no score this month; its citations and penalties are below."
+        look = "Check whether the facility is still open, then review its citations and penalties below."
+        look_ids: list[str] = evidence_ids_of([*citations[:1], *penalties[:1]])
+    else:
+        summary = risk_sentence(score)
+        while raising:  # the strongest drivers that fit the summary's limit (labels can be long)
+            candidate = f"{summary} {drivers_sentence(raising)}"
+            if SUMMARY.problem("summary", candidate) is None:
+                summary = candidate
+                break
+            raising = raising[:-1]
+        look = "Review the drivers that raise this facility's risk against its recent citations and penalties."
+        look_ids = evidence_ids_of([score, *raising])
+    return InvestigationBrief(
+        risk=(
+            Risk(
+                p=score.p,
+                risk_decile=score.risk_decile,
+                risk_percentile=score.risk_percentile,
+                evidence_id=score.evidence_id,
+            )
+            if score is not None
+            else None
+        ),
+        summary=summary,
+        drivers=[Driver.from_reason(r) for r in reasons[:MAX_DRIVERS]],
+        sections=[
+            Section(
+                title="Recent citations",
+                body=_citations_body(citations),
+                evidence_ids=evidence_ids_of(citations),
+            ),
+            Section(
+                title="Penalties",
+                body=_penalties_body(penalties),
+                evidence_ids=evidence_ids_of(penalties),
+            ),
+            Section(title="What to look at", body=look, evidence_ids=look_ids),
+        ],
+        evidence_ids=evidence_ids_of(
+            [*([score] if score is not None else []), *reasons, *citations, *penalties]
+        ),
+    )
+
+
+# ----------------------------------------------------------------------------- F3: the agent
+
+
+def facility_investigation(
+    retriever: AgentDefinition[Any, Any] | None = None,
+) -> AgentDefinition[InvestigationInput, InvestigationBrief]:
+    """Agent 1. With ``retriever`` (Agent 2 on ``run_agent``), the model may also ask it about the regulation; its
+    answers rest on the corpus, so the corpus version joins the cache key."""
+    tools: list[BaseTool] = list(EVIDENCE_TOOLS)
+    if retriever is not None:
+        tools.append(_regulation_tool(retriever))
+    return AgentDefinition(
+        name=AGENT,
+        input_type=InvestigationInput,
+        output_type=InvestigationBrief,
+        fallback=fallback_brief,
+        tools=tools,
+        gather=gather_records,
+        validators=[check_structure, check_drivers, check_risk, check_sections_cite],
+        uses_corpus=retriever is not None,
+    )
