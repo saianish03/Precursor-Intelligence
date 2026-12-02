@@ -71,8 +71,15 @@ class GitHub:
         return zipped(report)
 
 
-def check(changes, body, gh: GitHub) -> list[str]:
-    return rule.check(changes, body, REPO, gh.fetch, gh.download)
+GOLDEN_FILES = [("golden.yaml", b"cases: [one, two, three]\n")]
+GOLDENS = {
+    "demo": rule.golden_sha(GOLDEN_FILES),
+    "model_ops": rule.golden_sha([("golden.yaml", b"cases: [ops]\n")]),
+}
+
+
+def check(changes, body, gh: GitHub, golden=GOLDENS.get) -> list[str]:
+    return rule.check(changes, body, REPO, gh.fetch, gh.download, golden)
 
 
 NEW = prompt(2)
@@ -82,8 +89,15 @@ LIVE = {
     "path": ".github/workflows/llm-eval.yml",
     "event": "workflow_dispatch",
     "conclusion": "success",
+    "head_branch": "dev",
 }
-PASSED = {"agent": "demo", "mode": "live", "passed": True, "prompt_sha256": SHA}
+PASSED = {
+    "agent": "demo",
+    "mode": "live",
+    "passed": True,
+    "prompt_sha256": SHA,
+    "golden_sha256": GOLDENS["demo"],
+}
 BODY = f"Passing llm-eval run: {RUN}"
 
 
@@ -134,6 +148,9 @@ def test_a_passing_live_run_of_this_prompt_passes():
         ({**LIVE, "conclusion": "failure"}, {**PASSED, "passed": False}, "didn't succeed"),
         ({**LIVE, "path": ".github/workflows/ci.yml"}, PASSED, "isn't a run of"),
         (LIVE, None, "has no eval report"),
+        # a run started on a feature branch runs that branch's workflow, which can write any report
+        ({**LIVE, "head_branch": "feat/forged-report"}, PASSED, "ran on feat/forged-report"),
+        (LIVE, {**PASSED, "golden_sha256": None}, "another golden set"),
     ],
 )
 def test_a_run_that_isnt_a_passing_live_run_of_this_prompt_doesnt_count(run, report, why):
@@ -169,9 +186,46 @@ def test_each_raised_prompt_needs_its_own_run():
         **PASSED,
         "agent": "model_ops",
         "prompt_sha256": hashlib.sha256(other.encode()).hexdigest(),
+        "golden_sha256": GOLDENS["model_ops"],
     }
     body = f"{BODY} {RUN.replace('123', '200')}"
     assert check(two, body, GitHub(**{"123": (LIVE, PASSED), "200": (LIVE, ops)})) == []
+
+
+def test_a_run_on_main_counts_too():
+    assert check(BUMP, BODY, GitHub(**{"123": ({**LIVE, "head_branch": "main"}, PASSED)})) == []
+
+
+def test_a_run_on_a_trimmed_golden_set_is_refused():
+    # the run passed on a golden set with one easy case; the PR merges the full one
+    trimmed = rule.golden_sha([("golden.yaml", b"cases: [one]\n")])
+    problems = check(BUMP, BODY, GitHub(**{"123": (LIVE, {**PASSED, "golden_sha256": trimmed})}))
+    assert "another golden set (the golden_sha256 differs)" in "\n".join(problems)
+
+
+def test_a_run_on_the_unchanged_golden_set_passes():
+    same = rule.golden_sha(list(reversed(GOLDEN_FILES)))  # order doesn't matter
+    assert check(BUMP, BODY, GitHub(**{"123": (LIVE, {**PASSED, "golden_sha256": same})})) == []
+
+
+def test_recorded_data_beside_the_golden_file_is_in_the_hash():
+    more = rule.golden_sha([*GOLDEN_FILES, ("corpus/passages.jsonl", b"{}\n")])
+    assert more != GOLDENS["demo"]
+
+
+def test_a_prompt_with_no_golden_set_is_refused():
+    problems = check(BUMP, BODY, GitHub(**{"123": (LIVE, PASSED)}), golden=lambda agent: None)
+    assert "no golden set for demo" in "\n".join(problems)
+
+
+def test_the_harness_hashes_the_golden_set_as_the_rule_does():
+    from precursorintelligence.agents.eval.harness import golden_sha, suite_dir
+
+    folder = suite_dir("demo")
+    files = [
+        (f.relative_to(folder).as_posix(), f.read_bytes()) for f in folder.rglob("*") if f.is_file()
+    ]
+    assert golden_sha(folder) == rule.golden_sha(files)
 
 
 def test_the_pr_template_asks_for_the_link():

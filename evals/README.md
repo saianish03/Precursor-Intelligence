@@ -26,8 +26,10 @@ and Markdown report), kept 90 days, plus the job summary. MLflow logging is for 
 
 A prompt's `version` goes up only when its golden set passes. Raise the version, push, run llm-eval on your branch,
 then paste the run's link into the PR's "Passing llm-eval run:" line (one run per raised prompt). The `prompt version`
-job in CI, which `ci-ok` needs, then checks the run's report: a live run started by hand, passed, for that agent, and
-for exactly the prompt text the PR merges (its sha256). Any later edit to the prompt needs a new run. After adding
+job in CI, which `ci-ok` needs, then checks the run's report: a live run started by hand on `dev` or `main` (as above),
+passed, for that agent, for exactly the prompt text the PR merges (its sha256), and on exactly the golden set the PR
+merges (`golden_sha256`: every file under `evals/<agent>/`, so recorded data beside `golden.yaml` counts too). Any
+later edit to the prompt or the golden set needs a new run. After adding
 the link, re-run the job (it reads the description when it runs). A PR can also edit the checker itself
 (`scripts/check_prompt_versions.py`), so reviewers watch for that.
 

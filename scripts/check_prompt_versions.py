@@ -7,10 +7,14 @@ the ``version`` on the base commit with the one the PR merges; a new prompt file
 run. Each prompt whose version went up needs its own linked run that:
 
 - is a run of ``llm-eval.yml`` in this repository, started by hand (``workflow_dispatch``: never the offline dry run
-  a pull request starts), that finished with success;
+  a pull request starts) on ``dev`` or ``main``, that finished with success. Only those branches' workflow is
+  reviewed and can log in as sa-llm-eval; a run started on another branch runs that branch's workflow, which could
+  write any report;
 - has an ``eval-report-*`` artifact whose JSON report says ``mode: live``, ``passed: true``, ``agent`` = the prompt
   file's name (``configs/prompts/<agent>.yaml``), and ``prompt_sha256`` = the sha256 of the prompt file this PR
-  merges. So the run evaluated this very text, and any later edit needs a new run.
+  merges, and ``golden_sha256`` = the hash of the agent's golden set (``evals/<agent>/``) the PR merges
+  (``golden_sha``). So the run evaluated this very prompt on this very golden set, and a later edit to either needs a
+  new run.
 
 The description is read from GitHub's API, not from the event, so after adding the link a re-run of the job sees it.
 A PR can still edit this script or the job; reviewers watch for that.
@@ -40,6 +44,8 @@ from typing import Any
 PROMPTS = "configs/prompts/"
 WORKFLOW = ".github/workflows/llm-eval.yml"
 REPORT_ARTIFACT = "eval-report-"
+EVALS = "evals/"
+TRUSTED_BRANCHES = ("dev", "main")
 VERSION = re.compile(r"^version:\s*(\d+)\s*(?:#.*)?$", re.MULTILINE)
 
 Fetch = Callable[[str], dict[str, Any]]
@@ -82,6 +88,16 @@ def raised(changes: Iterable[tuple[str, str | None, str | None]]) -> list[Bump]:
     return out
 
 
+def golden_sha(files: Iterable[tuple[str, bytes]]) -> str:
+    """One hash of an agent's golden set: every file under ``evals/<agent>/`` (``golden.yaml`` and any recorded data
+    beside it) as (path relative to that folder, bytes). The sha256 of one line per file (its path, a NUL, its
+    sha256), in path order. agents/eval/harness.py's ``golden_sha`` is the same."""
+    h = hashlib.sha256()
+    for rel, data in sorted(files):
+        h.update(f"{rel}\0{hashlib.sha256(data).hexdigest()}\n".encode())
+    return h.hexdigest()
+
+
 def run_ids(body: str, repo: str) -> list[int]:
     pattern = rf"https://github\.com/{re.escape(repo)}/actions/runs/(\d+)"
     return [int(i) for i in dict.fromkeys(re.findall(pattern, body or "", flags=re.IGNORECASE))]
@@ -103,6 +119,12 @@ def run_report(
             None,
             f"run {run_id} is the offline dry run ({run.get('event')}), not a live run started by hand",
         )
+    if run.get("head_branch") not in TRUSTED_BRANCHES:
+        return (
+            None,
+            f"run {run_id} ran on {run.get('head_branch')}, not dev or main: start it with --ref dev "
+            "and pass your branch as -f ref=...",
+        )
     if run.get("conclusion") != "success":
         return None, f"run {run_id} didn't succeed ({run.get('conclusion')})"
     try:
@@ -120,8 +142,9 @@ def run_report(
         return None, f"run {run_id}'s report can't be read ({exc})"
 
 
-def report_problem(report: dict[str, Any], bump: Bump) -> str | None:
-    """Why ``report`` doesn't show ``bump``'s prompt passing live; None when it does."""
+def report_problem(report: dict[str, Any], bump: Bump, golden: str | None) -> str | None:
+    """Why ``report`` doesn't show ``bump``'s prompt passing live on ``golden`` (the golden set's hash the PR
+    merges); None when it does."""
     if report.get("mode") != "live":
         return f"its report is a {report.get('mode')} run, not live"
     if report.get("agent") != bump.agent:
@@ -130,6 +153,10 @@ def report_problem(report: dict[str, Any], bump: Bump) -> str | None:
         return (
             "its report is for another text of the prompt (the prompt_sha256 differs): run it again"
         )
+    if golden is None:
+        return f"the PR has no golden set for {bump.agent} ({EVALS}{bump.agent}/)"
+    if report.get("golden_sha256") != golden:
+        return "its report is for another golden set (the golden_sha256 differs): run it again"
     if report.get("passed") is not True:
         return "its report failed"
     return None
@@ -141,8 +168,10 @@ def check(
     repo: str,
     fetch: Fetch,
     download: Download,
+    golden: Callable[[str], str | None],
 ) -> list[str]:
-    """Why the PR breaks the rule; empty when it holds."""
+    """Why the PR breaks the rule; empty when it holds. ``golden``: an agent's golden-set hash the PR merges, or
+    None when it has none."""
     bumps = raised(changes)
     if not bumps:
         return []
@@ -163,7 +192,10 @@ def check(
             reports[run_id] = report
     problems = []
     for bump in bumps:
-        misses = [f"run {i}: {p}" for i, r in reports.items() if (p := report_problem(r, bump))]
+        want = golden(bump.agent)
+        misses = [
+            f"run {i}: {p}" for i, r in reports.items() if (p := report_problem(r, bump, want))
+        ]
         if len(misses) == len(reports):
             problems += [
                 f"{bump}: no linked run is a passing live llm-eval run of this prompt (J4)",
@@ -184,6 +216,23 @@ def _show(rev: str, path: str) -> str | None:
         return _git("show", f"{rev}:{path}")
     except subprocess.CalledProcessError:
         return None
+
+
+def golden_at_head(agent: str) -> str | None:
+    folder = f"{EVALS}{agent}/"
+    paths = [
+        p for p in _git("ls-tree", "-r", "-z", "--name-only", "HEAD", "--", folder).split("\0") if p
+    ]
+    if not paths:
+        return None
+    files = [
+        (
+            p[len(folder) :],
+            subprocess.run(["git", "show", f"HEAD:{p}"], capture_output=True, check=True).stdout,
+        )
+        for p in paths
+    ]
+    return golden_sha(files)
 
 
 def prompt_changes(base: str) -> list[tuple[str, str | None, str | None]]:
@@ -240,7 +289,7 @@ def main(argv: list[str] | None = None) -> int:
             github_fetch(f"https://api.github.com/repos/{args.repo}/pulls/{args.pr}").get("body")
             or ""
         )
-    problems = check(changes, body, args.repo, github_fetch, _get)
+    problems = check(changes, body, args.repo, github_fetch, _get, golden_at_head)
     for line in problems:
         print(f"::error::{line}" if not line.startswith("  ") else line)
     if not problems:

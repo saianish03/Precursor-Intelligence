@@ -250,6 +250,7 @@ async def run_suite(
         "prompt_version": prompt.version,
         "prompt_sha256": _prompt_sha(suite.name, prompts_dir),
         "golden_version": golden.version,
+        "golden_sha256": golden_sha(suite_dir),
         "data": golden.data.model_dump(),
         "cap_usd": cap_usd,
         "worst_case_per_case_usd": round(worst, 6),
@@ -317,6 +318,21 @@ async def _run_case(
         validation_failures=outcome.validation_failures,
         output=outcome.output.model_dump(mode="json"),
     )
+
+
+def golden_sha(folder: Path) -> str:
+    """One hash of the golden set as it was run: every file under ``evals/<agent>/`` (``golden.yaml`` and any recorded
+    data beside it). The sha256 of one line per file (its path in the folder, a NUL, its sha256), in path order.
+    scripts/check_prompt_versions.py (J4) computes the same from git and compares."""
+    files = sorted(
+        (p.relative_to(folder).as_posix(), hashlib.sha256(p.read_bytes()).hexdigest())
+        for p in folder.rglob("*")
+        if p.is_file()
+    )
+    h = hashlib.sha256()
+    for rel, digest in files:
+        h.update(f"{rel}\0{digest}\n".encode())
+    return h.hexdigest()
 
 
 def _prompt_sha(agent: str, prompts_dir: Path | None) -> str:
@@ -453,6 +469,7 @@ def log_to_mlflow(report: dict[str, Any], files: tuple[Path, ...]) -> bool:
                     "prompt_version",
                     "prompt_sha256",
                     "golden_version",
+                    "golden_sha256",
                     "harness_sha",
                 )
             }
