@@ -296,7 +296,7 @@ It would work on a demo day. The table lists what this implementation does inste
 |---|---|
 | `dags/cms_nh_pipeline.py` | the DAG |
 | `dags/cms_nh_ml.py` | the ML DAG (`precursor-pipeline ml decide` … `monitor`, then the `notify` email; ML spec §15) |
-| `dags/cms_nh_agents.py` | the agents' batch step on `cms_nh_scores` (`precursor-pipeline agents build-evidence`, then `build-corpus`; AGENTS_PLAN L10) |
+| `dags/cms_nh_agents.py` | the agents' batch step on `cms_nh_scores` (`precursor-pipeline agents build-evidence` and `build-corpus`, independent; AGENTS_PLAN L10) |
 | `dags/utils/pipeline_operator.py` | `PipelineDockerOperator`, `docker_kwargs()`, the JSON result parser |
 | `docker/pipeline.Dockerfile`, `docker/airflow.Dockerfile`, `docker/mlflow.Dockerfile`, `.dockerignore` | the three images: the pipeline tasks, the Airflow services and the MLflow server (CI builds all three; CD pushes the first two, since MLflow runs only on laptop stacks until Phase 2) |
 | `docker/airflow-local/docker-compose.yaml`, `init-db.sh`, `.env.example` | the stack (the first two are also baked into the Airflow image for the VM) |

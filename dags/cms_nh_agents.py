@@ -4,7 +4,7 @@ Started by every `cms_nh_scores` event (`cms_nh_ml`'s `publish`, emitted only wh
 hand. Each task is one `precursor-pipeline agents <command>` in a `precursor-pipeline` container; no business logic
 here.
 
-    build_evidence ─► build_corpus
+    build_evidence    build_corpus      (independent: both start with the run)
 
 - `build_evidence` writes the month's evidence under `agents/evidence/v=YYYY-MM/build=<id>/` and moves
   `agents/evidence/_current.json` to it last (E2). The month is `v` when given, else the newest month `ml_runs`
@@ -13,6 +13,9 @@ here.
 - `build_corpus` (G1) runs every time: the corpus version is the hash of its passages, so on an unchanged silver it
   publishes nothing new and only rewrites `agents/corpus/_current.json` with the same version. A new version is
   written only when the version changes.
+- The two tasks share nothing (evidence reads the month's scores, silver citations and penalties and `ml_runs`; the
+  corpus reads only silver `citation_lookup_versions`), so there is no edge: an evidence failure (e.g. exit 2 on
+  changed scores) doesn't hold back the corpus, and the other way round. Either failing still fails the run.
 - Neither task writes the metadata store (build-evidence only reads `ml_runs`), so there is no `mirror_metadata`.
 - Alerts: a failed run emails through on_dag_failure, once, after the last retry.
 - On the VM, the idle shutdown (`infra/vm/pi-down`) and `pi-deploy` wait for a run of this DAG (`pi-busy`).
@@ -37,7 +40,8 @@ AGENTS = "precursor-pipeline agents"
 V = "{{ '--v ' ~ params.v if params.v else '' }}"
 # Minutes on the VM (the evidence is MBs; the corpus reads one silver file): a hang fails instead of keeping the VM up
 TASK_TIMEOUT = timedelta(minutes=30)
-# Outlasts both tasks hanging on all 3 tries (2 x (3 x 30 min + 2 x 5 min) = 3 h 20 min), so a hang fails as its task
+# Outlasts both tasks hanging on all 3 tries, even if they wait for each other's slot (2 x (3 x 30 min + 2 x 5 min)
+# = 3 h 20 min), so a hang fails as its task
 RUN_TIMEOUT = timedelta(hours=4)
 
 
@@ -63,17 +67,16 @@ RUN_TIMEOUT = timedelta(hours=4)
 )
 def cms_nh_agents():
     env = f"--env {pipeline_env()}"
-    build_evidence = PipelineDockerOperator(
+    PipelineDockerOperator(
         task_id="build_evidence",
         command=f"{AGENTS} build-evidence {V} {env} --run-id {{{{ run_id }}}}",
         **docker_kwargs(),
     )
-    build_corpus = PipelineDockerOperator(
+    PipelineDockerOperator(
         task_id="build_corpus",
         command=f"{AGENTS} build-corpus {env}",  # it takes no --run-id: it opens only the object store
         **docker_kwargs(),
     )
-    build_evidence >> build_corpus
 
 
 cms_nh_agents()

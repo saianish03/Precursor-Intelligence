@@ -1,5 +1,5 @@
-"""cms_nh_agents (AGENTS_PLAN L10): scheduled on cms_nh_scores, created paused; build_evidence, then build_corpus, each
-one `agents` command in the pipeline image. Runs in the airflow image (conftest.py)."""
+"""cms_nh_agents (AGENTS_PLAN L10): scheduled on cms_nh_scores, created paused; build_evidence and build_corpus,
+independent, each one `agents` command in the pipeline image. Runs in the airflow image (conftest.py)."""
 
 from datetime import timedelta
 
@@ -34,7 +34,7 @@ def test_schedule_and_params(dag):
     assert "agents" in dag.tags
 
 
-def test_the_tasks_are_the_agents_commands_in_order(dag):
+def test_the_tasks_are_the_agents_commands_and_independent(dag):
     tasks = {t.task_id: t for t in dag.tasks}
     assert set(tasks) == {"build_evidence", "build_corpus"}
     for task in tasks.values():
@@ -46,8 +46,10 @@ def test_the_tasks_are_the_agents_commands_in_order(dag):
     assert evidence.endswith("--env dev --run-id {{ run_id }}")
     # build-corpus publishes a new version only when its passages change; it takes no run id
     assert tasks["build_corpus"].command == "precursor-pipeline agents build-corpus --env dev"
-    assert tasks["build_corpus"].upstream_task_ids == {"build_evidence"}
-    assert tasks["build_evidence"].upstream_task_ids == set()
+    # they share nothing, so an evidence failure never holds back the corpus (or the other way round)
+    assert all(
+        t.upstream_task_ids == set() and t.downstream_task_ids == set() for t in tasks.values()
+    )
 
 
 def test_every_task_and_the_run_have_a_time_limit(dag):
