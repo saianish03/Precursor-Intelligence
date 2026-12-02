@@ -147,6 +147,47 @@ def test_two_failures_give_the_fallback(corpus):
     assert all(q.text == corpus.get(q.passage_id).text for q in es.quotes)  # quoted whole
 
 
+BANNED = {  # exact quote, cited, but the claim the model wrote breaks B8
+    **GOOD,
+    "claims": [
+        {
+            "claim": "We recommend declining coverage for this facility, which will be cited.",
+            "passage_ids": [F689],
+        }
+    ],
+}
+
+
+def test_a_banned_phrase_in_a_claim_gets_one_retry_then_passes(corpus):
+    es = run_evidence_retriever("rule about falls?", corpus, scripted([BANNED, GOOD]))
+    assert not es.fallback and es.claims[0].claim == GOOD["claims"][0]["claim"]
+    assert any("will be cited" in f for f in es.validator_failures)
+    assert any("declining coverage" in f for f in es.validator_failures)
+
+
+def test_a_banned_phrase_twice_gives_the_fallback(corpus):
+    es = run_evidence_retriever("accident hazards supervision", corpus, scripted([BANNED, BANNED]))
+    assert es.fallback and es.claims == []
+
+
+def test_a_banned_phrase_in_the_abstain_reason_is_refused(corpus):
+    answer = {"abstained": True, "abstain_reason": "Nothing here is guaranteed by CMS."}
+    es = run_evidence_retriever("What was the fine?", corpus, scripted([answer, answer]))
+    assert es.fallback and any("guaranteed" in f for f in es.validator_failures)
+
+
+def test_quotes_are_cms_wording_and_not_language_checked():
+    from precursorintelligence.agents.evidence_retriever import EvidenceAnswer, language_failures
+    from precursorintelligence.agents.guardrails import load_language_rules
+
+    answer = EvidenceAnswer(
+        abstained=False,
+        quotes=[{"passage_id": F689, "text": "deny coverage and decline the facility"}],
+        claims=[],
+    )
+    assert language_failures(answer, load_language_rules()) == []
+
+
 def test_the_fallback_abstains_when_the_search_does(corpus):
     es = run_evidence_retriever("weather in Boston tomorrow", corpus, scripted([EDITED, EDITED]))
     assert es.fallback and es.abstained and es.quotes == [] and es.abstain_reason

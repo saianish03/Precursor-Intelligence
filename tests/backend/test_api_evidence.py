@@ -300,6 +300,27 @@ def test_two_rejected_answers_give_the_fallback_and_its_run_back(tmp_path):
     assert h.script.calls > calls
 
 
+def test_a_banned_phrase_is_never_served_or_cached(tmp_path):
+    # B8: the claim quotes exactly and cites its passage, but its own wording is banned
+    banned = {
+        **GOOD,
+        "claims": [
+            {
+                "claim": "We recommend declining coverage for this facility, which will be cited.",
+                "passage_ids": [F689],
+            }
+        ],
+    }
+    h = Harness(tmp_path, [banned, banned])
+    question = {"question": "accident hazards supervision"}
+    body = h.post(question).json()
+    assert body["fallback"] is True and body["claims"] == []
+    assert any("will be cited" in f for f in body["validator_failures"])
+    calls = h.script.calls
+    assert h.post(question).json()["fallback"] is True
+    assert h.script.calls > calls  # not cached
+
+
 # ----------------------------------------------------------------------------- the cache and the daily cap
 
 

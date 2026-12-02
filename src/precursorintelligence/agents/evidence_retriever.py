@@ -11,17 +11,21 @@ Validators run here:
   covers (in force in ``as_of``, or current when it is None; never a legacy tag). ``get_passage`` refuses the others;
 - quote fidelity (B6): every quote is an exact substring of its stored passage text, at least ``MIN_QUOTE_CHARS``;
 - structure (B7): an abstention has a reason of at most ``MAX_ABSTAIN_REASON_CHARS`` and no quotes or claims; an
-  answer has no abstain_reason, 1 to ``MAX_QUOTES`` quotes, and every claim cites at least one quoted passage.
+  answer has no abstain_reason, 1 to ``MAX_QUOTES`` quotes, and every claim cites at least one quoted passage;
+- language (B8): the text the model wrote, ``claims[].claim`` and ``abstain_reason``, has none of
+  ``configs/agents_language.yaml``'s banned phrases for this agent. Quotes are CMS's own wording ("a resident's
+  decline"), so they aren't checked.
 
 The question and ``as_of`` are checked before any model call (B1). A run is capped by ``USAGE_LIMITS`` and
 ``MAX_TOKENS`` (D4).
 
 What waits for the shared runtime (A1-A5, B, C, D): the model factory (A2) and settings (A1) are passed in or are
 module constants here; the prompt loader is local until A4; ``EvidenceSet``'s ``data_as_of``, caveat and
-``fallback`` fields match A5's shared fields and move onto its base class when it lands; the language check (B8),
-the log line (C2), the trace (C1), the cache (D1) and the daily cap (D3) come from ``run_agent()`` (A3). Until the
-port, the API (K4, ``backend/app/services/evidence.py``) calls ``arun_evidence_retriever`` and adds the cap, the cache
-and the run's log line around it.
+``fallback`` fields match A5's shared fields and move onto its base class when it lands; the log line (C2), the trace
+(C1), the cache (D1) and the daily cap (D3) come from ``run_agent()`` (A3). Until the port, the API (K4,
+``backend/app/services/evidence.py``) calls ``arun_evidence_retriever`` and adds the cap, the cache and the run's log
+line around it. B2 (tool output marked as data, ``DATA_RULE`` in the system prompt) is missing until the port too: it
+changes the prompt, so it needs a new prompt version and a golden-set run (J4).
 """
 
 from __future__ import annotations
@@ -41,6 +45,7 @@ from pydantic_ai.usage import RunUsage
 
 from ..common.config import project_root
 from .corpus import Corpus, Passage
+from .guardrails import LanguageRules, language_problems, load_language_rules
 from .retrieval import DEFAULT_K, MAX_K, in_force, passages_in_force, tags_in
 from .retrieval import search as bm25_search
 
@@ -143,6 +148,7 @@ class EvidenceSet(BaseModel):
 class RetrieverDeps:
     corpus: Corpus
     as_of: str | None = None
+    language: LanguageRules | None = None  # B8's rules (``_prepare`` loads them); None skips B8
     ledger: set[str] = field(default_factory=set)  # passage IDs a tool returned in this run
     last_failures: list[str] = field(default_factory=list)
 
@@ -278,6 +284,15 @@ def validate_answer(
     return failures
 
 
+def language_failures(answer: EvidenceAnswer, rules: LanguageRules) -> list[str]:
+    """B8 on the text the model wrote: each claim and the abstain_reason. Not the quotes, which are CMS's wording."""
+    written: dict[str, Any] = {"claims": [{"claim": c.claim} for c in answer.claims]}
+    if answer.abstain_reason:
+        written["abstain_reason"] = answer.abstain_reason
+    problems = language_problems(written, rules, AGENT_NAME)
+    return [f"the answer uses wording that isn't allowed: {p}" for p in problems]
+
+
 # ---------------------------------------------------------------- prompt and agent
 
 
@@ -321,6 +336,8 @@ def build_agent(prompt: Prompt) -> Agent[RetrieverDeps, EvidenceAnswer]:
     @agent.output_validator
     def _validate(ctx: RunContext[RetrieverDeps], answer: EvidenceAnswer) -> EvidenceAnswer:
         failures = validate_answer(answer, ctx.deps.corpus, ctx.deps.ledger, ctx.deps.as_of)
+        if ctx.deps.language is not None:
+            failures += language_failures(answer, ctx.deps.language)
         if failures:
             ctx.deps.last_failures = failures
             raise ModelRetry(
@@ -389,12 +406,14 @@ def _prepare(
     as_of: str | None,
     prompt: Prompt | None,
     agent: Agent[RetrieverDeps, EvidenceAnswer] | None,
+    language: LanguageRules | None,
 ) -> tuple[str, str | None, Prompt, Agent[RetrieverDeps, EvidenceAnswer], RetrieverDeps]:
     question = check_question(question)
     as_of = check_as_of(as_of, corpus)
     prompt = prompt or load_prompt()
     agent = agent or build_agent(prompt)
-    return question, as_of, prompt, agent, RetrieverDeps(corpus=corpus, as_of=as_of)
+    deps = RetrieverDeps(corpus=corpus, as_of=as_of, language=language or load_language_rules())
+    return question, as_of, prompt, agent, deps
 
 
 def _evidence_set(
@@ -430,9 +449,13 @@ def run_evidence_retriever(
     as_of: str | None = None,
     prompt: Prompt | None = None,
     agent: Agent[RetrieverDeps, EvidenceAnswer] | None = None,
+    language: LanguageRules | None = None,
 ) -> EvidenceSet:
-    """Answer one question. Never raises for a model failure: the fallback answers instead."""
-    question, as_of, prompt, agent, deps = _prepare(question, corpus, as_of, prompt, agent)
+    """Answer one question. Never raises for a model failure: the fallback answers instead. ``language``: B8's
+    rules, ``configs/agents_language.yaml`` by default."""
+    question, as_of, prompt, agent, deps = _prepare(
+        question, corpus, as_of, prompt, agent, language
+    )
     fallback = False
     try:
         result = agent.run_sync(
@@ -455,10 +478,13 @@ async def arun_evidence_retriever(
     as_of: str | None = None,
     prompt: Prompt | None = None,
     agent: Agent[RetrieverDeps, EvidenceAnswer] | None = None,
+    language: LanguageRules | None = None,
 ) -> RetrieverRun:
     """``run_evidence_retriever`` for an event loop (the API), with the run's usage for the cost and the log line.
     Raises ``ValueError`` for a question or ``as_of`` the input checks refuse, before any model call."""
-    question, as_of, prompt, agent, deps = _prepare(question, corpus, as_of, prompt, agent)
+    question, as_of, prompt, agent, deps = _prepare(
+        question, corpus, as_of, prompt, agent, language
+    )
     usage = (
         RunUsage()
     )  # Pydantic AI adds to it call by call, so it holds what a failed run used too

@@ -7,6 +7,9 @@ gives the endpoint what ``run_llm`` gives every other LLM endpoint, on the app's
 
 - **input checks first** (B1): the request model refuses a bad question, and an ``as_of`` with no wording in force
   is a 400, before any model call;
+- **the language check** (B8): Agent 2's output validator checks the claims and the abstain_reason against
+  ``runtime.language``, so a banned phrase gets the run's one retry and a second one the fallback, never the cache.
+  B2 (tool output marked as data, ``DATA_RULE``) needs a new prompt version and waits for the port;
 - **the answer cache** (D1): ``runtime.cache``, keyed like ``run_agent``'s (the agent, prompt version, model, the
   validated input, the corpus version and the wording rules). A hit is free, so it is served over the cap. Only an
   answer the model wrote and the validators passed is stored, never a fallback;
@@ -217,7 +220,7 @@ async def search_evidence(request: Request, body: EvidenceSearchRequest) -> Evid
         failures: list[str] = []
         try:
             run = await arun_evidence_retriever(
-                body.question, corpus, model, as_of=as_of, prompt=prompt
+                body.question, corpus, model, as_of=as_of, prompt=prompt, language=runtime.language
             )
             usage, answer = run.usage, run.evidence
             failures = answer.validator_failures
