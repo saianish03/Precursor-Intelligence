@@ -18,18 +18,27 @@ previous month's scores in the build (E2) first.
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass
 from typing import Annotated, Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .errors import ModelRetry
-from .facility_investigation import InvestigationBrief, InvestigationInput, Risk
+from .facility_investigation import SERVED, InvestigationBrief, InvestigationInput, Risk
 from .guardrails import FROM_EVIDENCE, CcnBook, TextLimits, structure
 from .ledger import EvidenceLedger
 from .outputs import AgentOutput, Driver, Section
 from .runner import AgentDefinition, RunDeps, build_cache_key
-from .tools.evidence import Chain, EvidenceTools, FacilityScore, PortfolioStats, Record
+from .tools.evidence import (
+    Chain,
+    EvidenceTools,
+    FacilityScore,
+    PortfolioStats,
+    Record,
+    ToolInputError,
+)
+from .tools.source import EvidenceError
 
 AGENT = "portfolio_briefing"
 
@@ -63,11 +72,11 @@ class BriefRecord(Record):
 
 @dataclass(frozen=True)
 class PortfolioTools:
-    """What a Portfolio run reads. ``investigation`` is Agent 1's definition **as the API runs it**: its cache key
-    must be the one a user's facility request (and L11) writes, so pass the same definition (Agent 2 or not)."""
+    """What a Portfolio run reads. ``investigation`` is Agent 1's definition as the API serves it
+    (``facility_investigation.SERVED``), so the cache key is the one a user's facility request (and L11) writes."""
 
     evidence: EvidenceTools
-    investigation: AgentDefinition[Any, Any]
+    investigation: AgentDefinition[Any, Any] = SERVED
 
 
 def brief_id(ccn: str, v: str) -> str:
@@ -89,9 +98,10 @@ async def get_facility_brief(ccn: str, deps: RunDeps) -> BriefRecord | None:
         ValidationError
     ):  # an entry that no longer fits the brief: Agent 1 writes a fresh one on its next run
         return None
+    v = t.evidence.v  # the month of the evidence the brief's key was built on (its manifest sha)
     return BriefRecord(
-        evidence_id=brief_id(inp.ccn, deps.data.v),
-        v=deps.data.v,
+        evidence_id=brief_id(inp.ccn, v),
+        v=v,
         gold_run_id=t.evidence.gold_run_id,
         ccn=inp.ccn,
         summary=brief.summary,
@@ -217,12 +227,20 @@ def _top(score: FacilityScore, brief: BriefRecord | None) -> TopFacility:
     )
 
 
-def facts_from_ledger(ledger: EvidenceLedger, portfolio_id: str) -> dict[str, object]:
-    """``brief_facts`` for the records the run's ledger holds: the portfolio record, and the briefs and chain
-    roll-ups of the facilities and chains it names."""
-    stats = ledger.record_of(portfolio_id)
-    if not isinstance(stats, PortfolioStats):
-        return brief_facts(None, {}, {})
+def facts_from_ledger(ledger: EvidenceLedger, v: str) -> dict[str, object]:
+    """``brief_facts`` for the records the run's ledger holds: its portfolio record of month ``v``, and the briefs and
+    chain roll-ups of the facilities and chains it names. ``EvidenceError`` unless there is exactly one portfolio
+    record: the gather step always fetches one, so none (or two) is a bug, never "no facts"."""
+    found = [
+        r
+        for i in sorted(ledger.ids)
+        if isinstance(r := ledger.record_of(i), PortfolioStats) and r.v == v
+    ]
+    if len(found) != 1:
+        raise EvidenceError(
+            f"the run holds {len(found)} portfolio records of {v}; it needs exactly one"
+        )
+    stats = found[0]
     briefs = {
         s.ccn: b
         for s in stats.top
@@ -243,13 +261,24 @@ check_structure = structure(sections=SECTIONS, fields={"summary": SUMMARY})
 
 
 def check_cites(output: ExecutiveBrief, deps: RunDeps) -> None:
-    """The text rests on the run's records: the answer cites the portfolio record, and each section cites a record."""
+    """The text rests on the run's own records: the answer cites the portfolio record, each section cites a record, and
+    every cited ID is a record the run read (the portfolio, a score, a chain or a brief). A cached brief's own IDs
+    (its citations, penalties and reasons) join the ledger only as the brief's provenance: B3 would accept them, but
+    the run holds no record behind them, so a facility's details are cited through its ``brief:<ccn>:<v>``."""
     problems = []
     if not any(i.startswith("portfolio:") for i in output.evidence_ids):
         problems.append("the answer's `evidence_ids` don't cite the portfolio record")
     problems += [
         f"the section {s.title!r} cites no record" for s in output.sections if not s.evidence_ids
     ]
+    cited = dict.fromkeys(
+        [*output.evidence_ids, *(i for s in output.sections for i in s.evidence_ids)]
+    )
+    if nested := [i for i in cited if i in deps.ledger and deps.ledger.record_of(i) is None]:
+        problems.append(
+            f"{nested} are inside a facility's cached brief, not records of this run: cite the brief "
+            "(brief:<ccn>:<v>) instead"
+        )
     if problems:
         raise ModelRetry("Cite the records the text rests on: " + "; ".join(problems) + ".")
 
@@ -262,19 +291,22 @@ async def gather_portfolio(inp: PortfolioInput, deps: RunDeps) -> dict[str, Any]
     the model is asked (A3: Agents 2-4 gather). The top N is ``portfolio.top_n`` in configs/agents_runtime.yaml."""
     t = _tools(deps)
     stats = await t.evidence.portfolio_stats(inp.ccns, top_n=deps.runtime.settings.portfolio.top_n)
-    briefs = [b for s in stats.top if (b := await get_facility_brief(s.ccn, deps)) is not None]
-    chains = [
-        c
-        for chain_id in list(stats.chain_counts)[:MAX_CHAINS]
-        if (c := await t.evidence.get_chain(chain_id))
-    ]
-    return {"portfolio": stats, "briefs": briefs, "chains": chains}
+    briefs = await asyncio.gather(*(get_facility_brief(s.ccn, deps) for s in stats.top))
+    chains = await asyncio.gather(*(_chain(t, c) for c in list(stats.chain_counts)[:MAX_CHAINS]))
+    return {
+        "portfolio": stats,
+        "briefs": [b for b in briefs if b is not None],
+        "chains": [c for c in chains if c is not None],
+    }
+
+
+async def _chain(t: PortfolioTools, chain_id: str) -> Chain | None:
+    try:
+        return await t.evidence.get_chain(chain_id)
+    except ToolInputError:  # an id the tool can't look up: the chain is listed without its roll-up
+        return None
 
 
 def complete(output: ExecutiveBrief, deps: RunDeps) -> ExecutiveBrief:
     """Fills the facts (``FROM_EVIDENCE``) from the run's records, over anything the model put there."""
-    portfolio = next(
-        (i for i in deps.ledger.ids if i.startswith(f"portfolio:{deps.data.v}:")), None
-    )
-    facts = facts_from_ledger(deps.ledger, portfolio) if portfolio else brief_facts(None, {}, {})
-    return output.model_copy(update=facts)
+    return output.model_copy(update=facts_from_ledger(deps.ledger, deps.data.v))

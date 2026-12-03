@@ -11,15 +11,18 @@ from typing import Any
 import polars as pl
 import pytest
 from evidence_fakes import GOLD, PREFIX, VERSION, V, toy_tables, write_evidence
+from test_facility_investigation_agent import brief as agent_1_answer
+from test_facility_investigation_agent import investigate, scripted
 
 from precursorintelligence.agents.cache import InMemoryAnswerCache
 from precursorintelligence.agents.counter import InMemoryDailyCounter
 from precursorintelligence.agents.errors import ModelRetry
 from precursorintelligence.agents.facility_investigation import (
+    SERVED,
     InvestigationBrief,
     InvestigationInput,
+    InvestigationTools,
     Risk,
-    facility_investigation,
 )
 from precursorintelligence.agents.model import ModelPair
 from precursorintelligence.agents.outputs import Driver, Section
@@ -36,15 +39,21 @@ from precursorintelligence.agents.portfolio_briefing import (
     gather_portfolio,
     get_facility_brief,
 )
-from precursorintelligence.agents.runner import DataVersion, RunDeps, Runtime, build_cache_key
+from precursorintelligence.agents.runner import (
+    DataVersion,
+    RunDeps,
+    Runtime,
+    build_cache_key,
+    run_agent,
+)
 from precursorintelligence.agents.settings import load_agents_settings
 from precursorintelligence.agents.testing import ScriptedChatModel
 from precursorintelligence.agents.tools.evidence import EvidenceTools, PortfolioStats
-from precursorintelligence.agents.tools.source import ParquetEvidenceSource
+from precursorintelligence.agents.tools.source import EvidenceError, ParquetEvidenceSource
 
 DATA = DataVersion(v=V, evidence_manifest_sha="a" * 64, corpus_version=None)
 BOOK = ["015009", "01A193", "450123", "450124", "999999"]  # 999999 isn't scored
-AGENT_1 = facility_investigation()
+AGENT_1 = SERVED
 
 
 def evidence(store, tables=None) -> EvidenceTools:
@@ -70,7 +79,7 @@ def deps(rt: Runtime, tools: EvidenceTools) -> RunDeps:
         agent="portfolio_briefing",
         data=DATA,
         request_id="r",
-        tools=PortfolioTools(evidence=tools, investigation=AGENT_1),
+        tools=PortfolioTools(evidence=tools),
     )
 
 
@@ -167,10 +176,34 @@ def test_the_top_n_comes_from_settings(store):
     assert len(gathered["portfolio"].top) == 2 and len(complete(answer(), d).top) == 2
 
 
-def test_without_a_portfolio_record_there_are_no_facts(store):
+def test_without_exactly_one_portfolio_record_complete_refuses(store):
+    # the gather step always fetches one: none is a bug, never an answer with no facts
     d = deps(runtime(), evidence(store))
+    with pytest.raises(EvidenceError, match="0 portfolio records"):
+        complete(answer(), d)
+
+
+def test_a_book_with_nothing_scored_and_no_chains_has_empty_facts(store):
+    d, _ = gather(runtime(), evidence(store), ["999998", "999999"])
     out = complete(answer(), d)
-    assert out.book is None and out.chains == [] and out.top == []
+    assert out.book is not None and out.book.n_scored == 0 and out.book.mean_p is None
+    assert out.book.unscored_ccns == ["999998", "999999"]
+    assert out.top == [] and out.chains == []
+
+
+def test_a_chain_with_no_roll_up_is_listed_against_the_portfolio_record(store):
+    tables = toy_tables()
+    tables["facility_scores"] = tables["facility_scores"].with_columns(
+        pl.when(pl.col("ccn") == "450124")
+        .then(pl.lit("C9"))
+        .otherwise(pl.col("chain_id"))
+        .alias("chain_id")
+    )  # C9 has no roll-up in the evidence
+    d, gathered = gather(runtime(), evidence(store, tables))
+    chains = {c.chain_id: c for c in complete(answer(), d).chains}
+    assert all(c.chain_id != "C9" for c in gathered["chains"])
+    assert chains["C9"].n_facilities is None
+    assert chains["C9"].evidence_id == gathered["portfolio"].evidence_id
 
 
 def test_the_model_never_sees_the_facts():
@@ -197,6 +230,50 @@ def test_a_cached_overview_brief_is_read_as_its_brief_record(store):
     )
     assert record.summary == cached_brief().summary
     assert record.evidence_ids == cached_brief().evidence_ids
+
+
+def test_a_brief_agent_1_wrote_through_run_agent_is_the_one_read(store):
+    # not circular: the entry is written by a real Agent 1 run, from a CCN given with a space, as the API passes it
+    rt = runtime(scripted(*investigate(), agent_1_answer()))
+    tools = evidence(store)
+    out = asyncio.run(
+        run_agent(
+            rt,
+            SERVED,
+            {"ccn": " 015009", "question_type": "overview"},
+            data=DATA,
+            tools=InvestigationTools(tools, "015009"),
+            request_id="r",
+        )
+    )
+    assert not out.fallback and len(rt.cache) == 1  # type: ignore[arg-type]
+    record = asyncio.run(get_facility_brief("015009", deps(rt, tools)))
+    assert record is not None and record.summary == out.output.summary
+
+
+def test_a_fallback_brief_is_never_read(store):
+    rt = runtime(scripted(*investigate(), agent_1_answer(risk=None), agent_1_answer(risk=None)))
+    tools = evidence(store)
+    out = asyncio.run(
+        run_agent(
+            rt,
+            SERVED,
+            {"ccn": "015009", "question_type": "overview"},
+            data=DATA,
+            tools=InvestigationTools(tools, "015009"),
+            request_id="r",
+        )
+    )
+    assert out.fallback
+    assert asyncio.run(get_facility_brief("015009", deps(rt, tools))) is None
+
+
+def test_reading_cached_briefs_writes_nothing_and_counts_no_run(store):
+    rt = runtime()
+    cache_brief(rt, cached_brief())
+    gather(rt, evidence(store))
+    assert len(rt.cache) == 1  # type: ignore[arg-type]
+    assert asyncio.run(rt.counter.usage(date(2026, 12, 1))).runs == 0
 
 
 def test_a_briefed_top_facility_carries_its_summary_and_its_ids_join_the_ledger(store):
@@ -228,7 +305,7 @@ def test_only_the_overview_brief_under_this_months_key_is_read(store, case):
         cache_brief(rt, cached_brief(question_type="citations"), question_type="citations")
     elif case == "another month's evidence":
         inp = InvestigationInput.model_validate({"ccn": "015009", "question_type": "overview"})
-        other = DataVersion(v=V, evidence_manifest_sha="b" * 64, corpus_version=None)
+        other = DataVersion(v="2026-09", evidence_manifest_sha="b" * 64, corpus_version=None)
         key = build_cache_key(rt, AGENT_1, inp, other)
         asyncio.run(rt.cache.put(key.digest(), cached_brief().model_dump(mode="json")))
     else:
@@ -290,6 +367,24 @@ def test_a_complete_answer_passes_the_checks(store):
 def test_a_missing_or_overlong_part_goes_back_to_the_model(update, problem):
     with pytest.raises(ModelRetry, match=problem):
         check_structure(answer(**update), None)
+
+
+def test_a_cached_briefs_own_ids_are_cited_through_the_brief(store):
+    rt = runtime()
+    cache_brief(rt, cached_brief())
+    d, gathered = gather(rt, evidence(store))
+    portfolio = gathered["portfolio"].evidence_id
+    through_brief = [
+        Section(title=t, body="From the records.", evidence_ids=[f"brief:015009:{V}"])
+        for t in SECTIONS
+    ]
+    check_cites(answer(evidence_ids=[portfolio], sections=through_brief), d)
+    nested = [
+        Section(title=t, body="From the records.", evidence_ids=[f"reason:015009:{V}:raises:1"])
+        for t in SECTIONS
+    ]
+    with pytest.raises(ModelRetry, match="inside a facility's cached brief"):
+        check_cites(answer(evidence_ids=[portfolio], sections=nested), d)
 
 
 def test_an_answer_that_cites_no_portfolio_record_or_a_section_that_cites_nothing_goes_back(store):

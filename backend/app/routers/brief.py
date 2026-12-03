@@ -14,10 +14,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Body, Request
 
-from precursorintelligence.agents.facility_investigation import (
-    InvestigationTools,
-    facility_investigation,
-)
+from precursorintelligence.agents.facility_investigation import SERVED, InvestigationTools
 from precursorintelligence.agents.tools.evidence import ToolTimeout
 
 from ..errors import ApiError
@@ -29,7 +26,7 @@ from .data import CcnPath
 
 router = APIRouter(tags=["agents"])
 
-AGENT_1 = facility_investigation()  # without Agent 2 until it runs on run_agent (F3)
+AGENT_1 = SERVED  # without Agent 2 until it runs on run_agent (F3); Agent 4 reads its cached briefs
 
 
 @router.post("/facilities/{ccn}/brief", summary="Agent 1's brief on why one facility is risky")

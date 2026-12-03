@@ -169,6 +169,11 @@ class EvidenceTools:
         self._v, self._gold_run_id = m.v, m.gold_run_id
 
     @property
+    def v(self) -> str:
+        """The month of the evidence: what every record is stamped with."""
+        return self._v
+
+    @property
     def gold_run_id(self) -> str:
         """The gold run the month's evidence was built from (E4): what every record is stamped with."""
         return self._gold_run_id

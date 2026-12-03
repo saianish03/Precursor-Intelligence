@@ -403,3 +403,8 @@ def facility_investigation(
         validators=[check_structure, check_drivers, check_risk, check_sections_cite],
         uses_corpus=retriever is not None,
     )
+
+
+SERVED = facility_investigation()
+"""Agent 1 as the API serves it (K3), without Agent 2 until it runs on run_agent (F3). The brief endpoint runs this
+definition and Agent 4 reads its cached briefs under it (H2): one definition, so their cache keys can't drift apart."""
