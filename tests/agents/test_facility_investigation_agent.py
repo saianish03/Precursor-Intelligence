@@ -399,7 +399,7 @@ def test_only_the_asked_about_section_may_run_long(store):
     rt = runtime(scripted(*investigate(), long, brief()))
     out = run(rt, InvestigationTools(evidence(store), CCN))
     assert not out.fallback
-    assert any("the limit is 1200" in f for f in out.validation_failures)
+    assert any(f.startswith("B7:") and "the limit is 1200" in f for f in out.validation_failures)
 
 
 @METHODS

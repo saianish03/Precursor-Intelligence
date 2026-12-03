@@ -20,7 +20,6 @@ from fastapi import APIRouter, Path, Query, Request
 
 from precursorintelligence.agents.tools.evidence import ToolTimeout
 from precursorintelligence.common.config import load_ml_config
-from precursorintelligence.evidence.contract import EvidenceManifest
 from precursorintelligence.evidence.facility_views import (
     Sort,
     facility_rows,
@@ -60,15 +59,6 @@ def _outdated() -> ApiError:
 CcnPath = Annotated[str, Path(pattern=r"^[0-9A-Z]{6}$", description="6 characters, 0-9 and A-Z")]
 
 
-def _data_as_of(m: EvidenceManifest) -> DataAsOf:
-    return DataAsOf(
-        v=m.v,
-        score_month=f"{m.v}-01",  # type: ignore[arg-type]
-        model_version=m.model_version,
-        gold_run_id=m.gold_run_id,
-    )
-
-
 @router.get("/status", summary="The month being served and its model")
 async def status(request: Request) -> Status:
     evidence = await evidence_of(request)
@@ -86,7 +76,7 @@ async def status(request: Request) -> Status:
     if evaluation is None:
         raise _outdated()
     return Status(
-        **_data_as_of(m).model_dump(),
+        **DataAsOf.of(m).model_dump(),
         model_name=m.model_name,
         candidate=m.candidate,
         scored_at=m.scored_at,
@@ -137,7 +127,7 @@ async def facilities(
         total=page.total,
         offset=offset,
         limit=limit,
-        data_as_of=_data_as_of(source.manifest),
+        data_as_of=DataAsOf.of(source.manifest),
         missing_ccns=page.missing_ccns,
     )
 
@@ -149,7 +139,7 @@ async def month_overview(request: Request) -> Overview:
     view = overview(rows, source.table("chain_scores"), rows.select("chain_id", "chain_name"))
     v = source.manifest.v
     chains = [{**c, "evidence_id": f"chain:{c['chain_id']}:{v}"} for c in view["chains"]]
-    return Overview(data_as_of=_data_as_of(source.manifest), **{**view, "chains": chains})
+    return Overview(data_as_of=DataAsOf.of(source.manifest), **{**view, "chains": chains})
 
 
 @router.get("/ops", summary="The ops evidence of the scoring model, no LLM")
@@ -191,7 +181,7 @@ async def facility(request: Request, ccn: CcnPath) -> FacilityProfile:
     ident: dict[str, Any] = rows.row(0, named=True) if rows.height else {}
     chain_name = ident.get("chain_name")
     return FacilityProfile(
-        data_as_of=_data_as_of(source.manifest),
+        data_as_of=DataAsOf.of(source.manifest),
         facility=Facility(
             ccn=score.ccn,
             name=ident.get("provider_name"),

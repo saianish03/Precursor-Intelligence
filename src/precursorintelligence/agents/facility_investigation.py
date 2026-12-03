@@ -117,6 +117,9 @@ def check_structure(output: InvestigationBrief, deps: object) -> None:
     _STRUCTURE[output.question_type](output, deps)
 
 
+check_structure.check = "B7"  # type: ignore[attr-defined]  # its prefix in validation_failures
+
+
 def check_drivers(output: InvestigationBrief, deps: object) -> None:
     """Agent 1's own check: each reason cited once, and no more drivers in a direction than the scorer explains."""
     problems = []

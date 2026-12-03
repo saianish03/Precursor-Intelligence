@@ -14,9 +14,9 @@ when scores were published, once `status/latest.json` is the month's) or by hand
   publishes nothing new and only rewrites `agents/corpus/_current.json` with the same version. A new version is
   written only when the version changes. Each passage carries its `valid_to_vintage`, and a current wording's is the
   newest CMS month, so every new month gives a new version even when no wording changed (the passage IDs stay the
-  same). That moves `_current.json` off the version `evals/evidence_retriever/golden.yaml` pins, so `retriever_eval`
-  fails its version check until the golden set is re-pinned; the answer cache misses once; and one version folder
-  (about 212 KB) is kept per month.
+  same). That moves `_current.json` off the version `evals/evidence_retriever/golden.yaml` pins; `retriever_eval`
+  reads the pinned version's folder, not `_current.json`, so it keeps passing (#163). The answer cache misses once,
+  and one version folder (about 212 KB) is kept per month.
 - The two tasks share nothing (evidence reads the month's scores, silver citations and penalties and `ml_runs`; the
   corpus reads only silver `citation_lookup_versions`), so there is no edge: an evidence failure (e.g. exit 2 on
   changed scores) doesn't hold back the corpus, and the other way round. Either failing still fails the run.
