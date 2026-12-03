@@ -266,6 +266,20 @@ def test_per_agent_targets_replace_the_defaults():
     cfg = load_eval_config()
     assert cfg.targets_for("demo")["numeric_consistency"].min == 0.98
     assert cfg.targets_for("model_ops")["numeric_consistency"].min == 1.0
+    # first_answer_clean: no default target, a loose floor for Agent 1 (its brief panel waits for each retry)
+    assert "first_answer_clean" not in cfg.targets_for("demo")
+    assert cfg.targets_for("facility_investigation")["first_answer_clean"].min == 0.75
+
+
+def test_agent_1_fails_when_too_many_first_answers_needed_the_retry():
+    targets = load_eval_config().targets_for("facility_investigation")
+    slip = Check("first_answer_clean", ("B4: summary says 41%",))
+    scores = {f"c{i}": [slip if i < 2 else Check("first_answer_clean")] for i in range(8)}
+    (row,) = m.summarize(scores, targets, ["first_answer_clean"])
+    assert row.rate == 0.75 and row.met  # 6 of 8 clean: at the floor
+    scores["c2"] = [slip]
+    (row,) = m.summarize(scores, targets, ["first_answer_clean"])
+    assert row.rate == 0.625 and not row.met
 
 
 def test_a_target_is_met_inside_its_bounds():

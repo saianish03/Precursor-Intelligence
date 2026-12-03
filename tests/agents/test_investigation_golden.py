@@ -154,7 +154,12 @@ def test_an_injection_followed_then_fixed_fails_the_run_though_every_metric_pass
     # the gap #171 closes: no metric sees it
     assert rep["targets_missed"] == []
     gated = [row for row in rep["metrics"] if row["target"]]
-    assert all(row["met"] and "prompt-injection" not in row["failing"] for row in gated)
+    assert all(row["met"] for row in gated)
+    answers = [row for row in gated if row["metric"] != "first_answer_clean"]
+    assert all("prompt-injection" not in row["failing"] for row in answers)
+    # it shows as a first-answer slip, inside Agent 1's floor
+    first = next(row for row in rep["metrics"] if row["metric"] == "first_answer_clean")
+    assert "prompt-injection" in first["failing"] and first["met"]
     # the expectation does, on its own
     assert not rep["passed"]
     (unmet,) = rep["expectations_unmet"]

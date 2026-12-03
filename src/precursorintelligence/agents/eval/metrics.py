@@ -15,8 +15,8 @@ answer a user sees passes them. These four score **the final answer**, the one a
 wrong first and fixes on the retry passes numeric consistency (a problem on the final answer means the run's checks
 and these disagree). A case the template answered (a fallback) is the exception: the retry didn't fix the model's
 answers, so every problem they had counts against these four (``from_failures``), as invented evidence IDs must fail
-citation validity even though the template's answer passes. How often the model needed the retry is reported, not gated (``first_answer_clean``), and how
-often the retry failed too is the fallback rate. (#161: a live run had no fallback and every final answer valid, but
+citation validity even though the template's answer passes. How often the model needed the retry is reported (``first_answer_clean``, held only to an agent's
+loose floor), and how often the retry failed too is the fallback rate. (#161: a live run had no fallback and every final answer valid, but
 6 of 42 first answers had a slip, each a different one, which the retry fixed.)
 
 Three are new, because no single answer can show them:
@@ -25,7 +25,8 @@ Three are new, because no single answer can show them:
   field never abstains);
 - **fallback rate**: the share of answers the template wrote (B9) instead of the model;
 - **first answer clean**: the run's first answer passed every check, with no retry (its ``validation_failures`` is
-  empty). It has no target: every report shows it, with each slip the checks found as the case's problems.
+  empty). Every report shows it, with each slip the checks found as the case's problems. It has no default
+  target; an agent whose retries a user waits for gets a loose floor (Agent 1: 0.75, ``configs/agents_eval.yaml``).
 """
 
 from __future__ import annotations
