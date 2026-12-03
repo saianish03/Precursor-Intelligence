@@ -16,6 +16,7 @@ from precursorintelligence.agents.facility_investigation import (
     MAX_LOWERS,
     MAX_RAISES,
     SECTIONS,
+    SUMMARY,
     InvestigationBrief,
     InvestigationInput,
     QuestionType,
@@ -308,6 +309,27 @@ def test_the_prompt_states_the_section_limits_the_checks_use():
     for title, limits in [*SECTIONS.items(), *DEEPER.values()]:
         assert re.search(rf"\b{limits.max_chars}\b", text), title
 
+
+
+def _schema_names(schema: object) -> set[str]:
+    """Every property name in a JSON schema, at any depth."""
+    if isinstance(schema, list):
+        return set().union(*(_schema_names(s) for s in schema)) if schema else set()
+    if not isinstance(schema, dict):
+        return set()
+    names = set(schema.get("properties", {}))
+    return names.union(*(_schema_names(v) for v in schema.values()))
+
+
+def test_the_prompt_shows_the_exact_answer_shape():
+    # json_schema's tool phase is unconstrained: the model's first answer parses only if it knows the exact shape;
+    # one that doesn't goes to the constrained call, where gpt-oss padded with whitespace live (#161)
+    text = load_prompt(AGENT).instructions
+    for name in _schema_names(_output_schema(InvestigationBrief)):
+        assert f'"{name}"' in text, name
+    for title in SECTIONS:
+        assert f'"title": "{title}"' in text, title
+    assert re.search(rf"\b{SUMMARY.max_chars}\b", text)
 
 def test_the_prompt_says_decile_1_is_the_riskiest():
     assert "Decile 1 is the riskiest tenth" in load_prompt(AGENT).system
