@@ -10,18 +10,23 @@ right:
 - **driver direction**: validator 3 (B5, ``guardrails.direction_problems``);
 - **quote fidelity**: validator 4 (B6, ``guardrails.quote_problems``).
 
-``run_agent`` sends an answer that fails one back to the model once, then answers with the fallback template, so the
-final answer always passes them. A case therefore passes one of these four only when **none** of its answers failed
-that check: the run's ``validation_failures`` hold every problem, prefixed with its check (``B3:`` ... ``B6:``,
-``FROM_FAILURES``). A first answer that misses B4 and a retry that fixes it still fails numeric consistency. The
-final answer is also checked again (``final_answer``); it should always pass, and a problem there means the run's
-checks and these disagree, so it fails the case too.
+``run_agent`` sends an answer that fails one back to the model once, then answers with the fallback template, so every
+answer a user sees passes them. These four score **the final answer**, the one a user sees: a number the model gets
+wrong first and fixes on the retry passes numeric consistency (a problem on the final answer means the run's checks
+and these disagree). A case the template answered (a fallback) is the exception: the retry didn't fix the model's
+answers, so every problem they had counts against these four (``from_failures``), as invented evidence IDs must fail
+citation validity even though the template's answer passes. How often the model needed the retry is reported (``first_answer_clean``, held only to an agent's
+loose floor), and how often the retry failed too is the fallback rate. (#161: a live run had no fallback and every final answer valid, but
+6 of 42 first answers had a slip, each a different one, which the retry fixed.)
 
-Two are new, because no single answer can show them:
+Three are new, because no single answer can show them:
 
 - **abstention**: the answer abstained exactly when the golden case says it should (an answer with no ``abstained``
   field never abstains);
-- **fallback rate**: the share of answers the template wrote (B9) instead of the model.
+- **fallback rate**: the share of answers the template wrote (B9) instead of the model;
+- **first answer clean**: the run's first answer passed every check, with no retry (its ``validation_failures`` is
+  empty). Every report shows it, with each slip the checks found as the case's problems. It has no default
+  target; an agent whose retries a user waits for gets a loose floor (Agent 1: 0.75, ``configs/agents_eval.yaml``).
 """
 
 from __future__ import annotations
@@ -56,6 +61,7 @@ MetricName = Literal[
     "quote_fidelity",
     "abstention",
     "fallback_rate",
+    "first_answer_clean",
 ]
 METRICS: tuple[MetricName, ...] = (
     "citation_validity",
@@ -64,6 +70,7 @@ METRICS: tuple[MetricName, ...] = (
     "quote_fidelity",
     "abstention",
     "fallback_rate",
+    "first_answer_clean",
 )
 
 
@@ -116,13 +123,30 @@ FROM_FAILURES: dict[MetricName, str] = {
     "driver_direction": "B5",
     "quote_fidelity": "B6",
 }
-"""The metrics scored from the run's ``validation_failures``, and the check whose prefix marks theirs."""
+"""The metrics that are ``run_agent``'s B checks, and their prefix in ``validation_failures``."""
+
+COMBINED = re.compile(r"^The answer has \d+ problems; fix them all:$")
+
+
+def first_answer(validation_failures: Iterable[str]) -> Check:
+    """``first_answer_clean`` for a case: passed when the run's first answer passed every check. Its problems are
+    every problem the checks found on an earlier answer: an answer with several is one entry ("The answer has N
+    problems; fix them all:\n1. B5: ..."), so each of its numbered lines counts as its own."""
+    lines = (line for f in validation_failures for line in f.splitlines())
+    return Check(
+        "first_answer_clean",
+        tuple(
+            re.sub(r"^\d+\. ", "", line)
+            for line in lines
+            if line.strip() and not COMBINED.match(line)
+        ),
+    )
 
 
 def from_failures(final: Check, validation_failures: Iterable[str]) -> Check:
-    """One of the four B metrics for a case: every problem the run's checks found on any of its answers (each
-    ``validation_failures`` entry starts with its check, ``"B4: ..."``), plus any problem ``final`` (the same check
-    on the final answer) still finds, which should never happen."""
+    """One of the four B metrics for a case the template answered: every problem the run's checks found on the model's
+    answers (each ``validation_failures`` entry starts with its check, ``"B4: ..."``), plus any problem ``final``
+    (the same check on the final answer) still finds, which should never happen."""
     prefix = FROM_FAILURES[final.metric] + ":"
     # an answer with several problems is one entry, "The answer has N problems; fix them all:\n1. B5: ...", so
     # each of its numbered lines counts as its own problem

@@ -17,6 +17,7 @@
 | `qm_measures.yaml` | ✅ in use | Gold's quality measures (spec §8.6): the 16 measures with their CMS codes (two bridges), the Δ measures and the definition-change months. Committed from the Checkpoint 4 proposal (`reports/step5`); 405 → 480 dropped |
 | `contracts/` | ✅ in use | Pandera data contracts: one baseline schema per validated table (`<table>.yaml`: key, dtype, nullable, ranges, allowed values, patterns, label rules), inferred by `validate --write-schema` and tightened by hand (`# hand`); also `facility_month_dataset_spec_columns.csv` |
 | `agents.yaml` | ✅ in use | The agents' settings (docs/AGENTS_PLAN.md): for now `evidence`, what `precursor-pipeline agents build-evidence` writes and where (the citation and penalty windows, the evidence prefix) |
+| `demo_book.yaml` | ✅ in use | The demo book's 12 CCNs (`ccns: [...]`, one comment each: risk band, citations, chain), chosen from 2026-10's production evidence and Agent 1's golden set: `precursor-pipeline agents prebuild-briefs` (docs/AGENTS_PLAN.md L11, the `cms_nh_agents` DAG's `prebuild_briefs` on the VM) pre-builds Agent 1's brief of its `prebuild.book_top_n` riskiest first, the ones the demo opens and Agent 4 summarises (H2). The job's other settings (`top`, `concurrency`, its $3 spend stop) are `prebuild` in `agents_runtime.yaml` |
 | `prompts/` | planned | Versioned LLM prompt YAML used by `src/precursorintelligence/agents` |
 
 Select an environment with `--env dev|prod`. No secrets in these files: `${VAR}` placeholders are filled from environment variables or Secret Manager.

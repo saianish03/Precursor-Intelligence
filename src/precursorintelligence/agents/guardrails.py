@@ -767,12 +767,27 @@ NOT_NUMBERS = (
 """What B4 never reads as a number, besides evidence IDs (``PROSE_ID``), which go first."""
 
 NUMBER = re.compile(
-    r"(?P<dollar>\$\s?)?(?:(?<![\w.,])(?P<sign>[-\u2212+]))?(?<![\w.,])(?P<int>\d{1,3}(?:,\d{3})+|\d+)"
+    r"(?P<dollar>\$\s?)?(?:(?<![\w.,])(?P<sign>[-\u2212\u2013+]))?(?<![\w.,])(?P<int>\d{1,3}(?:,\d{3})+|\d+)"
     r"(?P<dec>\.\d+)?(?:\s?(?P<k>[kK])\b)?(?P<pct>\s?%|\s?percent(?:age points?)?\b)?(?P<ord>st|nd|rd|th)?(?!\w)"
 )
-"""A number as written: an optional ``$``, an optional sign (``-``, the minus sign U+2212 or ``+``), digits with
-optional thousands commas and decimals, then an optional ``k``, a percent sign or "percent", or an ordinal ending.
-A sign right after a letter or digit is a range or a pair, not a sign: "3-5" is 3 and 5, "G\u2013L" no number."""
+"""A number as written: an optional ``$``, an optional sign (``-``, the minus sign U+2212, an en dash U+2013 or
+``+``), digits with optional thousands commas and decimals, then an optional ``k``, a percent sign or "percent", or an
+ordinal ending. A sign right after a letter or digit is a range or a pair, not a sign: "3-5" and "8\u201310" are two
+numbers each, "G\u2013L" no number."""
+
+DASHES_AND_SPACES = str.maketrans(
+    {"\u2010": "-", "\u2011": "-", "\u2012": "-", "\u00a0": " ", "\u202f": " "}
+)
+"""What gpt-oss writes for a hyphen or a space (a date as 2025\u201109\u201130, with U+2011), read as the ASCII
+character, one for one, so positions in the text don't move. Not the en dash: "2023\u20132025" is two years."""
+
+NEGATIVE_BEFORE = re.compile(
+    r"\b(?:(?:drop|fall|decline|decrease)\s+of|overdue\s+by)\s+$", re.IGNORECASE
+)
+NEGATIVE_AFTER = re.compile(r"[\s-]*days?\s+overdue\b", re.IGNORECASE)
+"""A sign written in words, for a number written with no sign: "a drop of 0.79", "overdue by 58 days" before it;
+"58 days overdue", "the 104-day overdue survey" after it. Only these: a word list can't read every sentence, and a
+number with no sign and none of these words keeps its plain value, so a lost sign still fails."""
 
 
 @dataclass(frozen=True)
@@ -810,14 +825,20 @@ def _decile_label(masked: str, start: int, end: int) -> bool:
 
 
 def written_numbers(text: str) -> list[WrittenNumber]:
-    """The numbers in ``text`` that B4 checks: not inside an evidence ID, a date, a year, a CCN or a deficiency tag."""
+    """The numbers in ``text`` that B4 checks: not inside an evidence ID, a date, a year, a CCN or a deficiency tag. A
+    number with no sign is negative when words say so (``NEGATIVE_BEFORE``, ``NEGATIVE_AFTER``)."""
+    text = text.translate(DASHES_AND_SPACES)
     masked = PROSE_ID.sub(lambda m: " " * len(m.group(0)), text)
     for pattern in NOT_NUMBERS:
         masked = pattern.sub(lambda m: " " * len(m.group(0)), masked)
     found = []
     for m in NUMBER.finditer(masked):
         value = float(m.group("int").replace(",", "") + (m.group("dec") or ""))
-        if m.group("sign") in ("-", "\u2212"):
+        sign = m.group("sign")
+        in_words = sign is None and (
+            NEGATIVE_BEFORE.search(masked, 0, m.start()) or NEGATIVE_AFTER.match(masked, m.end())
+        )
+        if sign in ("-", "\u2212", "\u2013") or in_words:
             value = -value
         found.append(
             WrittenNumber(

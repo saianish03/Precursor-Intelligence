@@ -588,6 +588,30 @@ def build_cache_key(
     )
 
 
+def validate_input(runtime: Runtime, definition: AgentDefinition[InT, Any], raw_input: Any) -> InT:
+    """``raw_input`` checked against the agent's input model with B1's limits (``AgentInputError``, a 400): the
+    first step of ``run_agent``."""
+    try:
+        # B1: the input limits reach the shared field types (agents/guardrails.py) as the context
+        return definition.input_type.model_validate(
+            raw_input.model_dump() if isinstance(raw_input, BaseModel) else raw_input,
+            context=runtime.settings.inputs,
+        )
+    except ValidationError as exc:
+        raise AgentInputError(f"invalid input for {definition.name}: {exc}") from exc
+
+
+def request_cache_key(
+    runtime: Runtime, definition: AgentDefinition[Any, Any], raw_input: Any, data: DataVersion
+) -> str:
+    """The cache object name ``run_agent`` would read and write for this request (D1), without running it: the
+    same input check and the same ``build_cache_key``. L11's pre-build and H2's ``get_facility_brief`` find a
+    user request's entry through it."""
+    return build_cache_key(
+        runtime, definition, validate_input(runtime, definition, raw_input), data
+    ).digest()
+
+
 # ----------------------------------------------------------------------------- the conversation
 
 
@@ -1115,14 +1139,7 @@ async def run_agent(
     span_attrs = {"agent": definition.name, "request_id": request_id, "parent": parent or ""}
     with _safe_span(runtime.hooks, f"agent.{definition.name}", span_attrs) as run_span:
         # 1. input checks
-        try:
-            # B1: the input limits reach the shared field types (agents/guardrails.py) as the context
-            inp = definition.input_type.model_validate(
-                raw_input.model_dump() if isinstance(raw_input, BaseModel) else raw_input,
-                context=s.inputs,
-            )
-        except ValidationError as exc:
-            raise AgentInputError(f"invalid input for {definition.name}: {exc}") from exc
+        inp = validate_input(runtime, definition, raw_input)
         prompt = runtime.prompt(definition.name)
         prompt_version = prompt.version
 

@@ -142,7 +142,9 @@ class ParquetEvidenceSource:
             t: _load(store, manifest, t) if t in manifest.files else _empty(t)
             for t in TABLE_COLUMNS
         }
-        ops = {name: _load_ops(store, manifest, name) for name in OPS_FILES if name in manifest.files}
+        ops = {
+            name: _load_ops(store, manifest, name) for name in OPS_FILES if name in manifest.files
+        }
         return cls(pointer, manifest, tables, ops)
 
     @property

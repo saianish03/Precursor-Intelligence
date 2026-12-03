@@ -3,6 +3,7 @@ no paid model."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 import sys
 from datetime import date
@@ -35,20 +36,28 @@ DAY = date(2026, 12, 1)
 
 
 class Harness:
-    def __init__(self, tmp_path: Path, steps: list[Step], *, run_cap: int = 5) -> None:
+    def __init__(
+        self,
+        tmp_path: Path,
+        steps: list[Step],
+        *,
+        run_cap: int = 5,
+        cache: InMemoryAnswerCache | None = None,
+    ) -> None:
         self.model = ScriptedChatModel(steps={"get_reasons": list(steps)})
         self.lines: list[dict[str, Any]] = []
         self.store = LocalObjectStore(tmp_path / "bucket", immutable=None)
         write_evidence(self.store, manifest_overrides=MODEL_FIELDS, ops=OPS)
         settings = load_agents_settings()
         settings.cost_control.daily_run_cap = run_cap
+        self.settings = settings
         self.counter = InMemoryDailyCounter(run_cap=run_cap, spend_stop_usd=2.0)
 
         def runtime() -> Runtime:
             return Runtime(
                 settings=settings,
                 model=ModelPair(primary=self.model, primary_id=settings.model.primary),
-                cache=InMemoryAnswerCache(),
+                cache=InMemoryAnswerCache() if cache is None else cache,
                 counter=self.counter,
                 hooks=JsonLogHooks(write=lambda text: self.lines.append(json.loads(text))),
                 today=lambda: DAY,
@@ -229,3 +238,63 @@ def test_the_openapi_document_lists_the_brief_with_its_429(tmp_path):
     assert {"200", "400", "401", "403", "429"} <= set(op["responses"])
     schema = op["responses"]["200"]["content"]["application/json"]["schema"]
     assert schema == {"$ref": "#/components/schemas/FacilityBrief"}
+
+
+# ----------------------------------------------------------------------------- L11's pre-built briefs hit this cache
+
+
+class RecordingCache(InMemoryAnswerCache):
+    """The answer cache, keeping every key read and written."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.reads: list[str] = []
+        self.writes: list[str] = []
+
+    async def get(self, key: str) -> dict[str, Any] | None:
+        self.reads.append(key)
+        return await super().get(key)
+
+    async def put(self, key: str, answer: dict[str, Any]) -> None:
+        self.writes.append(key)
+        await super().put(key, answer)
+
+
+def test_a_brief_l11_prebuilt_is_the_cache_entry_this_endpoint_reads(tmp_path):
+    """L11's ``prebuild-briefs`` job (``prebuild.run_job``, as the CLI runs it) and this endpoint build the same
+    CacheKey for a CCN's ``overview``: agent, prompt version, model, question_type, input, evidence manifest sha,
+    corpus version, guardrails and query expansion shas, and Agent 2 attached or not. So the endpoint answers the
+    pre-built brief as a cache hit: no model call, no run counted."""
+    from precursorintelligence.agents.prebuild import PrebuildPlan, run_job
+
+    cache = RecordingCache()
+    h = Harness(tmp_path, [], cache=cache)  # the endpoint's model has no steps: any call fails
+    job_model = ScriptedChatModel(steps={"get_reasons": good()})
+    plan = PrebuildPlan(top=0, book=[CCN], book_top_n=1, concurrency=1, spend_stop_usd=3.0)
+    summary = asyncio.run(
+        run_job(
+            h.store,
+            PREFIX,
+            h.settings,
+            plan,
+            model=ModelPair(primary=job_model, primary_id=h.settings.model.primary),
+            cache=cache,
+        )
+    )
+    assert (summary.built, summary.failed, summary.in_cache) == (1, 0, [CCN]), summary.failures
+    [prebuilt_key] = cache.writes
+
+    # with the question_type, with its default, and with no body (and a lower-case path CCN)
+    for body in ({"question_type": "overview"}, {}, None):
+        cache.reads.clear()
+        if body is None:
+            r = h.client.post(
+                f"/api/v1/facilities/{CCN.lower()}/brief", headers={"Authorization": "Bearer good"}
+            )
+        else:
+            r = h.post(body=body)
+        assert r.status_code == 200, r.text
+        assert cache.reads == [prebuilt_key]
+        assert r.json()["ccn"] == CCN and r.json()["fallback"] is False
+    assert h.model.calls == [] and h.runs_today == 0
+    assert cache.writes == [prebuilt_key]  # the endpoint wrote nothing new

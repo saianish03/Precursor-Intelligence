@@ -188,7 +188,32 @@ def test_fallback_marks_a_template_answer():
 # ----------------------------------------------------------------------------- the summary
 
 
+def test_first_answer_clean_lists_every_problem_an_earlier_answer_had():
+    failures = (
+        "B5: drivers[0] says raises",
+        "B4: summary says 41%",
+        "Answer by calling the final_answer tool.",
+    )
+    first = m.first_answer(failures)
+    assert first.metric == "first_answer_clean" and not first.passed
+    assert first.problems == failures
+    assert m.first_answer(()).passed
+
+
+def test_each_problem_in_a_combined_retry_entry_is_its_own_first_answer_problem():
+    combined = (
+        "The answer has 3 problems; fix them all:\n"
+        "1. B5: drivers[0] says raises\n2. B5: drivers[1] says lowers\n3. B4: summary says 41%"
+    )
+    assert m.first_answer((combined,)).problems == (
+        "B5: drivers[0] says raises",
+        "B5: drivers[1] says lowers",
+        "B4: summary says 41%",
+    )
+
+
 def test_a_b_metric_fails_when_any_answer_had_its_checks_problem():
+    # used for a case the template answered (a fallback)
     failures = ("B5: drivers[0] says raises", "B4: summary says 41%")
     numbers = m.from_failures(m.Check("numeric_consistency"), failures)
     assert numbers.problems == ("B4: summary says 41%",)
@@ -241,6 +266,20 @@ def test_per_agent_targets_replace_the_defaults():
     cfg = load_eval_config()
     assert cfg.targets_for("demo")["numeric_consistency"].min == 0.98
     assert cfg.targets_for("model_ops")["numeric_consistency"].min == 1.0
+    # first_answer_clean: no default target, a loose floor for Agent 1 (its brief panel waits for each retry)
+    assert "first_answer_clean" not in cfg.targets_for("demo")
+    assert cfg.targets_for("facility_investigation")["first_answer_clean"].min == 0.75
+
+
+def test_agent_1_fails_when_too_many_first_answers_needed_the_retry():
+    targets = load_eval_config().targets_for("facility_investigation")
+    slip = Check("first_answer_clean", ("B4: summary says 41%",))
+    scores = {f"c{i}": [slip if i < 2 else Check("first_answer_clean")] for i in range(8)}
+    (row,) = m.summarize(scores, targets, ["first_answer_clean"])
+    assert row.rate == 0.75 and row.met  # 6 of 8 clean: at the floor
+    scores["c2"] = [slip]
+    (row,) = m.summarize(scores, targets, ["first_answer_clean"])
+    assert row.rate == 0.625 and not row.met
 
 
 def test_a_target_is_met_inside_its_bounds():
