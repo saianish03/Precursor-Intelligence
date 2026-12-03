@@ -1,10 +1,10 @@
 # Runbook: the API and the agents on Cloud Run
 
 How to operate `precursor-api` day to day: deploy and roll back, let a new user sign in, raise the daily cap, read
-the logs and traces, and check what it costs. The reference details stay where they are: `docs/AGENTS_PLAN.md`
-(the plan; L1-L12 for production), `infra/README.md` ("The API: first apply", "Which workflow can act as which
-account"), `backend/README.md` (the app and its settings), `vertex-l4.md` (Vertex AI and the gpt-oss model) and
-`gcp-bootstrap.md` ("Secret values").
+the logs and traces, check what it costs, and rehearse the demo questions. The reference details stay where they are:
+`docs/AGENTS_PLAN.md` (the plan; L1-L12 for production), `infra/README.md` ("The API: first apply", "Which workflow
+can act as which account"), `backend/README.md` (the app and its settings), `vertex-l4.md` (Vertex AI and the gpt-oss
+model) and `gcp-bootstrap.md` ("Secret values").
 
 The commands run on a laptop with `gcloud` signed in as yourself (teammates are project Editors) and `gh` signed in
 to GitHub. They assume:
@@ -253,3 +253,54 @@ stay in Cloud Logging (30 days by default).
 | A deploy fails at "Pick and check the commit" | the sha isn't on the branch, or is older than L8 | deploy a commit of that branch that CD built |
 | `PERMISSION_DENIED` in the workflow | the login isn't from `deploy-api.yml` on `dev` or `main`, or a grant is missing | `infra/README.md`, "Which workflow can act as which account"; the grants on `sa-api-deployer` in `infra/terraform/envs/prod/main.tf` |
 | Vertex errors (403, 404, 429) in `llm_call` lines | see `vertex-l4.md`, "Troubleshooting" | |
+
+## 8. Rehearse the demo questions (Agent 2)
+Before the demo, ask Agent 2 (the app's evidence search, or `POST /api/v1/evidence/search`, backend/README.md) the
+questions below on the deployed revision, and check each answer quotes the expected tag. Each one is a model run
+(about $0.04 at most, section 6), and the answer cache keeps it: asked again with the same wording, it costs nothing
+and gives the same answer. Every one is in the golden set (`evals/evidence_retriever/golden.yaml`) and finds its tag in
+the top 5 on the corpus `c1-d1410c0b222d` (retrieval hit@5 0.975, #146 and #166). That set is an upper bound: the
+query-expansion map (`configs/agents_query_expansion.yaml`) was written with its misses in view (#190).
+
+| Ask | Expect | Golden case |
+|---|---|---|
+| Is there a rule about residents falling? | F0689 | er-001 |
+| Do nursing homes have to stop bedsores from forming? | F0686 | er-002 |
+| Is there anything about stopping germs from spreading inside the building? | F0880 | er-005 |
+| Do residents get to pick their own doctor? | F0555 | er-008 |
+| Can family members visit whenever they want? | F0563, F0564 | er-011 |
+| Does the home need a plan for hurricanes, floods or other disasters? | E0006, E0001, E0004 | er-016 |
+| What does F880 cover? | F0880 | er-029 |
+| What will the weather be in Boston tomorrow? | an abstention with a short reason | er-046 |
+
+Two everyday questions from #166's probes also rank their tag first: "What if a resident wanders off and gets lost?"
+(F0689) and "Do residents get to complain without being punished?" (F0585).
+
+**Known weak spots: avoid these, or say what happens.**
+- **Notice questions worded "be told" or "tell my".** The map's "being told" term adds F0552's words (the right to be
+  fully informed about care and treatments), so F0552 ranks first where the answer is a notice tag, F0559 (room or
+  roommate change) or F0580 (notify of changes). Measured in #166's review: "Do residents have the right to be told
+  before their room or roommate changes?" gives F0552 first, F0559 second, and F0580 drops out of the top 5; "Does the
+  home have to tell my family before moving me to another facility?" moves F0580 from first to fifth. Don't ask these
+  in the demo. If one comes up, say the first passage is the right to be informed, and the notice rule is further down.
+  The treatment questions the term is for work: "Does the home have to tell my mother about her diagnosis?" gives F0552
+  first.
+- **"How quickly does a home have to investigate a complaint of abuse?"** misses F0609 and F0610 (report and
+  investigate alleged violations), and F0600 also drops out of the top 5 (#166, discussion_r4777580368). Ask er-004
+  instead, "What happens if a staff member hits or sexually mistreats a resident?" (F0600, F0609).
+- **er-027** ("procuring, storing, preparing and serving food …") is the golden set's one retrieval miss (F0812).
+- **Answers that repeat a percent or a tag number from the passage** go to the fallback because of a false positive in
+  the B4 number check (#164): er-009 and er-036 ("5 percent", from F0759), er-030 ("Explain tag F-0689."). Leave
+  these out until #164 is fixed.
+
+**A possible map fix, not made here.** Changing the map changes `query_expansion_sha` in the answer cache key, so
+every cached Agent 1 and Agent 2 answer misses once, and the change needs its own PR with `retriever_eval --mode
+retrieval` and `--mode fallback` on the production corpus (the map's header). Candidates for that PR:
+- add a notice term, e.g. `before moving, room change, roommate change, notify, notified, notice` →
+  `notify changes room roommate`, so a notice question gets the notice tags' words next to F0552's; or narrow the
+  "being told" term's `be told` and `tell my` phrases, which also make the diagnosis question above and #166's "told
+  what medicines" probe work, so those must be re-checked;
+- add an investigation term, e.g. `investigate, investigates, investigated, investigation, report abuse` →
+  `report investigate alleged violations`.
+
+Re-run this list after any such change, and after a corpus rebuild (#163).
