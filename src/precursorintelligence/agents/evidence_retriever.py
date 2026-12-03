@@ -126,6 +126,10 @@ class EvidenceSet(AgentOutput):
         # that is true whatever the model abstained on, instead of costing the retry and the fallback.
         if self.abstained and not (self.abstain_reason or "").strip():
             self.abstain_reason = STANDARD_REASON
+        # the answer schema requires every field (runner._output_schema), so an answer must write abstain_reason
+        # too: whatever it writes there is dropped rather than sent back
+        if not self.abstained:
+            self.abstain_reason = None
         return self
 
 

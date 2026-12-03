@@ -3,7 +3,7 @@
     uv run --frozen --extra agents python -m precursorintelligence.agents.eval demo      # offline, free
     PI_LLM_EVAL_PAID=1 ... python -m precursorintelligence.agents.eval demo --live --cap-usd 0.5   # llm-eval only
 
-Exit codes: 0 the report passed; 1 it failed (a target missed, a case errored or wasn't run); 2 the run was refused
+Exit codes: 0 the report passed; 1 it failed (a target missed, a case expectation unmet, a case errored or wasn't run); 2 the run was refused
 (``--live`` outside the llm-eval workflow, a cap above ``cost.max_cap_usd``, an unknown agent).
 """
 

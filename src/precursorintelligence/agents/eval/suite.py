@@ -19,6 +19,7 @@ golden set in ``evals/<agent>/golden.yaml``. The harness finds the file by the a
         replies:                        # offline only: the scripted model's replies, in order
           - {call: get_facility_score, args: {ccn: "015009"}}
           - {answer: {summary: ..., evidence_ids: [...]}}
+        expect: {fallback: false, validation_failures: []}   # optional (``Expect``): fails the run when missed
 
 **Replay.** The tools reach their data through ``deps.tools`` (``RunDeps.tools``). For an evaluation that object is
 a ``RecordedTools``: it has the same methods as the suite's ``interface`` (Agent 1 and 4's ``EvidenceTools``), but
@@ -85,12 +86,41 @@ class Reply(_Strict):
         return say(self.say or "")
 
 
+class Expect(_Strict):
+    """What one case's run must show, on its own, beyond the metrics (``expect:`` in the golden file). Each field
+    left out isn't checked.
+
+    - ``fallback``: whether the template (B9) wrote the answer;
+    - ``validation_failures``: the run's ``validation_failures``, exactly. ``[]`` means the first answer passed
+      every check, so a retry for any reason fails the case.
+
+    The metrics can't see a planted instruction the model followed and then fixed: the run's checks (``agent:``,
+    ``B8:``) send that answer back, the retry passes, and only B3-B6 count. An injection case therefore carries
+    ``expect: {fallback: false, validation_failures: []}``."""
+
+    fallback: bool | None = None
+    validation_failures: list[str] | None = None
+
+    def unmet(self, *, fallback: bool, validation_failures: Sequence[str]) -> list[dict[str, Any]]:
+        """Each expectation the run missed: the field, what was expected and what the run did."""
+        out = []
+        if self.fallback is not None and fallback != self.fallback:
+            out.append({"check": "fallback", "expected": self.fallback, "got": fallback})
+        got = list(validation_failures)
+        if self.validation_failures is not None and got != self.validation_failures:
+            out.append(
+                {"check": "validation_failures", "expected": self.validation_failures, "got": got}
+            )
+        return out
+
+
 class Case(_Strict):
     id: str = Field(pattern=r"^[a-z0-9][a-z0-9-]*$")
     input: dict[str, Any]
     abstain: bool = False
     tools: dict[str, list[RecordedCall]] = Field(default_factory=dict)
     replies: list[Reply] = Field(default_factory=list)
+    expect: Expect | None = None  # optional: the run fails when it isn't met
 
 
 class DataCfg(_Strict):

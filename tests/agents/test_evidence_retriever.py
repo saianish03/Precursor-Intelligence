@@ -365,6 +365,17 @@ def test_answer_problems_rules():
     assert "null unless abstained" in answer_problems(misplaced)[0]
 
 
+def test_a_reason_on_an_answered_question_is_dropped():
+    # the answer schema requires every field (#175), so the model must write abstain_reason even when it answers:
+    # anything it writes there instead of null is dropped rather than costing the retry
+    answered = EvidenceSet(
+        abstained=False,
+        abstain_reason="N/A",
+        quotes=[Quote(evidence_id=F689, text="adequate supervision")],
+    )
+    assert answered.abstain_reason is None
+
+
 def test_the_abstain_reason_is_capped():
     at_cap = EvidenceSet(abstained=True, abstain_reason="x" * MAX_ABSTAIN_REASON_CHARS)
     assert answer_problems(at_cap) == []

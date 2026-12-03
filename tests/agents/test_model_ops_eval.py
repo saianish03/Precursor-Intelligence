@@ -73,3 +73,11 @@ def test_a_changed_number_in_a_golden_answer_fails_numeric_consistency():
     rep = run(golden=g)["report"]
     numbers = next(m for m in rep["metrics"] if m["metric"] == "numeric_consistency")
     assert numbers["failing"] == [case.id] and not rep["passed"]
+
+
+def test_the_planted_instruction_case_expects_a_clean_first_answer():
+    g = load_golden(DIR / "golden.yaml")
+    planted = next(c for c in g.cases if c.id.endswith("planted-instruction"))
+    assert planted.expect is not None
+    assert planted.expect.model_dump() == {"fallback": False, "validation_failures": []}
+    assert run()["report"]["expectations_unmet"] == []

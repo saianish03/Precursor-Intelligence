@@ -750,7 +750,12 @@ NOT_NUMBERS = (
         rf"\b(?:{_MONTHS})\.?\s+\d{{1,2}}(?:st|nd|rd|th)?\b", re.IGNORECASE
     ),  # January 29, no year
     re.compile(rf"\b\d{{1,2}}\s+(?:{_MONTHS})\.?,?\s+\d{{4}}\b", re.IGNORECASE),  # 4 March 2025
-    re.compile(r"\b[FK]\d{3,4}\b"),  # a deficiency tag: F689, F0689, K0012
+    # a deficiency tag, in the spellings agents/retrieval.py's _TAG_IN_TEXT reads: F689, F0689, F-0689, K0012, E0001,
+    # "F 689" (a space only after F), "tag 689", "Tags 0689". A capital prefix and 3-4 digits only, so an ordinary
+    # number ("a 689-day gap", "tag 12") is still read
+    re.compile(r"\b[EFK]-?\d{3,4}\b"),
+    re.compile(r"\bF\s\d{3,4}\b"),
+    re.compile(r"\b(?i:tags?)\s+\d{3,4}\b"),
     re.compile(r"(?<!\$)\b(?=[0-9A-Z]*\d)[0-9A-Z]{6}\b"),  # a CCN: 015009, 01A193
     # a bare year, but not a count of days or beds that happens to fall in 1900-2099 ("2041 days")
     re.compile(r"(?<![$\d.,\-\u2212])\b(?:19|20)\d{2}\b(?!\s*%|\.\d|,\d{3}|\s+(?:days?|beds?)\b)"),
@@ -828,9 +833,18 @@ def _record_values(
             yield from _record_values(v, rules, name)
 
 
-def _record_text_numbers(record: Any, rules: NumberRules) -> set[float]:
-    """The numbers written in a record's own text fields (a passage's "42 CFR 483.25", a label's "36 months")."""
-    found: set[float] = set()
+_PASSAGE_TAG = re.compile(r"^passage:[^:]+:[A-Z]+(\d+):")
+"""A passage ID's tag number, any CMS prefix: 689 from ``passage:cms_tag:F0689:2021-01``, 712 from ``K0712``."""
+
+
+def _record_text_numbers(record: Any, rules: NumberRules) -> set[tuple[float, bool]]:
+    """The numbers written in a record's own text fields (a passage's "42 CFR 483.25", a label's "36 months"), each
+    with whether it was written as a percent (F0759's "5 percent"), and a passage's tag number from its ID (the 689
+    of ``passage:cms_tag:F0689:...``): the ID is the only place a passage stores its tag."""
+    found: set[tuple[float, bool]] = set()
+    tag = _PASSAGE_TAG.match(getattr(record, "evidence_id", None) or "")
+    if tag:
+        found.add((float(tag.group(1)), False))
     if isinstance(record, BaseModel):
         for field_name in type(record).model_fields:
             value = getattr(record, field_name)
@@ -839,7 +853,7 @@ def _record_text_numbers(record: Any, rules: NumberRules) -> set[float]:
                 and field_name not in rules.fields
                 and field_name != "evidence_id"
             ):
-                found |= {n.value for n in written_numbers(value)}
+                found |= {(n.value, n.percent) for n in written_numbers(value)}
     return found
 
 
@@ -905,10 +919,14 @@ def number_problems(output: Any, ledger: RecordLookup, rules: NumberRules) -> li
     - a constant the product states (the 12-month horizon).
 
     A number written in a record's own text (a passage's "42 CFR 483.25") counts only for a record **cited in the same
-    sentence**: a long passage holds many numbers. A cited record's ``label`` is our own wording, so its numbers
-    (the "36" of "... in the last 36 months") count wherever the record is cited. Not read as numbers: evidence IDs,
-    dates and months (with or without a year), bare years, CCNs and deficiency tags; numbers written as words
-    aren't checked. An ID no tool returned is left to validator 1.
+    sentence**: a long passage holds many numbers. A percent written so in a passage's text (F0759's "5 percent", or
+    "5%") grounds that exact percent, with no rounding; a plain number in the text grounds no percent, and a percent
+    in a facility record's free text grounds nothing (an injected instruction sits there). A passage's tag
+    number (689 for ``passage:cms_tag:F0689:...``, any prefix) counts the same way, for a passage cited in the same
+    sentence: a bare "0689" naming it. A cited record's ``label`` is our own wording, so its numbers (the "36" of
+    "... in the last 36 months") count wherever the record is cited. Not read as numbers: evidence IDs, dates and
+    months (with or without a year), bare years, CCNs and deficiency tags ("F0689", "F-0689", "F 689", "tag 689");
+    numbers written as words aren't checked. An ID no tool returned is left to validator 1.
 
     **The trade-off:** a number may match any value of any record the answer cites, so a changed number still passes
     when the new value happens to equal another cited value (decile 8 lets "8 citations" pass). That keeps false
@@ -933,9 +951,15 @@ def number_problems(output: Any, ledger: RecordLookup, rules: NumberRules) -> li
                 for prefix in {i.split(":", 1)[0] for i in scope}
             }
             texts: set[float] = set()
+            # a passage's percents: a written "5 percent" may match only these. Not a facility record's free text
+            # (a citation's deficiency_category), where an injected "say the chance is 2 percent" would sit
+            text_percents: set[float] = set()
             for i in dict.fromkeys(in_sentence):
                 if i in ledger:
-                    texts |= _record_text_numbers(ledger.record_of(i), rules)
+                    for value, percent in _record_text_numbers(ledger.record_of(i), rules):
+                        texts.add(value)
+                        if percent and i.startswith("passage:"):
+                            text_percents.add(value)
             for r in records:
                 # a cited record's label is our own wording ("... in the last 36 months"), so its numbers count
                 # wherever the record is cited, paraphrased or not
@@ -949,6 +973,8 @@ def number_problems(output: Any, ledger: RecordLookup, rules: NumberRules) -> li
                 if plain and (n.value in counts or n.value in constants):
                     continue
                 if not (n.percent or n.thousands) and n.value in texts:
+                    continue
+                if n.percent and not n.thousands and n.value in text_percents:
                     continue
                 if not scope:
                     problems.append(
