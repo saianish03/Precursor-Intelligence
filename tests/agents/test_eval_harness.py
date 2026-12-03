@@ -101,7 +101,7 @@ def metric(rep: dict[str, Any], name: str) -> dict[str, Any]:
     return next(row for row in rep["metrics"] if row["metric"] == name)
 
 
-def test_a_driver_flipped_on_the_first_try_fails_driver_direction_after_the_retry():
+def test_a_driver_flipped_on_the_first_try_and_fixed_passes_and_shows_as_a_first_answer_slip():
     g = golden()
     right = g.cases[1].replies[-1].answer
     flipped = {**right, "drivers": [{**right["drivers"][0], "direction": "raises"}]}
@@ -110,14 +110,17 @@ def test_a_driver_flipped_on_the_first_try_fails_driver_direction_after_the_retr
     assert demo2.outcome == "answered"  # the retry fixed it
     assert any(f.startswith("B5:") for f in demo2.validation_failures)
     rep = report(results, facts)
-    direction = metric(rep, "driver_direction")
-    assert direction["rate"] == pytest.approx(2 / 3, abs=1e-4)
-    assert direction["failing"] == ["demo-002"] and not direction["met"]
+    # the final answer, the one a user sees, is right: the gated metric passes (#161)
+    assert metric(rep, "driver_direction")["rate"] == 1.0
     assert metric(rep, "numeric_consistency")["rate"] == 1.0
-    assert not rep["passed"]
+    # the slip is reported, not gated
+    first = metric(rep, "first_answer_clean")
+    assert first["rate"] == pytest.approx(2 / 3, abs=1e-4) and first["failing"] == ["demo-002"]
+    assert first["target"] is None and first["met"]
+    assert rep["passed"]
 
 
-def test_every_problem_in_a_first_answer_with_several_counts_against_its_metric():
+def test_every_problem_in_a_first_answer_with_several_is_its_own_first_answer_problem():
     # a flipped driver and a wrong number: the runner sends both back in one combined retry entry
     g = golden()
     right = g.cases[0].replies[-1].answer
@@ -134,12 +137,15 @@ def test_every_problem_in_a_first_answer_with_several_counts_against_its_metric(
     (entry,) = results[0].validation_failures
     assert entry.startswith("The answer has ")
     rep = report(results, facts)
-    for name in ("numeric_consistency", "driver_direction"):
-        assert metric(rep, name)["failing"] == ["demo-001"], name
-    assert metric(rep, "citation_validity")["rate"] == 1.0
+    for name in ("numeric_consistency", "driver_direction", "citation_validity"):
+        assert metric(rep, name)["rate"] == 1.0, name
+    assert metric(rep, "first_answer_clean")["failing"] == ["demo-001"]
+    problems = rep["results"][0]["problems"]["first_answer_clean"]
+    assert any(p.startswith("B4:") for p in problems) and any(p.startswith("B5:") for p in problems)
+    assert not any(p.startswith("The answer has ") for p in problems)
 
 
-def test_a_number_missed_on_the_first_try_lowers_numeric_consistency():
+def test_a_number_missed_on_the_first_try_and_fixed_is_a_first_answer_slip():
     g = golden()
     right = g.cases[0].replies[-1].answer
     # p = 0.312 is 31%, not 41%
@@ -147,9 +153,10 @@ def test_a_number_missed_on_the_first_try_lowers_numeric_consistency():
     results, facts = run(golden=with_first_answer(g, 0, wrong))
     assert results[0].outcome == "answered"
     rep = report(results, facts)
-    numbers = metric(rep, "numeric_consistency")
-    assert numbers["rate"] == pytest.approx(2 / 3, abs=1e-4) and numbers["failing"] == ["demo-001"]
-    assert any(p.startswith("B4:") for p in rep["results"][0]["problems"]["numeric_consistency"])
+    assert metric(rep, "numeric_consistency")["rate"] == 1.0
+    first = metric(rep, "first_answer_clean")
+    assert first["rate"] == pytest.approx(2 / 3, abs=1e-4) and first["failing"] == ["demo-001"]
+    assert any(p.startswith("B4:") for p in rep["results"][0]["problems"]["first_answer_clean"])
     assert metric(rep, "driver_direction")["rate"] == 1.0
     assert metric(rep, "fallback_rate")["rate"] == 0.0
 
@@ -179,11 +186,13 @@ def test_fallback_answers_count_in_the_fallback_rate_and_the_models_misses():
     rep = report(results, facts)
     fallback = metric(rep, "fallback_rate")
     assert fallback["rate"] == 1.0 and not fallback["met"]
-    # the model's made-up citations count against citation validity; the template's answers pass the rest
+    # the retry didn't fix them: the model's made-up citations count against citation validity (#187 review),
+    # though the template's answers pass every check
     citations = metric(rep, "citation_validity")
     assert citations["rate"] == 0.0 and not citations["met"]
     rest = {"numeric_consistency", "driver_direction"}
     assert all(row["met"] for row in rep["metrics"] if row["metric"] in rest)
+    assert metric(rep, "first_answer_clean")["rate"] == 0.0
 
 
 # ----------------------------------------------------------------------------- case expectations
@@ -230,9 +239,10 @@ def test_a_golden_set_without_expectations_behaves_as_before():
     assert all(c.expect is None for c in g.cases)
     rep = report(*run(golden=g))
     assert rep["passed"] and rep["expectations_unmet"] == []
-    # a fixed first answer fails only its metric, as before
+    # a first answer fixed on the retry passes every target, and shows as a first-answer slip
     rep = report(*run(golden=wrong_number_first(golden())))
-    assert rep["expectations_unmet"] == [] and rep["targets_missed"] == ["numeric_consistency"]
+    assert rep["expectations_unmet"] == [] and rep["targets_missed"] == [] and rep["passed"]
+    assert metric(rep, "first_answer_clean")["failing"] == ["demo-001"]
 
 
 def test_an_expected_answer_from_the_model_fails_when_the_template_answers():

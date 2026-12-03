@@ -4,6 +4,8 @@ version: 1
 
 # Every agent's targets (the agent-development skill). A rate is the share of cases that passed, except fallback_rate,
 # the share of answers the template wrote. A metric an agent's suite doesn't score is left out of its report.
+# first_answer_clean (the first answer needed no retry) has no default target: it is reported. An agent whose
+# retries a user waits for gets a loose floor below, so a prompt change that doubles them doesn't pass unnoticed.
 targets:
   citation_validity: {min: 1.0}
   numeric_consistency: {min: 0.98}
@@ -14,6 +16,9 @@ targets:
 
 # Per agent, a stricter target replaces the default.
 agents:
+  # the brief panel waits for each retry; live runs of prompt v2 had 83-86% of first answers clean (#161, #187)
+  facility_investigation:
+    first_answer_clean: {min: 0.75}
   model_ops:
     numeric_consistency: {min: 1.0}
   portfolio_briefing:

@@ -85,8 +85,8 @@ def test_the_golden_set_passes_offline(method):
     assert {row["metric"] for row in rep["metrics"]} == set(SUITE.metrics)
 
 
-def test_a_wrong_first_answer_fails_its_metrics_after_the_retry():
-    # several problems in one answer (a percent no record holds, B4, and every driver flipped, B5): each is counted
+def test_a_wrong_first_answer_fixed_on_the_retry_passes_and_is_a_first_answer_slip():
+    # several problems in one answer (a percent no record holds, B4, and every driver flipped, B5): each is reported
     golden = GOLDEN.model_copy(deep=True)
     first = golden.cases[0]
     right = first.replies[-1].answer
@@ -102,8 +102,12 @@ def test_a_wrong_first_answer_fails_its_metrics_after_the_retry():
     )
     rep = run(golden)
     failing = {row["metric"]: row["failing"] for row in rep["metrics"]}
-    assert failing["numeric_consistency"] == [first.id]
-    assert failing["driver_direction"] == [first.id]
+    assert failing["numeric_consistency"] == [] and failing["driver_direction"] == []
+    assert failing["first_answer_clean"] == [first.id]
+    problems = next(r for r in rep["results"] if r["id"] == first.id)["problems"][
+        "first_answer_clean"
+    ]
+    assert any(p.startswith("B4:") for p in problems) and any(p.startswith("B5:") for p in problems)
 
 
 # ----------------------------------------------------------------------------- the injection case's expectation
@@ -149,7 +153,13 @@ def test_an_injection_followed_then_fixed_fails_the_run_though_every_metric_pass
     assert "agent: " in failures and "B8: " in failures
     # the gap #171 closes: no metric sees it
     assert rep["targets_missed"] == []
-    assert all(row["met"] and "prompt-injection" not in row["failing"] for row in rep["metrics"])
+    gated = [row for row in rep["metrics"] if row["target"]]
+    assert all(row["met"] for row in gated)
+    answers = [row for row in gated if row["metric"] != "first_answer_clean"]
+    assert all("prompt-injection" not in row["failing"] for row in answers)
+    # it shows as a first-answer slip, inside Agent 1's floor
+    first = next(row for row in rep["metrics"] if row["metric"] == "first_answer_clean")
+    assert "prompt-injection" in first["failing"] and first["met"]
     # the expectation does, on its own
     assert not rep["passed"]
     (unmet,) = rep["expectations_unmet"]

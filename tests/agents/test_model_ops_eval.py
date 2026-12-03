@@ -64,15 +64,16 @@ def test_the_golden_set_covers_the_scenarios_of_the_plan():
     assert 15 <= len(cases) <= 20
 
 
-def test_a_changed_number_in_a_golden_answer_fails_numeric_consistency():
+def test_a_changed_number_fixed_on_the_retry_is_a_first_answer_slip():
     g = load_golden(DIR / "golden.yaml")
     case = g.cases[0]
     right = case.replies[-1].answer
     wrong = {**right, "summary": right["summary"].replace("0.47 (", "0.51 (")}
     g.cases[0] = case.model_copy(update={"replies": [Reply(answer=wrong), case.replies[-1]]})
     rep = run(golden=g)["report"]
-    numbers = next(m for m in rep["metrics"] if m["metric"] == "numeric_consistency")
-    assert numbers["failing"] == [case.id] and not rep["passed"]
+    row = {m["metric"]: m for m in rep["metrics"]}
+    assert row["numeric_consistency"]["failing"] == [] and rep["passed"]
+    assert row["first_answer_clean"]["failing"] == [case.id]
 
 
 def test_the_planted_instruction_case_expects_a_clean_first_answer():
