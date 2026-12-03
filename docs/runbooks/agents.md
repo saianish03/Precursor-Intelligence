@@ -96,10 +96,28 @@ without `main-`); `.../api:<sha>` → `--ref dev`. Once `dev` is fast-forwarded 
   variables: open the facility view in the app, or
   `curl -H "Authorization: Bearer <ID token>" "$URL/api/v1/status"`. The smoke test only reaches `/api/v1/health`
   and `/`, which need no sign-in and read no evidence, corpus, Vertex or cache, so it passes a wrong bucket, a missing
-  grant on `sa-api`, or no corpus yet (every search then a 503 `evidence_unavailable`). Until the cached-brief check
-  exists (the TODO in the workflow), this call is that check. A revision without `PI_API_ENV=prod` doesn't get that far:
+  grant on `sa-api`, or no corpus yet (every search then a 503 `evidence_unavailable`). Until the workflow has the
+  cached-brief check (next item), this call is that check. A revision without `PI_API_ENV=prod` doesn't get that far:
   the app refuses `dev` on Cloud Run (`K_SERVICE` is set), so its startup probe fails and the run stops at "Deploy with
   no traffic".
+- **The cached-brief smoke test: what it needs.** The plan's L9 smoke test is `/api/v1/health` plus one cached brief;
+  the workflow does the first only. The brief needs three things, none there yet:
+  1. **A cache-only read.** `POST /api/v1/facilities/{ccn}/brief` runs Agent 1 on a cache miss (Vertex, about $0.04,
+     one run of the users' daily cap), and nothing in the API reads the cache without that fallback. A hit isn't
+     guaranteed either: the cache key (D1) holds the prompt version, model, guardrails digest and the evidence and
+     corpus versions, so a deploy that changes any of them misses every brief L11 pre-built until the pre-build runs
+     again on the new code. The endpoint would need a mode that answers a miss with an error before the daily counter
+     reserves a run (for example `Cache-Control: only-if-cached`, answered with a 504 on a miss as RFC 9111 says), so
+     the smoke test reports "not cached" instead of spending.
+  2. **A token.** `sa-api-deployer` can get one that `backend/app/auth.py` accepts: `google-github-actions/auth`
+     with `token_format: id_token`, `id_token_audience` the OAuth client ID and `id_token_include_email: true` calls
+     `iamcredentials generateIdToken`, whose token has `iss` `https://accounts.google.com`, `aud` the client ID,
+     `email` the account and `email_verified` true, which is what `verify_oauth2_token` and `require_user` check.
+     The workload identity binding gives the workflow `iam.serviceAccounts.getOpenIdToken` on the account; check it
+     with the first run.
+  3. **Its email on the allowlist,** a manual step (section 3). That lets every run of `deploy-api.yml` on `dev` or
+     `main` call every signed-in endpoint as `sa-api-deployer`, the live LLM ones too (bounded by the daily cap). Only
+     an API change could limit it to the cache-only read, and that would be a change to sign-in.
 - **After a corpus rebuild** (`precursor-pipeline agents build-corpus --env prod`, or L10's DAG after T26's publish),
   deploy the running commit again (section 3, step 3). Each instance loads the corpus `_current.json` points at once,
   on its first search, and keeps it for its life (`CorpusHolder`), so only a new revision's instances read the new one.

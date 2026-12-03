@@ -64,8 +64,11 @@ which may do only this:
 | `secretmanager.secretAccessor` | `api-email-allowlist` | `PI_API_EMAIL_ALLOWLIST` |
 
 Cloud Run can't create a service before its image exists, and a revision whose secret has no version fails. So the
-service is behind `var.api_image_tag` (null: no service), and it comes up in two merges:
-1. **This change** (any time): `sa-api`, its grants, the cache bucket and the empty secret. It needs no new API.
+service is behind `var.api_image_tag` (null: no service), and it came up in two merges. Both are done: the service
+has existed since #174 (2026-12-02); the steps stay here for a rebuild in a new project.
+1. **The first merge** (#133 for L1-L3, #147 for L9; any time): `sa-api`, its grants, the cache bucket and the empty
+   secret; and `sa-api-deployer` with its workload identity binding (`deploy-api.yml` on `dev` and `main` only),
+   actAs on `sa-api` and read on the image repository. It needs no new API.
 2. **By hand, before the second merge** (project owner or an Editor):
    - `run.googleapis.com` and `aiplatform.googleapis.com` enabled (L4, `gcp-bootstrap.md` step 1);
    - the allowlist's value added (`gcp-bootstrap.md`, "Secret values");
@@ -74,8 +77,13 @@ service is behind `var.api_image_tag` (null: no service), and it comes up in two
    - CD has pushed an `api:<sha>` image (L8) from a merge after that variable was set, checked with
      `gcloud artifacts docker images list us-central1-docker.pkg.dev/precursor-intel-mlops/precursor/api --include-tags`.
 3. **A one-line PR** sets the defaults of `api_image_tag` (that sha) and `api_oauth_client_id` (the OAuth client ID,
-   not a secret) in `variables.tf`. Its plan adds the service and its `allUsers` invoker binding, nothing else; the
-   merge creates the service, all traffic on the latest revision. Check `curl <api_url>/api/v1/health`.
+   not a secret) in `variables.tf` (#174). Its plan adds three resources: the service, its `allUsers` invoker binding
+   (`api_public`) and `sa-api-deployer`'s `roles/run.developer` on it (`api_deployer`); the only change is the
+   "Agents" dashboard's known drift, which every apply shows. The merge creates the service, all traffic on the
+   latest revision. Check `curl <api_url>/api/v1/health`. `api_url` (the service's `uri`) is the hash-style URL
+   (`https://precursor-api-<hash>-uc.a.run.app`); Cloud Run also serves the project-number URL
+   `https://precursor-api-852874974077.us-central1.run.app`, and that one is the JavaScript origin registered on the
+   OAuth client, so sign in there: from the hash URL or a `sha-<12>---` revision URL, Google refuses the origin.
 
 After that, `deploy-api.yml` (L9) owns the image and the traffic: Terraform ignores
 `template[0].containers[0].image`, `traffic`, `client` and `client_version`, so an apply never puts an older image
