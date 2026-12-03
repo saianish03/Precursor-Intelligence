@@ -18,7 +18,7 @@ that holds the $300 trial credit. The project has no organisation, so Owner can 
 | `sa-tf-apply` | service account | Terraform `apply`. Project `editor`, `resourcemanager.projectIamAdmin`, `iam.securityAdmin` (step 6) and `logging.configWriter` (step 8), `objectAdmin` on the state bucket. Usable only by workflow runs on `dev` or `main` |
 | Workload identity pool `github`, provider `github-repo` | keyless CI login | Accepts only tokens from the repository `saianish03/Precursor-Intelligence` |
 | Budget `pi-trial-credit` | $300 | Alerts at about $25, $50, $100 and $150. It only sends emails and does not stop spending |
-| Budget `pi-vertex` | $20 a month | Vertex AI only (`services/C7E2-9256-1C43`, where the gpt-oss tokens bill), project `precursor-intel-mlops` only, **all credits excluded** (on the trial credit the net cost stays $0, so a budget that counts credits never alerts). Alerts at 50%, 90% and 100% of actual spend, to the billing admins and the team's five Monitoring email channels (one per teammate; the emails stay in GCP, not here). Alerts only: the app's own stops (the API's daily spend stop, the pre-build's and the eval's caps) limit spending. Created by hand in the console (Billing → Budgets and caps, "Alerts only"), 2026-12-03 (AGENTS_PLAN L6, #159) |
+| Budget `pi-vertex` | $20 a month | Vertex AI only (`services/C7E2-9256-1C43`: Billing → Reports by SKU showed the gpt-oss-120b input and output token SKUs under Vertex AI, 2026-12-03), project `precursor-intel-mlops` only, **all credits excluded** (on the trial credit the net cost stays $0, so a budget that counts credits never alerts). Alerts at 50%, 90% and 100% of actual spend, to the billing admins and the team's five Monitoring email channels (one per teammate; the emails stay in GCP, not here). Alerts only: the app's own stops (the API's daily spend stop and the eval's cap) limit spending. Created by hand in the console (Billing → Budgets and caps, "Alerts only"), 2026-12-03 (AGENTS_PLAN L6, #159) |
 | OAuth client `precursor-web` | `852874974077-rl836sptatj2dvug5fr1atvsclf3hblh.apps.googleusercontent.com` | Google sign-in for the app (ADR 0001, AGENTS_PLAN M3). Created by hand in the console (Google Auth Platform), 2026-12-02: consent screen External in Testing mode, the team as test users; Web application with JavaScript origins `https://precursor-api-852874974077.us-central1.run.app` and `http://localhost:5173`, no redirect URIs. The ID is public: it is the repo variable `GOOGLE_OAUTH_CLIENT_ID` (CD) and `api_oauth_client_id` (Terraform). The client secret is unused |
 
 Team access: the four teammates are `roles/editor`; a second Owner was invited (an invitee must accept by
@@ -39,15 +39,17 @@ drops the colon.
    ```bash
    gcloud services enable compute.googleapis.com storage.googleapis.com iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com cloudresourcemanager.googleapis.com iap.googleapis.com bigquery.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com billingbudgets.googleapis.com aiplatform.googleapis.com run.googleapis.com
    gcloud billing budgets create --billing-account=$BILLING --display-name=pi-trial-credit --budget-amount=300USD --threshold-rule=percent=0.0833 --threshold-rule=percent=0.1667 --threshold-rule=percent=0.3333 --threshold-rule=percent=0.5
-   # pi-vertex (L6): made in the console; this recreates it. The channel IDs are the five Monitoring email
-   # channels (Monitoring → Alerting → Edit notification channels; the ID is in each channel's details)
    gcloud billing budgets create --billing-account=$BILLING --billing-project=$PROJECT --display-name=pi-vertex \
-     --budget-amount=20USD --filter-projects=projects/$PROJECT_NUMBER --filter-services=services/C7E2-9256-1C43 \
+     --budget-amount=20USD --filter-projects=projects/$PROJECT --filter-services=services/C7E2-9256-1C43 \
      --credit-types-treatment=exclude-all-credits --calendar-period=month \
      --threshold-rule=percent=0.5 --threshold-rule=percent=0.9 --threshold-rule=percent=1.0 \
-     --notifications-rule-monitoring-notification-channels=<channel ids, comma-separated>
+     --notifications-rule-monitoring-notification-channels=projects/$PROJECT/notificationChannels/<id>,...
    ```
-   `--billing-project` matters when gcloud's default project is another one: the Budget API is enabled here only.
+   The last command recreates `pi-vertex` (L6), which was made in the console. Its channels are the five Monitoring
+   email channels, as full names `projects/$PROJECT/notificationChannels/<id>` (Monitoring → Alerting → Edit
+   notification channels; the id is in each channel's details, or `gcloud beta monitoring channels list
+   --project=$PROJECT --format='value(name)'`, which prints no email address). `--billing-project` matters when
+   gcloud's default project is another one: the Budget API is enabled here only.
    The last two APIs were added for the agents (`AGENTS_PLAN.md` L4): Vertex AI, and Cloud Run for the API service
    (L3). The project was bootstrapped without them; on 2026-12-01 only `aiplatform` was on (`gcloud services list
    --enabled`), so the project owner runs this once (enabling an API that is already on does nothing):
