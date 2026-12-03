@@ -8,7 +8,7 @@ import { FIRST_CITED } from "./driverRecords"
 
 /**
  * The facility's case in a few cited sentences, from this month's records and nothing else (no AI). It is the record
- * side of the page; an agent's brief, when it ships, sits below it as the reading of that record.
+ * side of the page; the Investigation brief (BriefPanel) is the AI's reading of that record.
  */
 export function CaseBrief({ p, className }: { p: Schemas["FacilityProfile"]; className?: string }) {
   const sentences = useMemo(() => caseBrief(p), [p])
