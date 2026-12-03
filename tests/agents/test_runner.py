@@ -35,6 +35,7 @@ from precursorintelligence.agents.runner import (
     RunHooks,
     RunLog,
     Runtime,
+    _output_schema,
     build_cache_key,
     run_agent,
     subagent_tool,
@@ -1102,3 +1103,50 @@ def test_a_span_hook_cant_swallow_the_runs_error(tmp_path):
     rt.hooks = SwallowingSpans()
     with pytest.raises(AgentInputError):
         run(rt, {"ccn": "not-a-ccn"}, Backend())
+
+
+# ----------------------------------------------------------------------------- the answer schema
+
+
+def _schema_objects(schema: Any) -> Iterator[dict[str, Any]]:
+    if isinstance(schema, dict):
+        if "properties" in schema:
+            yield schema
+        for key, value in schema.items():
+            if key not in ("default", "const", "enum", "examples"):
+                yield from _schema_objects(list(value.values()) if key == "properties" else value)
+    elif isinstance(schema, list):
+        for value in schema:
+            yield from _schema_objects(value)
+
+
+def _every_output_type() -> list[type[BaseModel]]:
+    from precursorintelligence.agents.eval.suites.demo import DemoBrief
+    from precursorintelligence.agents.evidence_retriever import EvidenceSet
+    from precursorintelligence.agents.facility_investigation import InvestigationBrief
+    from precursorintelligence.agents.model_ops import OpsReport
+
+    return [InvestigationBrief, EvidenceSet, OpsReport, DemoBrief]
+
+
+@pytest.mark.parametrize("output_type", _every_output_type(), ids=lambda t: t.__name__)
+def test_every_agents_answer_schema_requires_every_field_and_has_no_pattern(output_type):
+    # constrained decoding takes the shortest path the schema allows, and treats a pattern as the whole string
+    schema = _output_schema(output_type)
+    for obj in _schema_objects(schema):
+        assert sorted(obj["required"]) == sorted(obj["properties"])
+    assert '"pattern"' not in json.dumps(schema)
+
+
+class _Edge(BaseModel):
+    pattern: str = Field(pattern=r"^x")  # a field named like a keyword
+    options: dict[str, Any] = Field(default={"pattern": "kept", "properties": {"a": 1}})
+
+
+def test_the_answer_schema_keeps_field_names_and_default_values():
+    schema = _output_schema(_Edge)
+    assert set(schema["properties"]) == {"pattern", "options"}
+    assert (
+        "pattern" not in schema["properties"]["pattern"]
+    )  # the keyword is dropped, the field kept
+    assert schema["properties"]["options"]["default"] == {"pattern": "kept", "properties": {"a": 1}}

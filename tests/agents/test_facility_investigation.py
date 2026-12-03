@@ -208,7 +208,7 @@ def _objects(schema: object):
 
 def test_the_model_must_write_every_field_and_no_id_pattern_lets_it_stop_short():
     # live on gpt-oss (llm-eval run 47013475607): with only `risk` and `summary` required, the constrained answer
-    # left out `sections`, and `^score:` let it stop at "score:"
+    # left out `sections`; a pattern is matched against the whole string, so `^score:` allowed only "score:"
     schema = _output_schema(InvestigationBrief)
     objects = list(_objects(schema))
     assert len(objects) == 4  # the brief, its risk, a driver, a section
