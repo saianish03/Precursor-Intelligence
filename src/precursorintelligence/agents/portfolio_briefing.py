@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from dataclasses import dataclass
 from typing import Annotated, Any
 
@@ -27,8 +28,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .errors import ModelRetry
 from .facility_investigation import SERVED, InvestigationBrief, InvestigationInput, Risk
-from .guardrails import FROM_EVIDENCE, CcnBook, TextLimits, structure
-from .ledger import EvidenceLedger
+from .guardrails import FROM_EVIDENCE, CcnBook, TextLimits, model_written_text, structure
+from .ledger import EvidenceLedger, prose_evidence_ids
 from .outputs import AgentOutput, Driver, Section
 from .runner import AgentDefinition, RunDeps, build_cache_key
 from .tools.evidence import (
@@ -57,6 +58,11 @@ SECTIONS: dict[str, TextLimits] = {
     "Chains": TextLimits(max_chars=800),
 }
 SUMMARY = TextLimits(min_chars=20, max_chars=800)
+
+CHAIN_NAMED = re.compile(
+    r"\bchain\s+(?:ID\s+)?#?([A-Za-z0-9_.-]*\d[A-Za-z0-9_.-]*)\b", re.IGNORECASE
+)
+"""A chain named in the text by its id ("chain 88", "chain C1"): an id holds a digit, so "chain roll-up" isn't one."""
 
 
 # ----------------------------------------------------------------------------- H2: a cached Agent 1 brief
@@ -146,6 +152,7 @@ class BookFacts(_Fact):
 
     n_requested: int
     n_scored: int
+    n_unscored: int
     unscored_ccns: list[str]
     decile_counts: dict[int, int] = Field(
         description="every decile 1-10, 1 is the riskiest tenth of the month"
@@ -186,7 +193,9 @@ class ExecutiveBrief(AgentOutput):
     chains: Annotated[list[ChainFact], FROM_EVIDENCE] = []
     top: Annotated[list[TopFacility], FROM_EVIDENCE] = []
     summary: str
-    sections: list[Section] = []
+    # exactly the three, as the schema the model fills states: required isn't non-empty (#175), and B7 still checks
+    # each title appears once and its length
+    sections: list[Section] = Field(min_length=3, max_length=3)
 
 
 def brief_facts(
@@ -202,6 +211,7 @@ def brief_facts(
         "book": BookFacts(
             n_requested=stats.n_requested,
             n_scored=stats.n_scored,
+            n_unscored=stats.n_unscored,
             unscored_ccns=list(stats.unscored_ccns),
             decile_counts=dict(stats.decile_counts),
             mean_p=stats.mean_p,
@@ -281,12 +291,26 @@ def check_cites(output: ExecutiveBrief, deps: RunDeps) -> None:
         f"the section {s.title!r} cites no record" for s in output.sections if not s.evidence_ids
     ]
     cited = dict.fromkeys(
-        [*output.evidence_ids, *(i for s in output.sections for i in s.evidence_ids)]
+        [
+            *output.evidence_ids,
+            *(i for s in output.sections for i in s.evidence_ids),
+            *prose_evidence_ids(output),
+        ]
     )
+
     if nested := [i for i in cited if i in deps.ledger and deps.ledger.record_of(i) is None]:
         problems.append(
             f"{nested} are inside a facility's cached brief, not records of this run: cite the brief "
             "(brief:<ccn>:<v>) instead"
+        )
+    # B4 never reads "chain 88" as a number (it is a name), so a chain the text names must be one of the book's
+    stats = [r for i in cited if isinstance(r := deps.ledger.record_of(i), PortfolioStats)]
+    book_chains = {c for r in stats for c in r.chain_counts}
+    text = " ".join(t for _, t in model_written_text(output))
+    if unknown := sorted({c for c in CHAIN_NAMED.findall(text) if c not in book_chains}):
+        problems.append(
+            f"the text names {', '.join('chain ' + c for c in unknown)}, which isn't among the book's chains "
+            f"({', '.join(sorted(book_chains)) or 'none'})"
         )
     if problems:
         raise ModelRetry("Cite the records the text rests on: " + "; ".join(problems) + ".")
@@ -301,6 +325,10 @@ async def gather_portfolio(inp: PortfolioInput, deps: RunDeps) -> dict[str, Any]
     t = _tools(deps)
     stats = await t.evidence.portfolio_stats(inp.ccns, top_n=deps.runtime.settings.portfolio.top_n)
     briefs = await asyncio.gather(*(get_facility_brief(s.ccn, deps) for s in stats.top))
+    if None in briefs:
+        # an answer that says "not briefed yet" turns false when the brief lands (L11, or a user's request): it is
+        # answered again rather than served from the cache for the rest of the month
+        deps.not_cacheable = "a top facility isn't briefed yet"
     chains = await asyncio.gather(*(_chain(t, c) for c in list(stats.chain_counts)[:MAX_CHAINS]))
     return {
         "portfolio": stats,
@@ -319,3 +347,125 @@ async def _chain(t: PortfolioTools, chain_id: str) -> Chain | None:
 def complete(output: ExecutiveBrief, deps: RunDeps) -> ExecutiveBrief:
     """Fills the facts (``FROM_EVIDENCE``) from the run's records, over anything the model put there."""
     return output.model_copy(update=facts_from_ledger(deps.ledger, deps.data.v))
+
+
+# ----------------------------------------------------------------------------- H3: the fallback (B9)
+
+MAX_LISTED = 8
+"""Unscored CCNs the fallback names; the rest are counted."""
+MAX_RISKIEST = 5
+"""Top facilities the fallback names in its text (all of them are in the ``top`` facts)."""
+
+
+def _join(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def ordinal(n: int) -> str:
+    """91 as "91st", 92 as "92nd", 93 as "93rd", 11 to 13 as "11th" to "13th"."""
+    suffix = "th" if 11 <= n % 100 <= 13 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+    return f"{n}{suffix}"
+
+
+def _book_summary(s: PortfolioStats) -> str:
+    if s.n_requested == 1:
+        if not s.n_scored:
+            return "The one facility in the book has no score this month."
+        f = s.top[0] if s.top else None
+        where = f", the {ordinal(round(f.risk_percentile))} percentile" if f else ""
+        return (
+            f"The one facility in the book has a score this month: a {s.mean_p:.0%} estimated probability of a "
+            f"serious health citation within 12 months{where}."
+        )
+    if not s.n_scored:
+        return f"None of the {s.n_requested} facilities in the book has a score this month."
+    top = s.decile_counts.get(1, 0)
+    return (
+        f"{s.n_scored} of the {s.n_requested} facilities in the book have a score this month, {top} of them in "
+        f"the riskiest tenth of facilities. Their mean estimated probability of a serious health citation within "
+        f"12 months is {s.mean_p:.0%}, and the expected number of facilities with a serious health citation "
+        f"within 12 months is {s.expected_facilities_with_event:.2f}."
+    )
+
+
+def _mix(s: PortfolioStats) -> str:
+    parts = [f"decile {d}: {n}" for d, n in sorted(s.decile_counts.items()) if n]
+    mix = (
+        f"By risk decile, where decile 1 is the riskiest tenth of facilities: {'; '.join(parts)}."
+        if parts
+        else "No facility in the book has a score this month."
+    )
+    if s.unscored_ccns:
+        listed = _join(s.unscored_ccns[:MAX_LISTED])
+        if s.n_unscored == 1:
+            mix += f" 1 has no score this month: {listed}."
+        else:
+            among = "among them" if s.n_unscored > MAX_LISTED else "they are"
+            mix += f" {s.n_unscored} have no score this month; {among} {listed}."
+    return mix
+
+
+def _riskiest(s: PortfolioStats, briefed: set[str]) -> str:
+    if not s.top:
+        return "No facility in the book has a score this month."
+    parts = [
+        f"{f.ccn} at a {f.p:.0%} estimated probability, the {ordinal(round(f.risk_percentile))} percentile"
+        + ("" if f.ccn in briefed else " (not briefed yet)")
+        for f in s.top[:MAX_RISKIEST]
+    ]
+    return f"The riskiest facilities in the book: {'; '.join(parts)}."
+
+
+def _chains(s: PortfolioStats, chains: dict[str, Chain]) -> str:
+    named = list(s.chain_counts.items())[:MAX_CHAINS]
+    if not named:
+        return "No scored facility in the book belongs to a chain."
+    parts = [
+        f"chain {chain_id} has {n} of the book's scored facilities"
+        + (f", of {chains[chain_id].n_facilities} in the chain" if chain_id in chains else "")
+        for chain_id, n in named
+    ]
+    return f"The largest chains in the book: {'; '.join(parts)}."
+
+
+async def fallback_brief(inp: PortfolioInput, deps: RunDeps) -> ExecutiveBrief:
+    """The brief from the run's records alone (B9), in fixed plain sentences. The cached summaries aren't repeated:
+    they are in the facts (``top``)."""
+    gathered = deps.use(await gather_portfolio(inp, deps))
+    s: PortfolioStats = gathered["portfolio"]
+    briefed = {b.ccn for b in gathered["briefs"]}
+    chains = {c.chain_id: c for c in gathered["chains"]}
+    top_ids = [f.evidence_id for f in s.top[:MAX_RISKIEST]]
+    chain_ids = [c.evidence_id for c in gathered["chains"]]
+    return ExecutiveBrief(
+        summary=_book_summary(s),
+        sections=[
+            Section(title="Risk mix", body=_mix(s), evidence_ids=[s.evidence_id]),
+            Section(
+                title="Riskiest facilities",
+                body=_riskiest(s, briefed),
+                evidence_ids=top_ids or [s.evidence_id],
+            ),
+            Section(
+                title="Chains", body=_chains(s, chains), evidence_ids=[s.evidence_id, *chain_ids]
+            ),
+        ],
+        evidence_ids=[s.evidence_id, *top_ids, *chain_ids],
+    )
+
+
+# ----------------------------------------------------------------------------- H3: the agent
+
+
+def portfolio_briefing() -> AgentDefinition[PortfolioInput, ExecutiveBrief]:
+    """Agent 4: the book's records gathered in code (its cached Agent 1 briefs included), one structured model call,
+    the facts filled in code. It never runs Agent 1, so one Portfolio brief is one run."""
+    return AgentDefinition(
+        name=AGENT,
+        input_type=PortfolioInput,
+        output_type=ExecutiveBrief,
+        fallback=fallback_brief,
+        gather=gather_portfolio,
+        validators=[check_structure, check_cites],
+        complete=complete,
+    )

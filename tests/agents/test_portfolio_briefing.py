@@ -140,6 +140,7 @@ def test_the_facts_are_copied_from_portfolio_stats_over_anything_the_model_wrote
         book={
             "n_requested": 99,
             "n_scored": 99,
+            "n_unscored": 0,
             "unscored_ccns": [],
             "decile_counts": {},
             "mean_p": 0.9,
@@ -359,7 +360,6 @@ def test_a_complete_answer_passes_the_checks(store):
 @pytest.mark.parametrize(
     ("update", "problem"),
     [
-        ({"sections": []}, "'Risk mix' is missing"),
         ({"summary": "Short."}, "'summary' is"),
         (
             {"sections": [Section(title=t, body="x" * 1501, evidence_ids=["x"]) for t in SECTIONS]},
@@ -370,6 +370,30 @@ def test_a_complete_answer_passes_the_checks(store):
 def test_a_missing_or_overlong_part_goes_back_to_the_model(update, problem):
     with pytest.raises(ModelRetry, match=problem):
         check_structure(answer(**update), None)
+
+
+def test_a_chain_named_in_the_text_must_be_one_of_the_books(store):
+    # "chain 88" is never read as a number by B4, so a made-up chain is caught here (#179 review)
+    d, gathered = gather(runtime(), evidence(store))
+    pid = gathered["portfolio"].evidence_id
+    real = [
+        Section(title=t, body="Chain C1 holds 2 of them.", evidence_ids=[pid]) for t in SECTIONS
+    ]
+    check_cites(answer(evidence_ids=[pid], sections=real), d)
+    made_up = [
+        Section(title=t, body="Chain 999 holds 4 of them.", evidence_ids=[pid]) for t in SECTIONS
+    ]
+    with pytest.raises(ModelRetry, match="chain 999"):
+        check_cites(answer(evidence_ids=[pid], sections=made_up), d)
+
+
+def test_the_model_must_write_exactly_the_three_sections():
+    from precursorintelligence.agents.runner import _output_schema
+
+    items = _output_schema(ExecutiveBrief)["properties"]["sections"]
+    assert items["minItems"] == items["maxItems"] == 3
+    with pytest.raises(ValueError):
+        answer(sections=[])
 
 
 def test_a_cached_briefs_own_ids_are_cited_through_the_brief(store):
