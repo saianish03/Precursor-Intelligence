@@ -310,7 +310,6 @@ def test_the_prompt_states_the_section_limits_the_checks_use():
         assert re.search(rf"\b{limits.max_chars}\b", text), title
 
 
-
 def _schema_names(schema: object) -> set[str]:
     """Every property name in a JSON schema, at any depth."""
     if isinstance(schema, list):
@@ -330,6 +329,7 @@ def test_the_prompt_shows_the_exact_answer_shape():
     for title in SECTIONS:
         assert f'"title": "{title}"' in text, title
     assert re.search(rf"\b{SUMMARY.max_chars}\b", text)
+
 
 def test_the_prompt_says_decile_1_is_the_riskiest():
     assert "Decile 1 is the riskiest tenth" in load_prompt(AGENT).system
