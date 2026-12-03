@@ -26,7 +26,7 @@ tools=InvestigationTools(evidence.tools, ccn), ...)``.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 
 from langchain_core.tools import BaseTool, InjectedToolArg, tool
 from pydantic import BaseModel, ConfigDict, Field
@@ -62,6 +62,12 @@ SECTIONS: dict[str, TextLimits] = {
     "Penalties": TextLimits(max_chars=800),
     "What to look at": TextLimits(max_chars=800),
 }
+DEEPER: dict[QuestionType, tuple[str, TextLimits]] = {
+    "citations": ("Recent citations", TextLimits(max_chars=2000)),
+    "penalties": ("Penalties", TextLimits(max_chars=1400)),
+}
+"""The section a ``question_type`` asks about, and its longer limit: room to go into more depth. The others keep
+theirs."""
 SUMMARY = TextLimits(min_chars=20, max_chars=600)
 
 
@@ -96,8 +102,19 @@ class InvestigationBrief(AgentOutput):
     sections: list[Section] = Field(default_factory=list)
 
 
-check_structure = structure(sections=SECTIONS, fields={"summary": SUMMARY})
-"""Validator 5 (B7) for Agent 1: the three sections, each once, and the summary within its limits."""
+_STRUCTURE = {
+    question_type: structure(
+        sections=SECTIONS | dict([DEEPER[question_type]] if question_type in DEEPER else []),
+        fields={"summary": SUMMARY},
+    )
+    for question_type in get_args(QuestionType)
+}
+
+
+def check_structure(output: InvestigationBrief, deps: object) -> None:
+    """Validator 5 (B7) for Agent 1: the three sections, each once, and the summary within its limits. The section
+    the ``question_type`` asks about has its ``DEEPER`` limit."""
+    _STRUCTURE[output.question_type](output, deps)
 
 
 def check_drivers(output: InvestigationBrief, deps: object) -> None:
