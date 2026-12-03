@@ -234,12 +234,28 @@ def test_a_complete_brief_passes_the_structure_check():
     check_structure(brief(), None)
 
 
+def test_the_model_must_write_exactly_the_three_sections():
+    # required isn't non-empty (#175 review): `sections: []` would be the shortest legal answer, so the schema fixes
+    # the count and the titles
+    items = _output_schema(InvestigationBrief)["properties"]["sections"]
+    assert items["minItems"] == items["maxItems"] == 3
+    assert sorted(items["items"]["properties"]["title"]["enum"]) == sorted(SECTIONS)
+    for wrong in (
+        sections()[:2],
+        [*sections(), sections()[0]],
+        [*sections()[:2], Section(title="Verdict", body="x")],
+    ):
+        with pytest.raises(ValidationError):
+            brief(sections=wrong)
+
+
 @pytest.mark.parametrize(
     ("update", "problem"),
     [
-        ({"sections": sections()[:2]}, "'What to look at' is missing"),
-        ({"sections": [*sections(), Section(title="Penalties", body="again")]}, "appears 2 times"),
-        ({"sections": [*sections(), Section(title="Verdict", body="x")]}, "no section 'Verdict'"),
+        (
+            {"sections": [*sections()[:2], Section(title="Penalties", body="again")]},
+            "appears 2 times",
+        ),
         ({"summary": "Too short."}, "'summary' is"),
         ({"sections": sections(Penalties="x" * 801)}, "the limit is 800"),
     ],

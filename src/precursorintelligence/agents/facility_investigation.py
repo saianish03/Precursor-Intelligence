@@ -62,6 +62,16 @@ SECTIONS: dict[str, TextLimits] = {
     "Penalties": TextLimits(max_chars=800),
     "What to look at": TextLimits(max_chars=800),
 }
+SectionTitle = Literal["Recent citations", "Penalties", "What to look at"]
+"""The three titles, as the answer schema states them: a test keeps them in step with ``SECTIONS``."""
+
+
+class InvestigationSection(Section):
+    """A section of Agent 1's brief: its title one of the three."""
+
+    title: SectionTitle
+
+
 DEEPER: dict[QuestionType, tuple[str, TextLimits]] = {
     "citations": ("Recent citations", TextLimits(max_chars=2000)),
     "penalties": ("Penalties", TextLimits(max_chars=1400)),
@@ -99,7 +109,9 @@ class InvestigationBrief(AgentOutput):
     risk: Risk | None
     summary: str = Field(min_length=1)
     drivers: list[Driver] = Field(default_factory=list, max_length=MAX_DRIVERS)
-    sections: list[Section] = Field(default_factory=list)
+    # exactly the three, as the schema the model fills states (#175 review: required isn't non-empty, so `[]` would
+    # be the shortest legal answer); B7 still checks each appears once and its length
+    sections: list[InvestigationSection] = Field(min_length=3, max_length=3)
 
 
 _STRUCTURE = {
@@ -364,17 +376,17 @@ async def fallback_brief(inp: InvestigationInput, deps: RunDeps) -> Investigatio
         summary=summary,
         drivers=[Driver.from_reason(r) for r in reasons[:MAX_DRIVERS]],
         sections=[
-            Section(
+            InvestigationSection(
                 title="Recent citations",
                 body=_citations_body(citations),
                 evidence_ids=evidence_ids_of(citations),
             ),
-            Section(
+            InvestigationSection(
                 title="Penalties",
                 body=_penalties_body(penalties),
                 evidence_ids=evidence_ids_of(penalties),
             ),
-            Section(title="What to look at", body=look, evidence_ids=look_ids),
+            InvestigationSection(title="What to look at", body=look, evidence_ids=look_ids),
         ],
         evidence_ids=evidence_ids_of(
             [*([score] if score is not None else []), *reasons, *citations, *penalties]
