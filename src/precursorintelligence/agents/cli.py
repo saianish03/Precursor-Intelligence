@@ -126,8 +126,9 @@ def prebuild_briefs_command(
     """Cache Agent 1's overview brief of the month's riskiest facilities and of the demo book's riskiest, under the
     key a user request builds (L11). Run after build-evidence. Its runs have their own limit, never the users' daily
     cap; a cached brief is skipped and a fallback is never cached, so a rerun is cheap. Last stdout line: a JSON
-    summary. Exit 1 when a brief failed (a rerun retries only what isn't cached); briefs the spend stop skipped are
-    listed, and exit 0."""
+    summary. Exit 1 when a brief failed or was answered by the fallback (a Vertex error, a 429, a timeout: either
+    way it isn't in the cache; a rerun retries only what isn't cached); briefs the spend stop skipped are listed, and
+    exit 0."""
     import asyncio
     import json
 
@@ -171,8 +172,12 @@ def prebuild_briefs_command(
     typer.echo(summary.line())
     for ccn, why in sorted(summary.failures.items()):
         typer.echo(f"  failed {ccn}: {why}", err=True)
+    if summary.fallback_ccns:
+        typer.echo(f"  fallback, not cached: {' '.join(sorted(summary.fallback_ccns))}", err=True)
     if summary.skipped_ccns:
         typer.echo(f"  skipped by the spend stop: {' '.join(summary.skipped_ccns)}", err=True)
     typer.echo(json.dumps(summary.as_dict()))
-    if summary.failed:
+    # a fallback leaves the brief out of the cache just as a failure does (a Vertex error or a 429 is a fallback in
+    # run_agent), so both fail the task: with retries=0 the DAG run goes red and emails
+    if summary.failed or summary.fallback:
         raise typer.Exit(EXIT_ERROR)

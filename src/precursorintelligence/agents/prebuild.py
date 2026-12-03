@@ -11,9 +11,11 @@ Both are ranked by ``portfolio_stats``, so in the order Agent 4's ``top`` lists 
 book goes first so that, if the spend stop ends the job early, what it skips is the tail of the month's riskiest.
 
 **The same key as a user request.** Every brief is built by ``facility_investigation.brief_request``, the helper
-K3's endpoint and ``get_facility_brief`` use, and run through ``run_agent`` itself, so it is cached under exactly
-the key (D1) a ``POST /facilities/{ccn}/brief`` for the ``overview`` would read: same agent, prompt version, model,
-input, evidence manifest sha, corpus version and wording rules.
+K3's endpoint (``backend/app/routers/brief.py``) builds its request with too, and run through ``run_agent`` itself,
+over the ``DataVersion`` of the month ``EvidenceHolder`` opens, as the API's. So a brief is cached under exactly the
+key (D1) a ``POST /facilities/{ccn}/brief`` for the ``overview`` reads: same agent (Agent 2 attached or not), prompt
+version, model, input, evidence manifest sha, corpus version and wording rules. ``tests/backend/test_api_brief.py``
+serves a pre-built brief through the endpoint as a cache hit.
 
 **Its own limit, never the users' cap (D3).** The job's runtime has its own counter (``JobLimit``), not the users'
 daily counter: at most ``briefs × (1 + k)`` runs started (Agent 1 plus up to k nested Agent 2 runs each, D4) and
@@ -24,7 +26,8 @@ flight can still cost, plus the most this one can cost (``brief_max_cost_usd``: 
 stays within ``spend_stop_usd``. When it doesn't fit, the job waits for the briefs in flight and checks again; when
 it doesn't fit with none in flight, the job stops: that brief and every later one are **skipped** (not failed, so
 the exit code stays 0), and the summary lists what is in the cache and what was skipped. So the job's estimated cost
-never passes the stop, unlike the users' daily stop (D3), which the runs in flight can overshoot. ``JobLimit`` still
+(at D4's token limits, which ``run_agent`` checks after each reply, so a run can pass them by its last reply; the
+1 + k reservation covers that while a brief is one run, without Agent 2) never passes the stop, unlike the users' daily stop (D3), which the runs in flight can overshoot. ``JobLimit`` still
 refuses a run past the run limit or the spend stop, as a backstop (that brief fails).
 
 **Idempotent.** A brief already in the cache is a cache hit in ``run_agent``: no run, no model call, no cost. A
@@ -165,6 +168,7 @@ class PrebuildSummary:
     cost_usd: float = 0.0
     spend_stop_usd: float = 0.0
     failures: dict[str, str] = field(default_factory=dict)
+    fallback_ccns: list[str] = field(default_factory=list)  # answered by the fallback: not cached
     in_cache: list[str] = field(default_factory=list)  # built now or already cached
     # never started: the spend stop ended the job
     skipped_ccns: list[str] = field(default_factory=list)
@@ -255,6 +259,7 @@ async def prebuild_briefs(
             summary.in_cache.append(ccn)
         elif out.fallback:
             summary.fallback += 1  # never cached (D1): a rerun tries it again
+            summary.fallback_ccns.append(ccn)
         elif out.cacheable:
             summary.built += 1
             summary.in_cache.append(ccn)

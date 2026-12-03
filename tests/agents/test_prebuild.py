@@ -506,6 +506,29 @@ def test_the_cli_prints_one_summary_and_exits_0(tmp_path, monkeypatch):
     assert f"prebuild-briefs {V}: 2 briefs: 2 built" in res.output
 
 
+def test_the_cli_exits_1_when_every_brief_is_a_fallback(tmp_path, monkeypatch):
+    """A model that always fails (Vertex down, a 403 before the grant, a 429) makes every brief a fallback, which
+    isn't cached: the task fails, so the DAG run goes red and emails, instead of a green run with an empty cache."""
+    monkeypatch.delenv("PI_AGENTS_CACHE_BACKEND", raising=False)
+    write_evidence(LocalObjectStore(tmp_path, immutable=None), SCORES)
+    s = load_agents_settings()
+    monkeypatch.setattr(
+        model_module,
+        "build_models",
+        lambda settings: ModelPair(
+            primary=BriefModel(failing=set(ROW)), primary_id=s.model.primary
+        ),
+    )
+    res = CliRunner().invoke(
+        agents_app,
+        ["prebuild-briefs", "--env-file", _env_file(tmp_path), "--top", "2", "--concurrency", "2"],
+    )
+    assert res.exit_code == 1, res.output
+    summary = json.loads(res.output.strip().splitlines()[-1])
+    assert (summary["built"], summary["fallback"], summary["failed"]) == (0, 2, 0)
+    assert "fallback, not cached:" in res.output
+
+
 def test_the_cli_without_evidence_exits_2(tmp_path, monkeypatch):
     monkeypatch.setattr(model_module, "build_models", lambda settings: None)
     res = CliRunner().invoke(agents_app, ["prebuild-briefs", "--env-file", _env_file(tmp_path)])

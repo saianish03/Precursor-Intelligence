@@ -414,8 +414,9 @@ def facility_investigation(
 @dataclass(frozen=True)
 class BriefRequest:
     """Everything ``run_agent`` takes for one Agent 1 brief: ``run_agent(runtime, r.definition, r.raw_input,
-    data=r.data, tools=r.tools, request_id=...)``. K3's ``POST /facilities/{ccn}/brief``, L11's pre-build and H2's
-    ``get_facility_brief`` all build it here, so a pre-built brief sits under the very key a user request reads."""
+    data=r.data, tools=r.tools, request_id=...)``. K3's ``POST /facilities/{ccn}/brief`` and L11's pre-build build it
+    here (H2's ``get_facility_brief`` is to as well), so a pre-built brief sits under the very key a user request
+    reads; ``tests/backend/test_api_brief.py`` serves one through the endpoint as a cache hit."""
 
     definition: AgentDefinition[InvestigationInput, InvestigationBrief]
     raw_input: dict[str, str]

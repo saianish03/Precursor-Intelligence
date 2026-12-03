@@ -5,8 +5,8 @@ when scores were published, once `status/latest.json` is the month's) or by hand
 `precursor-pipeline agents <command>` in a `precursor-pipeline` container; no business logic here.
 
     build_evidence    build_corpus      (independent: both start with the run)
-           \\             /
-           prebuild_briefs              (L11: after both)
+           |
+    prebuild_briefs                     (L11: after build_evidence)
 
 - `build_evidence` writes the month's evidence under `agents/evidence/v=YYYY-MM/build=<id>/` and moves
   `agents/evidence/_current.json` to it last (E2). The month is `v` when given, else the newest month `ml_runs`
@@ -25,11 +25,15 @@ when scores were published, once `status/latest.json` is the month's) or by hand
 - `prebuild_briefs` (L11, decision 7: on the VM, to save money) caches Agent 1's `overview` brief of the demo book
   (`configs/demo_book.yaml`) and of the month's 50 riskiest in the agents' answer cache, under the key the API's
   `POST /facilities/{ccn}/brief` reads, so the demo and Agent 4 find them (H2). It opens the month `_current.json`
-  names, so it waits for `build_evidence`, and for `build_corpus` too, so a brief that uses Agent 2 sees the new
-  corpus. It calls Vertex AI as `sa-pipeline` (the image's `agents` extra) and stops itself at
+  names, so it waits for `build_evidence`. Not for `build_corpus`: Agent 1 runs without Agent 2 (here and in K3),
+  so a brief never reads the corpus, and a corpus failure mustn't cost the month its briefs. The edge from
+  `build_corpus` comes with Agent 2 (then a brief must see the new corpus). It calls Vertex AI as `sa-pipeline` (the image's `agents` extra) and stops itself at
   `prebuild.spend_stop_usd` ($3, `configs/agents_runtime.yaml`): what doesn't fit is skipped and listed, exit 0.
-  **No retries:** the stop counts one process's spend, so a retry would get another $3; a rerun by hand skips every
-  brief already cached. With `--env dev` (a laptop) it briefs nothing (`--top 0 --book-top-n 0`): no Vertex call,
+  **No retries:** the stop counts one process's spend, so a retry would get another $3. A brief that failed or was
+  answered by the fallback (a Vertex error, a 429) isn't cached and fails the task, so the run goes red and emails.
+  To rerun, clear only `prebuild_briefs` of the month's run: it skips every brief already cached. Not a new DAG run:
+  `build_evidence` stamps a new `built_at`, so a new manifest sha, which moves every key of the month (every brief
+  is paid for again, and the users' cached answers miss once). With `--env dev` (a laptop) it briefs nothing (`--top 0 --book-top-n 0`): no Vertex call,
   and the in-memory cache it would fill is gone when the container exits.
 - No task writes the metadata store (build-evidence only reads `ml_runs`), so there is no `mirror_metadata`.
 - Alerts: a failed run emails through on_dag_failure, once, after the last retry.
@@ -90,7 +94,7 @@ def cms_nh_agents():
         command=f"{AGENTS} build-evidence {V} {env} --run-id {{{{ run_id }}}}",
         **docker_kwargs(),
     )
-    corpus = PipelineDockerOperator(
+    PipelineDockerOperator(
         task_id="build_corpus",
         command=f"{AGENTS} build-corpus {env}",  # it takes no --run-id: it opens only the object store
         **docker_kwargs(),
@@ -109,7 +113,8 @@ def cms_nh_agents():
         execution_timeout=PREBUILD_TIMEOUT,
         **kwargs,
     )
-    [evidence, corpus] >> prebuild
+    # not after build_corpus (yet): Agent 1 runs without Agent 2, so a brief never reads the corpus
+    evidence >> prebuild
 
 
 cms_nh_agents()

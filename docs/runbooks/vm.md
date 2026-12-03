@@ -462,15 +462,18 @@ next release is due 2026-12-02.
   (`gs://precursor-intel-mlops-agents-cache/answers/`), under the key the API's `POST /facilities/{ccn}/brief`
   reads, so the demo opens them at once and Agent 4 finds them (H2). It runs on the VM, as `sa-pipeline`, rather than
   as a Cloud Run job (decision 7, 2026-12-02: cheaper), and calls Vertex AI's gpt-oss there (`roles/aiplatform.user`
-  and the cache bucket's `objectUser`, in Terraform). It never touches the users' daily counter (D3).
+  and the cache bucket's `objectUser` on `answers/` only, in Terraform). It never touches the users' daily counter (D3).
 - **Its own $3 stop** (`prebuild.spend_stop_usd` in `configs/agents_runtime.yaml`): a brief starts only if the run's
   estimated cost plus every brief in flight at its most (about $0.11 each) still fits under $3. The first that
   doesn't fit is skipped with every later one; the run still exits 0 and lists them. Expected: 60 briefs at about
-  $0.01–0.02 each (`AGENTS_PLAN.md` §7), so $0.60–1.10 and no skips; at D4's ceiling the stop skips only the tail of
-  the month's riskiest, never the demo book (12 × $0.11 ≈ $1.34). The stop is per process: the DAG task has no
-  retries, and every rerun has its own $3, so rerun by hand only after reading the summary.
-- **In the DAG:** `cms_nh_agents`' `prebuild_briefs`, after `build_evidence` and `build_corpus` (an upstream
-  failure skips it). 45 minutes at most; about 8–12 minutes for 60 briefs, 5 at a time. `pi-busy` counts the run,
+  $0.01–0.02 each (`AGENTS_PLAN.md` §7), so $0.60–1.10 and no skips. The $0.11 reserved per brief is 1 + k runs at
+  D4's token limits (checked after each reply, so it is an estimate), the safe side: without Agent 2 a brief is one
+  run, at most about $0.037, so even at D4's ceiling 60 briefs are about $2.23 and the stop skips nothing. Once
+  Agent 2 joins (1 + k runs a brief, about $6.70 for 60 at the ceiling), the stop skips only the tail of the month's
+  riskiest, never the demo book (12 × $0.11 ≈ $1.34). The stop is per process: the DAG task has no retries, and
+  every rerun has its own $3, so rerun by hand only after reading the summary.
+- **In the DAG:** `cms_nh_agents`' `prebuild_briefs`, after `build_evidence` (its failure skips it; not after
+  `build_corpus`, since Agent 1 runs without Agent 2 and no brief reads the corpus yet). 45 minutes at most; about 8–12 minutes for 60 briefs, 5 at a time. `pi-busy` counts the run,
   so the idle shutdown and a deploy wait for it.
 - **By hand** (a missed DAG run, a changed demo book, or after a prompt version bump, which changes every key): on
   the VM, as section 14 runs `build-evidence`. A container started by hand isn't a DAG run, so `pi-busy` doesn't
@@ -480,13 +483,17 @@ next release is due 2026-12-02.
   export PI_DATABASE_URL=$(docker exec "$sch" printenv PI_DATABASE_URL) PI_BUCKET_URI=$(docker exec "$sch" printenv PI_BUCKET_URI)
   docker run --rm --network pi-airflow-tasks -e PI_DATABASE_URL -e PI_BUCKET_URI -e PI_AGENTS_CACHE_BACKEND=gcs "$(docker exec "$sch" printenv PI_PIPELINE_IMAGE)" precursor-pipeline agents prebuild-briefs --env prod </dev/null'
   ```
-  Or trigger the whole DAG: `af dags trigger cms_nh_agents` (its builds are idempotent). Options: `--top N`,
+  Or clear only the `prebuild_briefs` task of the month's run (a new DAG run rebuilds the evidence with a new
+  `built_at`, so a new manifest sha, which changes every key: every brief is paid for again and the users' cached
+  answers of the month miss once). Options: `--top N`,
   `--book-top-n N`, `--book <yaml>`, `--concurrency N` (`--help`). Only the demo book: `--top 0`.
 - **Reading the result:** one line, `prebuild-briefs <v>: <n> briefs: <b> built, <c> cached-hit, <f> fallback,
   <x> failed, <s> skipped; <runs>/<limit> runs, $<cost>`, then the skipped and failed CCNs on stderr, then a JSON
-  summary. A rerun skips every brief already cached at no cost, so after a stop or a failure it builds only what is
-  missing. Exit 1 when a brief failed (Vertex errors, a timeout), 2 when the month has no evidence yet
-  (`build-evidence` first). A fallback answer is never cached, so it shows as `fallback` and the next run tries again.
+  summary. A rerun of this task alone (by hand or by clearing it, never a new DAG run: that rebuilds the evidence
+  and moves every key) skips every brief already cached at no cost, so after a stop or a failure it builds only
+  what is missing. Exit 1 when a brief failed or was answered by the fallback (a Vertex error, a 403 before the
+  grant has propagated, a 429, a timeout: `run_agent` answers those with the fallback, which is never cached), so
+  the DAG run goes red and emails; 2 when the month has no evidence yet (`build-evidence` first).
 - **Changing the demo book:** edit `configs/demo_book.yaml` (one comment per facility: why it's in), merge, deploy
   the release, then run it by hand: only the new facilities cost anything.
 

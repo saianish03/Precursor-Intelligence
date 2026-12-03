@@ -76,8 +76,9 @@ so a CI `/api/v1/health` check must set them too (any non-empty values).
   of the demo book (`configs/demo_book.yaml`, first) and of the month's 50 riskiest under the key a
   `POST /facilities/{ccn}/brief` reads, on its own run limit and its own $3 spend stop, never the users' daily cap.
   By hand: `docs/runbooks/vm.md` section 15. A rerun skips what is cached; `--top`, `--book`, `--book-top-n` and
-  `--concurrency` override `prebuild` in `configs/agents_runtime.yaml`. If this endpoint ever builds Agent 1 with
-  Agent 2 (`facility_investigation(evidence_retriever())`), the pre-build must too, or its keys stop matching.
+  `--concurrency` override `prebuild` in `configs/agents_runtime.yaml`. Both this endpoint and the pre-build build
+  their request with `facility_investigation.brief_request`; when Agent 2 joins (`retriever=`, `regulation=`), pass
+  it to both, or the keys stop matching (`tests/backend/test_api_brief.py` serves a pre-built brief as a cache hit).
 - **Adding a user to the allowlist needs a new revision.** The allowlist is read when the app starts, and Cloud Run
   reads a secret exposed as an environment variable when an instance starts. So: add a secret version, then deploy
   a new revision (or restart the instances).

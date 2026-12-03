@@ -1,5 +1,5 @@
 """cms_nh_agents (AGENTS_PLAN L10, L11): scheduled on cms_nh_scores, created paused; build_evidence and build_corpus,
-independent, then prebuild_briefs after both, each one `agents` command in the pipeline image. Runs in the airflow
+independent, then prebuild_briefs after build_evidence, each one `agents` command in the pipeline image. Runs in the airflow
 image (conftest.py)."""
 
 from datetime import timedelta
@@ -50,12 +50,14 @@ def test_the_tasks_are_the_agents_commands_and_the_builds_independent(dag):
     # the builds share nothing, so an evidence failure never holds back the corpus (or the other way round)
     for build in ("build_evidence", "build_corpus"):
         assert tasks[build].upstream_task_ids == set()
-        assert tasks[build].downstream_task_ids == {"prebuild_briefs"}
+    assert tasks["build_evidence"].downstream_task_ids == {"prebuild_briefs"}
+    # Agent 1 runs without Agent 2, so the briefs don't read the corpus: a corpus failure doesn't cost them
+    assert tasks["build_corpus"].downstream_task_ids == set()
 
 
-def test_the_prebuild_runs_after_both_builds_once_on_the_shared_cache(dag):
+def test_the_prebuild_runs_after_the_evidence_once_on_the_shared_cache(dag):
     task = dag.get_task("prebuild_briefs")
-    assert task.upstream_task_ids == {"build_evidence", "build_corpus"}
+    assert task.upstream_task_ids == {"build_evidence"}
     # its $3 spend stop is per process: a retry would spend another $3
     assert task.retries == 0
     assert task.execution_timeout == timedelta(minutes=45)

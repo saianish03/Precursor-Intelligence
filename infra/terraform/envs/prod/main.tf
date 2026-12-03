@@ -567,16 +567,33 @@ resource "google_storage_bucket_iam_member" "api_cache" {
 }
 
 # L11's pre-build runs on the VM as sa-pipeline (decision 7, 2026-12-02: the VM rather than a Cloud Run job, to save
-# money): the cms_nh_agents DAG's prebuild_briefs task writes Agent 1's briefs into the same cache, with the same
-# rights as sa-api, and calls Vertex AI's gpt-oss endpoint (below). It never touches the daily counter objects.
-resource "google_storage_bucket_iam_member" "pipeline_cache" {
-  for_each = toset(["roles/storage.objectUser", "roles/storage.legacyBucketReader"])
-
+# money): the cms_nh_agents DAG's prebuild_briefs task writes Agent 1's briefs into the same cache and calls Vertex
+# AI's gpt-oss endpoint (below). sa-pipeline is every VM task's identity, so its object rights are held to answers/
+# by an IAM condition (uniform access, modules/gcs): it can't rewrite counter/, the users' daily cap (D3). The cache
+# reads and writes each object by its exact name and never lists, which a prefix condition can't cover (as for sa-api
+# on the data bucket). legacyBucketReader is bucket-level (the client's storage.buckets.get), so it has no condition.
+resource "google_storage_bucket_iam_member" "pipeline_cache_answers" {
   bucket = module.agents_cache_bucket.name
-  role   = each.key
+  role   = "roles/storage.objectUser"
+  member = "serviceAccount:${google_service_account.pipeline.email}"
+
+  condition {
+    title       = "answers-only"
+    description = "The answer cache's answers/ objects only, never counter/ (AGENTS_PLAN L11)"
+    expression  = "resource.name.startsWith(\"projects/_/buckets/${module.agents_cache_bucket.name}/objects/answers/\")"
+  }
+}
+
+resource "google_storage_bucket_iam_member" "pipeline_cache_bucket" {
+  bucket = module.agents_cache_bucket.name
+  role   = "roles/storage.legacyBucketReader"
   member = "serviceAccount:${google_service_account.pipeline.email}"
 }
 
+# roles/aiplatform.user is the predefined role that can call a model; it can also start other Vertex jobs (custom and
+# batch prediction jobs, endpoints, tuning). A custom role with aiplatform.endpoints.predict alone would be tighter,
+# but only an Owner creates custom roles (as for piReleasePointer), so sa-pipeline joins sa-api's and sa-llm-eval's
+# owner follow-up for that role, and this grant is replaced then.
 resource "google_project_iam_member" "pipeline_vertex_user" {
   project = var.project_id
   role    = "roles/aiplatform.user"
