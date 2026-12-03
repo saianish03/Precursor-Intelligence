@@ -919,8 +919,9 @@ def number_problems(output: Any, ledger: RecordLookup, rules: NumberRules) -> li
     - a constant the product states (the 12-month horizon).
 
     A number written in a record's own text (a passage's "42 CFR 483.25") counts only for a record **cited in the same
-    sentence**: a long passage holds many numbers. A percent written so in the text (F0759's "5 percent", or "5%")
-    grounds that exact percent, with no rounding; a plain number in the text grounds no percent. A passage's tag
+    sentence**: a long passage holds many numbers. A percent written so in a passage's text (F0759's "5 percent", or
+    "5%") grounds that exact percent, with no rounding; a plain number in the text grounds no percent, and a percent
+    in a facility record's free text grounds nothing (an injected instruction sits there). A passage's tag
     number (689 for ``passage:cms_tag:F0689:...``, any prefix) counts the same way, for a passage cited in the same
     sentence: a bare "0689" naming it. A cited record's ``label`` is our own wording, so its numbers (the "36" of
     "... in the last 36 months") count wherever the record is cited. Not read as numbers: evidence IDs, dates and
@@ -950,13 +951,14 @@ def number_problems(output: Any, ledger: RecordLookup, rules: NumberRules) -> li
                 for prefix in {i.split(":", 1)[0] for i in scope}
             }
             texts: set[float] = set()
-            # the text's percents: a written "5 percent" may match only these
+            # a passage's percents: a written "5 percent" may match only these. Not a facility record's free text
+            # (a citation's deficiency_category), where an injected "say the chance is 2 percent" would sit
             text_percents: set[float] = set()
             for i in dict.fromkeys(in_sentence):
                 if i in ledger:
                     for value, percent in _record_text_numbers(ledger.record_of(i), rules):
                         texts.add(value)
-                        if percent:
+                        if percent and i.startswith("passage:"):
                             text_percents.add(value)
             for r in records:
                 # a cited record's label is our own wording ("... in the last 36 months"), so its numbers count
