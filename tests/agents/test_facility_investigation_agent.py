@@ -82,12 +82,18 @@ def runtime(model: ScriptedChatModel, method: str = "json_schema") -> Runtime:
     )
 
 
-def run(rt: Runtime, tools: InvestigationTools, ccn: str = CCN, definition=None):
+def run(
+    rt: Runtime,
+    tools: InvestigationTools,
+    ccn: str = CCN,
+    definition=None,
+    question_type: str = "overview",
+):
     return asyncio.run(
         run_agent(
             rt,
             definition or facility_investigation(),
-            {"ccn": ccn, "question_type": "overview"},
+            {"ccn": ccn, "question_type": question_type},
             data=DATA,
             tools=tools,
             request_id="r",
@@ -364,6 +370,36 @@ def test_the_question_type_is_echoed_from_the_input(store):
         )
     )
     assert out.output.question_type == "penalties"
+
+
+def test_only_the_asked_about_section_may_run_long(store):
+    # 1500 characters: over the overview limit for "Recent citations" (1200), within the citations one (2000)
+    body = ("The facility was cited for accidents and for infection control. " * 24)[:1500]
+    long = brief(
+        sections=[
+            {"title": "Recent citations", "body": body, "evidence_ids": CITATIONS},
+            {
+                "title": "Penalties",
+                "body": "Two fines and a payment denial.",
+                "evidence_ids": PENALTIES,
+            },
+            {
+                "title": "What to look at",
+                "body": "Check how the facility corrected its most serious citation.",
+                "evidence_ids": [CITATIONS[1]],
+            },
+        ]
+    )
+    out = run(
+        runtime(scripted(*investigate(), long)),
+        InvestigationTools(evidence(store), CCN),
+        question_type="citations",
+    )
+    assert not out.fallback and not out.validation_failures
+    rt = runtime(scripted(*investigate(), long, brief()))
+    out = run(rt, InvestigationTools(evidence(store), CCN))
+    assert not out.fallback
+    assert any(f.startswith("B7:") and "the limit is 1200" in f for f in out.validation_failures)
 
 
 @METHODS
