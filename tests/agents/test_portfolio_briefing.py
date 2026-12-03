@@ -137,6 +137,7 @@ def test_the_facts_are_copied_from_portfolio_stats_over_anything_the_model_wrote
         book={
             "n_requested": 99,
             "n_scored": 99,
+            "n_unscored": 0,
             "unscored_ccns": [],
             "decile_counts": {},
             "mean_p": 0.9,

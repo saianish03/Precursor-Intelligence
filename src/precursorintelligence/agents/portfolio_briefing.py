@@ -137,6 +137,7 @@ class BookFacts(_Fact):
 
     n_requested: int
     n_scored: int
+    n_unscored: int
     unscored_ccns: list[str]
     decile_counts: dict[int, int] = Field(
         description="every decile 1-10, 1 is the riskiest tenth of the month"
@@ -193,6 +194,7 @@ def brief_facts(
         "book": BookFacts(
             n_requested=stats.n_requested,
             n_scored=stats.n_scored,
+            n_unscored=stats.n_unscored,
             unscored_ccns=list(stats.unscored_ccns),
             decile_counts=dict(stats.decile_counts),
             mean_p=stats.mean_p,
@@ -310,3 +312,106 @@ async def _chain(t: PortfolioTools, chain_id: str) -> Chain | None:
 def complete(output: ExecutiveBrief, deps: RunDeps) -> ExecutiveBrief:
     """Fills the facts (``FROM_EVIDENCE``) from the run's records, over anything the model put there."""
     return output.model_copy(update=facts_from_ledger(deps.ledger, deps.data.v))
+
+
+# ----------------------------------------------------------------------------- H3: the fallback (B9)
+
+MAX_LISTED = 8
+"""Unscored CCNs the fallback names; the rest are counted."""
+
+
+def _join(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def _book_summary(s: PortfolioStats) -> str:
+    if not s.n_scored:
+        return f"None of the {s.n_requested} facilities in the book has a score this month."
+    noun = "facility" if s.n_requested == 1 else "facilities"
+    top = s.decile_counts.get(1, 0)
+    return (
+        f"{s.n_scored} of the {s.n_requested} {noun} in the book have a score this month, {top} of them in the "
+        f"riskiest tenth of facilities. Their mean estimated probability of a serious health citation within 12 "
+        f"months is {s.mean_p:.0%}, and the expected number of facilities with one is "
+        f"{s.expected_facilities_with_event:.2f}."
+    )
+
+
+def _mix(s: PortfolioStats) -> str:
+    parts = [f"decile {d}: {n}" for d, n in sorted(s.decile_counts.items()) if n]
+    mix = (
+        f"By risk decile, where decile 1 is the riskiest tenth of facilities: {'; '.join(parts)}."
+        if parts
+        else "No facility in the book has a score this month."
+    )
+    if s.unscored_ccns:
+        listed = _join(s.unscored_ccns[:MAX_LISTED])
+        among = "among them" if s.n_unscored > MAX_LISTED else "they are"
+        mix += f" {s.n_unscored} have no score this month; {among} {listed}."
+    return mix
+
+
+def _riskiest(s: PortfolioStats, briefed: set[str]) -> str:
+    if not s.top:
+        return "No facility in the book has a score this month."
+    parts = [
+        f"{f.ccn} at a {f.p:.0%} estimated probability, the {f.risk_percentile:.0f}th percentile"
+        + ("" if f.ccn in briefed else " (not briefed yet)")
+        for f in s.top
+    ]
+    return f"The riskiest facilities in the book: {'; '.join(parts)}."
+
+
+def _chains(s: PortfolioStats, chains: dict[str, Chain]) -> str:
+    named = list(s.chain_counts.items())[:MAX_CHAINS]
+    if not named:
+        return "No facility in the book belongs to a chain."
+    parts = [
+        f"{chain_id} has {n} of the book's facilities"
+        + (f", of {chains[chain_id].n_facilities} in the chain" if chain_id in chains else "")
+        for chain_id, n in named
+    ]
+    return f"The largest chains in the book: {'; '.join(parts)}."
+
+
+async def fallback_brief(inp: PortfolioInput, deps: RunDeps) -> ExecutiveBrief:
+    """The brief from the run's records alone (B9), in fixed plain sentences. The cached summaries aren't repeated:
+    they are in the facts (``top``)."""
+    gathered = deps.use(await gather_portfolio(inp, deps))
+    s: PortfolioStats = gathered["portfolio"]
+    briefed = {b.ccn for b in gathered["briefs"]}
+    chains = {c.chain_id: c for c in gathered["chains"]}
+    top_ids = [f.evidence_id for f in s.top]
+    chain_ids = [c.evidence_id for c in gathered["chains"]]
+    return ExecutiveBrief(
+        summary=_book_summary(s),
+        sections=[
+            Section(title="Risk mix", body=_mix(s), evidence_ids=[s.evidence_id]),
+            Section(
+                title="Riskiest facilities",
+                body=_riskiest(s, briefed),
+                evidence_ids=top_ids or [s.evidence_id],
+            ),
+            Section(
+                title="Chains", body=_chains(s, chains), evidence_ids=[s.evidence_id, *chain_ids]
+            ),
+        ],
+        evidence_ids=[s.evidence_id, *top_ids, *chain_ids],
+    )
+
+
+# ----------------------------------------------------------------------------- H3: the agent
+
+
+def portfolio_briefing() -> AgentDefinition[PortfolioInput, ExecutiveBrief]:
+    """Agent 4: the book's records gathered in code (its cached Agent 1 briefs included), one structured model call,
+    the facts filled in code. It never runs Agent 1, so one Portfolio brief is one run."""
+    return AgentDefinition(
+        name=AGENT,
+        input_type=PortfolioInput,
+        output_type=ExecutiveBrief,
+        fallback=fallback_brief,
+        gather=gather_portfolio,
+        validators=[check_structure, check_cites],
+        complete=complete,
+    )

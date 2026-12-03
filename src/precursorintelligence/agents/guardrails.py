@@ -803,7 +803,8 @@ def _record_values(
     """Every numeric value in a record, with its kind: its number fields at any depth, and a string field the rules
     list (``feature_value``), read with the same parser as the model's text: "62%" is the share 0.62 of
     ``percent_kind``, "$251,640" is dollars, "-853" and "0.80\u00d7" are numbers of the field's kind, "AL" is none.
-    The ``ignored_fields`` (a reason's ``rank``, a ``model_version``), dates and booleans are never values."""
+    A mapping's integer keys are values too (a count per decile states its decile). The ``ignored_fields`` (a
+    reason's ``rank``, a ``model_version``), dates and booleans are never values."""
     if isinstance(value, bool):
         return
     if isinstance(value, int | float):
@@ -821,7 +822,10 @@ def _record_values(
             if field_name not in rules.ignored_fields:
                 yield from _record_values(getattr(value, field_name), rules, field_name)
     elif isinstance(value, Mapping):
-        for v in value.values():
+        for k, v in value.items():
+            # a count keyed by a number states that number too: Agent 4's decile_counts {7: 2} is "decile 7: 2"
+            if isinstance(k, int) and not isinstance(k, bool):
+                yield float(k), rules.kind(name, k)
             yield from _record_values(v, rules, name)
     elif isinstance(value, list | tuple):
         for v in value:

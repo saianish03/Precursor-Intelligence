@@ -36,7 +36,13 @@ from precursorintelligence.agents.runner import (
 )
 from precursorintelligence.agents.settings import AgentCfg, load_agents_settings
 from precursorintelligence.agents.testing import ScriptedChatModel, Step, answer, call_tool
-from precursorintelligence.agents.tools.evidence import FacilityScore, Penalty, Reason, TextRecord
+from precursorintelligence.agents.tools.evidence import (
+    FacilityScore,
+    Penalty,
+    PortfolioStats,
+    Reason,
+    TextRecord,
+)
 from precursorintelligence.common.config import ConfigError
 
 V, GOLD = "2026-10", "gold-20261015T000000Z"
@@ -442,6 +448,37 @@ def test_a_changed_number_fails(summary, found):
     assert problem.startswith(
         f'summary says "{found}", which matches no number in the records it cites'
     )
+
+
+def test_a_count_keyed_by_decile_states_the_decile():
+    # Agent 4: "decile 7: 2" rests on the portfolio record's decile_counts {7: 2}; string keys (states, chains) aren't
+    # read, and the decile must still be one the record keys
+    book = PortfolioStats(
+        evidence_id=f"portfolio:{V}:0123456789ab",
+        v=V,
+        gold_run_id=GOLD,
+        n_requested=3,
+        n_scored=3,
+        n_unscored=0,
+        unscored_ccns=[],
+        decile_counts={1: 0, 7: 2, 9: 1},
+        mean_p=0.1,
+        expected_facilities_with_event=0.3,
+        state_counts={"TX": 3},
+        chain_counts={},
+        top=[],
+    )
+    ids = [book.evidence_id]
+    assert (
+        number_problems(
+            Brief(summary="Decile 7 holds 2 of them.", evidence_ids=ids), ledger(book), NUMBERS
+        )
+        == []
+    )
+    (problem,) = number_problems(
+        Brief(summary="Decile 8 holds 2 of them.", evidence_ids=ids), ledger(book), NUMBERS
+    )
+    assert '"8"' in problem
 
 
 def test_dollars_and_counts_match_their_records():
