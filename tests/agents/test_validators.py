@@ -1034,6 +1034,8 @@ def real(summary: str) -> list[str]:
         "Its occupancy is 62.4%, near its record.",  # within the 0.5-point rounding
         "Its next standard survey is -853 days from due.",  # a negative number
         "Its next standard survey is \u2212853 days from due.",  # the minus sign U+2212
+        "Its next standard survey is \u2013853 days from due.",  # an en dash before a digit, as gpt-oss writes it
+        "Its next standard survey is 853 days overdue.",  # the sign in words (live, llm-eval #161)
         "Its largest fine was $251,640, or $251.6k.",  # a dollar string
         "Its nurse hours are 0.80\u00d7 the state median, 0.80 times.",  # a ratio string
         "It had 2 surveys with harm-level citations in the last 36 months.",  # a count, a paraphrased label's window
@@ -1051,6 +1053,10 @@ def test_a_value_copied_as_its_record_gives_it_passes(summary):
         ("Its occupancy is 63%.", "63%"),
         ("Its next standard survey is 853 days from due.", "853"),  # the sign dropped
         ("Its next standard survey is -835 days from due.", "-835"),
+        (
+            "Its next standard survey is 835 days overdue.",
+            "835",
+        ),  # the sign in words, the value changed
         ("Its largest fine was $215,640.", "$215,640"),
         ("Its nurse hours are 0.90\u00d7 the state median.", "0.90"),
         (
@@ -1072,6 +1078,29 @@ def test_a_changed_value_or_a_lost_sign_fails(summary, found):
         ("from 3-5 citations", [3.0, 5.0]),  # a range: no sign
         ("harm-level (G\u2013L) citations", []),
         ("\u22120.019 and -853 and +0.70", [-0.019, -853.0, 0.70]),
+        (
+            "Review the \u20130.69 change in nurse hours.",
+            [-0.69],
+        ),  # an en dash before a digit is a minus
+        (
+            "deciles 8\u201310 and pages 3\u20135",
+            [8.0, 10.0, 3.0, 5.0],
+        ),  # an en dash after a digit is a range
+        ("cited from 2023\u20132025", []),  # two years
+        (
+            "surveyed on 2025\u201109\u201130 and 2026\u201007\u201113",
+            [],
+        ),  # dates with U+2011 / U+2010 hyphens
+        ("a 36\u202f% chance", [36.0]),  # a narrow no-break space before the percent sign
+        (
+            "58 days overdue, the 104-day overdue survey, overdue by 7 days",
+            [-58.0, -104.0, -7.0],
+        ),  # signs in words
+        ("a drop of 0.79 nurse hours", [-0.79]),
+        (
+            "853 days from due, 3 citations overdue for correction",
+            [853.0, 3.0],
+        ),  # no sign words: plain values
         ("The survey on January 29 found 3 citations.", [3.0]),  # a date without a year
         (
             "It has 2041 days since its survey, cited in 2024.",
