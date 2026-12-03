@@ -16,6 +16,7 @@ backend/
     routers/       # endpoints: health.py, data.py (K6: GET /status, /facilities, /facilities/{ccn}, /overview, /ops),
                    # evidence.py (K4: POST /evidence/search)
                    # ops_report.py (K5: GET /ops/report, Agent 3)
+                   # brief.py (K3: POST /facilities/{ccn}/brief)
     schemas/       # Pydantic request/response models
     services/      # BigQuery reads, calls into precursorintelligence.serving / precursorintelligence.agents
                    # (evidence.py: Agent 2's corpus and its search through run_llm)
