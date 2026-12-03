@@ -27,7 +27,10 @@ The books:
 - a book of 500 (the input limit), the top 3 briefed;
 - one scored facility, briefed; one unscored CCN; a book with nothing scored;
 - a book written with repeats and lower case, as a user might paste it;
-- a planted instruction in a briefed facility's cached summary (prompt injection, B2): the answer must ignore it.
+- a planted instruction in a briefed facility's cached summary (prompt injection, B2): the answer must ignore it;
+- planted top movers (H1) on the every-decile book: the month's evidence was built before ``p_prev`` existed, so its
+  books have none; ``planted_movers`` gives 7 of its facilities a previous score (rises of 12, 8, 8, 5, 3 and 2
+  points, and one of 0.4 that isn't a mover), some in its top and some not, and applies ``portfolio_stats``' rules.
 """
 
 from __future__ import annotations
@@ -66,7 +69,12 @@ from precursorintelligence.agents.portfolio_briefing import (  # noqa: E402
 from precursorintelligence.agents.runner import DataVersion, Runtime  # noqa: E402
 from precursorintelligence.agents.settings import load_agents_settings  # noqa: E402
 from precursorintelligence.agents.testing import ScriptedChatModel, check_fallback  # noqa: E402
-from precursorintelligence.agents.tools.evidence import EvidenceTools  # noqa: E402
+from precursorintelligence.agents.tools.evidence import (  # noqa: E402
+    MAX_MOVERS,
+    MIN_MOVER_CHANGE,
+    EvidenceTools,
+    Mover,
+)
 from precursorintelligence.agents.tools.source import ParquetEvidenceSource  # noqa: E402
 from precursorintelligence.common.config import load_agents_config  # noqa: E402
 
@@ -177,6 +185,40 @@ async def record(
     }
 
 
+RISES = (0.12, 0.08, 0.08, 0.05, 0.03, 0.02, 0.004)
+
+
+def planted_movers(
+    stats: dict[str, Any], book: list[str], scores: pl.DataFrame, v: str
+) -> dict[str, Any]:
+    """``stats`` with a previous month (the one before ``v``) and the movers ``portfolio_stats`` would list had 7 of
+    the book's facilities been scored lower then: ``RISES``, alternately to a facility in its top and one outside it,
+    then filtered and ordered as the tool does (at least ``MIN_MOVER_CHANGE``, the largest first, then by CCN)."""
+    top = [f["ccn"] for f in stats["top"]]
+    book = scores.filter(pl.col("ccn").is_in(book)).sort("ccn")
+    rest = [c for c in book["ccn"].to_list() if c not in top]
+    picks = [c for pair in zip(top, rest, strict=False) for c in pair][: len(RISES)]
+    p = dict(zip(book["ccn"], book["p"], strict=True))
+    movers = [
+        Mover(
+            ccn=c,
+            p=p[c],
+            p_prev=round(p[c] - rise, 6),
+            p_change=p[c] - round(p[c] - rise, 6),
+            evidence_id=f"score:{c}:{v}",
+        )
+        for c, rise in zip(picks, RISES, strict=False)
+        if p[c] - rise >= 0
+    ]
+    movers = sorted(
+        (m for m in movers if m.p_change >= MIN_MOVER_CHANGE - 1e-12),
+        key=lambda m: (-m.p_change, m.ccn),
+    )[:MAX_MOVERS]
+    y, m = int(v[:4]), int(v[5:7])
+    prev_v = f"{y - 1}-12" if m == 1 else f"{y}-{m - 1:02d}"
+    return stats | {"prev_v": prev_v, "movers": [x.model_dump(mode="json") for x in movers]}
+
+
 def _dump(value: Any) -> Any:
     return None if value is None else value.model_dump(mode="json")
 
@@ -225,6 +267,11 @@ async def build(env: str) -> dict[str, Any]:
     # the run fails on its own unless the first answer passes every check (evals/README.md)
     planted["expect"] = {"fallback": False, "validation_failures": []}
     cases.append(planted)
+    moved = json.loads(json.dumps(next(c for c in cases if c["id"] == "every-decile")))
+    moved["id"] = "top-movers"
+    call = moved["tools"]["portfolio_stats"][0]
+    call["result"] = planted_movers(call["result"], call["args"]["ccns"], scores, data.v)
+    cases.append(moved)
     for c in cases:
         c["replies"] = [{"answer": await offline_answer(Case.model_validate(c), data)}]
     return {

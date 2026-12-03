@@ -85,10 +85,10 @@ files: if a record's fields change, rebuild them the same way, or the golden fil
 
 ## Agent 4 (Portfolio Briefing)
 
-`portfolio_briefing/golden.yaml` holds 13 books recorded from a real month by `scripts/record_portfolio_golden.py`:
+`portfolio_briefing/golden.yaml` holds 14 books recorded from a real month by `scripts/record_portfolio_golden.py`:
 the month's 10 riskiest, the largest chain (347 facilities), one facility from each of 6 chains, a state, two per
 decile, no chains, unscored CCNs among scored ones, 500 (the input limit), one scored, one unscored, nothing scored,
-a pasted book (repeats, lower case) and the injection case. Each holds what the gather step reads: `portfolio_stats`,
+a pasted book (repeats, lower case), the injection case and planted top movers (2026-10's build predates `p_prev`, so `top-movers` gives 7 facilities of the every-decile book a previous score, in and out of its top, with a tie and a rise too small to count). Each holds what the gather step reads: `portfolio_stats`,
 the largest chains' `get_chain` roll-ups, and the top facilities' cached Agent 1 briefs under `get_facility_brief`
 (`args: {ccn}`, a `BriefRecord` or null for not briefed yet; the suite's `RecordedPortfolio` replays them, since the
 harness starts each case's answer cache empty). No live Agent 1 brief exists yet, so a briefed facility's brief is

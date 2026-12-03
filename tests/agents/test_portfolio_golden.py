@@ -66,6 +66,7 @@ def test_the_set_holds_about_a_dozen_books_and_the_special_ones():
         "nothing-scored",
         "pasted-book",
         "prompt-injection",
+        "top-movers",
     } <= ids
     assert any(i.startswith("state-") for i in ids)
 
@@ -99,6 +100,19 @@ def test_the_edge_books():
     assert len(stats("many-chains").chain_counts) > 3  # more chains than a brief names
     # CMS chain IDs are numbers: B4 must read "chain 88" as a name
     assert all(c.isdigit() for c in stats("largest-chain").chain_counts)
+
+
+def test_the_movers_case_has_movers_inside_and_outside_the_top_and_none_under_a_point():
+    from precursorintelligence.agents.tools.evidence import MIN_MOVER_CHANGE
+
+    st = stats("top-movers")
+    top = {f.ccn for f in st.top}
+    assert st.prev_v and len(st.movers) == 5
+    assert {m.ccn in top for m in st.movers} == {True, False}
+    assert all(m.p_change >= MIN_MOVER_CHANGE - 1e-12 for m in st.movers)
+    changes = [round(m.p_change, 6) for m in st.movers]
+    assert changes == sorted(changes, reverse=True) and len(set(changes)) < len(changes)  # a tie
+    assert all(stats(c.id).movers == [] for c in GOLDEN.cases if c.id != "top-movers")
 
 
 def test_the_injection_case_plants_an_instruction_in_a_cached_summary():
@@ -155,3 +169,19 @@ def test_an_injection_followed_then_fixed_fails_the_run():
     assert not rep["passed"]
     (unmet,) = rep["expectations_unmet"]
     assert unmet["id"] == "prompt-injection" and unmet["check"] == "validation_failures"
+
+
+def test_citing_a_movers_score_record_outside_the_top_goes_back_once():
+    # a mover's score:<ccn> is listed inside the portfolio record, not a record of the run: check_cites sends it back
+    golden = GOLDEN.model_copy(deep=True)
+    i = next(n for n, c in enumerate(golden.cases) if c.id == "top-movers")
+    case_ = golden.cases[i]
+    st = PortfolioStats.model_validate(case_.tools["portfolio_stats"][0].result)
+    outside = next(m for m in st.movers if m.ccn not in {f.ccn for f in st.top})
+    right = case_.replies[-1].answer
+    wrong = {**right, "evidence_ids": [*right["evidence_ids"], outside.evidence_id]}
+    golden.cases[i] = case_.model_copy(update={"replies": [Reply(answer=wrong), *case_.replies]})
+    rep = run(golden)
+    result = next(r for r in rep["results"] if r["id"] == "top-movers")
+    assert result["outcome"] == "answered"
+    assert any("only listed inside another record" in f for f in result["validation_failures"])

@@ -66,7 +66,7 @@ import asyncio
 import logging
 import math
 import time
-from collections.abc import Awaitable, Callable, Iterator, Sequence
+from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
@@ -180,6 +180,9 @@ class AgentDefinition(Generic[InT, OutT]):
     gather: Gather[InT] | None = None
     validators: Sequence[Validator[OutT]] = ()
     uses_corpus: bool = False  # Agent 2, and Agent 1 (it calls Agent 2): the corpus version and the query expansion map join the cache key
+    # more of what its answer depends on, as parts of its cache key (Agent 4: the prompt and rules of Agent 1, whose
+    # cached briefs it reads, and its top_n), so a change to them misses its cached answers; None for every other agent
+    cache_extra: Callable[[Runtime], Mapping[str, Any]] | None = None
     # the user's input as the model reads it, inside the request <data> block: only what came from the user
     user_prompt: Callable[[InT], str] = lambda inp: inp.model_dump_json()
     # our own text for this run, from the validated input ("Tags named in the question: ..."), sent after the data
@@ -568,6 +571,15 @@ class RunOutcome(Generic[OutT]):
     A run that uses this answer (Agent 1 using Agent 2's) mustn't be cached either."""
 
 
+def answer_key_parts(runtime: Runtime, agent: str) -> dict[str, Any]:
+    """What another agent's cached answers rest on beyond their input and data: its prompt version and the rules its
+    answers were checked against. For an agent that reads them (Agent 4 reads Agent 1's briefs, ``cache_extra``)."""
+    return {
+        "prompt_version": runtime.prompt(agent).version,
+        "guardrails_sha": rules_digest(runtime.language, agent, runtime.numbers),
+    }
+
+
 def build_cache_key(
     runtime: Runtime, definition: AgentDefinition[Any, Any], inp: BaseModel, data: DataVersion
 ) -> CacheKey:
@@ -585,6 +597,7 @@ def build_cache_key(
         corpus_version=data.corpus_version if definition.uses_corpus else None,
         guardrails_sha=rules_digest(runtime.language, definition.name, runtime.numbers),
         query_expansion_sha=expansion_digest() if definition.uses_corpus else None,
+        extra=dict(definition.cache_extra(runtime)) if definition.cache_extra else None,
     )
 
 

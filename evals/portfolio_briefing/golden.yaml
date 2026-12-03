@@ -48,6 +48,8 @@ cases:
           model_version: 2}
         - {evidence_id: 'score:145290:2026-10', v: 2026-10, gold_run_id: t25-gold-2, ccn: '145290', p: 0.8844163136098093, risk_percentile: 99.93871714558082, risk_decile: 1, state: IL, chain_id: null,
           model_version: 2}
+        prev_v: null
+        movers: []
     get_chain:
     - args: {chain_id: '763'}
       result: {evidence_id: 'chain:763:2026-10', v: 2026-10, gold_run_id: t25-gold-2, chain_id: '763', n_facilities: 70, beds: 8723.0, expected_facilities_with_event: 20.108423326482413, p_any_event: 0.9999999999999989,
@@ -511,6 +513,8 @@ cases:
           model_version: 2}
         - {evidence_id: 'score:025036:2026-10', v: 2026-10, gold_run_id: t25-gold-2, ccn: '025036', p: 0.533692830979261, risk_percentile: 94.02151709110717, risk_decile: 1, state: AK, chain_id: '507',
           model_version: 2}
+        prev_v: null
+        movers: []
     get_chain:
     - args: {chain_id: '507'}
       result: {evidence_id: 'chain:507:2026-10', v: 2026-10, gold_run_id: t25-gold-2, chain_id: '507', n_facilities: 347, beds: 38069.0, expected_facilities_with_event: 90.59682523110675, p_any_event: 1.0,
@@ -716,6 +720,8 @@ cases:
           model_version: 2}
         - {evidence_id: 'score:015014:2026-10', v: 2026-10, gold_run_id: t25-gold-2, ccn: '015014', p: 0.06818905535866775, risk_percentile: 4.289799809342231, risk_decile: 10, state: AL, chain_id: '507',
           model_version: 2}
+        prev_v: null
+        movers: []
     get_chain:
     - args: {chain_id: '169'}
       result: {evidence_id: 'chain:169:2026-10', v: 2026-10, gold_run_id: t25-gold-2, chain_id: '169', n_facilities: 150, beds: 17731.0, expected_facilities_with_event: 61.18061136072672, p_any_event: 1.0,
@@ -802,6 +808,8 @@ cases:
           model_version: 2}
         - {evidence_id: 'score:125065:2026-10', v: 2026-10, gold_run_id: t25-gold-2, ccn: '125065', p: 0.2606268050968549, risk_percentile: 63.039629579191065, risk_decile: 4, state: HI, chain_id: '382',
           model_version: 2}
+        prev_v: null
+        movers: []
     get_chain:
     - args: {chain_id: '250'}
       result: {evidence_id: 'chain:250:2026-10', v: 2026-10, gold_run_id: t25-gold-2, chain_id: '250', n_facilities: 7, beds: 546.0, expected_facilities_with_event: 1.215705925940365, p_any_event: 0.7423898050558683,
@@ -893,6 +901,8 @@ cases:
           model_version: 2}
         - {evidence_id: 'score:365481:2026-10', v: 2026-10, gold_run_id: t25-gold-2, ccn: '365481', p: 0.2460187482564744, risk_percentile: 59.98910527032548, risk_decile: 5, state: OH, chain_id: '26',
           model_version: 2}
+        prev_v: null
+        movers: []
     get_chain:
     - args: {chain_id: '311'}
       result: {evidence_id: 'chain:311:2026-10', v: 2026-10, gold_run_id: t25-gold-2, chain_id: '311', n_facilities: 194, beds: 25336.0, expected_facilities_with_event: 40.29754789088771, p_any_event: 1.0,
@@ -1057,6 +1067,8 @@ cases:
           model_version: 2}
         - {evidence_id: 'score:285232:2026-10', v: 2026-10, gold_run_id: t25-gold-2, ccn: '285232', p: 0.16322233053148133, risk_percentile: 35.88451586545009, risk_decile: 7, state: NE, chain_id: null,
           model_version: 2}
+        prev_v: null
+        movers: []
     get_chain: []
     get_facility_brief:
     - args: {ccn: '145427'}
@@ -1140,6 +1152,8 @@ cases:
           model_version: 2}
         - {evidence_id: 'score:055612:2026-10', v: 2026-10, gold_run_id: t25-gold-2, ccn: '055612', p: 0.24585893968649955, risk_percentile: 59.93463162195288, risk_decile: 5, state: CA, chain_id: '616',
           model_version: 2}
+        prev_v: null
+        movers: []
     get_chain:
     - args: {chain_id: '43'}
       result: {evidence_id: 'chain:43:2026-10', v: 2026-10, gold_run_id: t25-gold-2, chain_id: '43', n_facilities: 7, beds: 2428.0, expected_facilities_with_event: 1.423058656026818, p_any_event: 0.7981600238705857,
@@ -1378,6 +1392,8 @@ cases:
           model_version: 2}
         - {evidence_id: 'score:675756:2026-10', v: 2026-10, gold_run_id: t25-gold-2, ccn: '675756', p: 0.7462012847671085, risk_percentile: 98.60411276045213, risk_decile: 1, state: TX, chain_id: '844',
           model_version: 2}
+        prev_v: null
+        movers: []
     get_chain:
     - args: {chain_id: '690'}
       result: {evidence_id: 'chain:690:2026-10', v: 2026-10, gold_run_id: t25-gold-2, chain_id: '690', n_facilities: 277, beds: 31535.0, expected_facilities_with_event: 68.59519069889332, p_any_event: 1.0,
@@ -1542,6 +1558,8 @@ cases:
         chain_counts: {'776': 1}
         top:
         - {evidence_id: 'score:145584:2026-10', v: 2026-10, gold_run_id: t25-gold-2, ccn: '145584', p: 0.9100457203063014, risk_percentile: 100.0, risk_decile: 1, state: IL, chain_id: '776', model_version: 2}
+        prev_v: null
+        movers: []
     get_chain:
     - args: {chain_id: '776'}
       result: {evidence_id: 'chain:776:2026-10', v: 2026-10, gold_run_id: t25-gold-2, chain_id: '776', n_facilities: 12, beds: 1196.0, expected_facilities_with_event: 6.950121213993876, p_any_event: 0.9999953358139646,
@@ -1624,6 +1642,8 @@ cases:
         state_counts: {}
         chain_counts: {}
         top: []
+        prev_v: null
+        movers: []
     get_chain: []
     get_facility_brief: []
   replies:
@@ -1662,6 +1682,8 @@ cases:
         state_counts: {}
         chain_counts: {}
         top: []
+        prev_v: null
+        movers: []
     get_chain: []
     get_facility_brief: []
   replies:
@@ -1707,6 +1729,8 @@ cases:
           model_version: 2}
         - {evidence_id: 'score:145419:2026-10', v: 2026-10, gold_run_id: t25-gold-2, ccn: '145419', p: 0.9017664381707834, risk_percentile: 99.97957238186028, risk_decile: 1, state: IL, chain_id: '88',
           model_version: 2}
+        prev_v: null
+        movers: []
     get_chain:
     - args: {chain_id: '763'}
       result: {evidence_id: 'chain:763:2026-10', v: 2026-10, gold_run_id: t25-gold-2, chain_id: '763', n_facilities: 70, beds: 8723.0, expected_facilities_with_event: 20.108423326482413, p_any_event: 0.9999999999999989,
@@ -1856,6 +1880,8 @@ cases:
           model_version: 2}
         - {evidence_id: 'score:145290:2026-10', v: 2026-10, gold_run_id: t25-gold-2, ccn: '145290', p: 0.8844163136098093, risk_percentile: 99.93871714558082, risk_decile: 1, state: IL, chain_id: null,
           model_version: 2}
+        prev_v: null
+        movers: []
     get_chain:
     - args: {chain_id: '763'}
       result: {evidence_id: 'chain:763:2026-10', v: 2026-10, gold_run_id: t25-gold-2, chain_id: '763', n_facilities: 70, beds: 8723.0, expected_facilities_with_event: 20.108423326482413, p_any_event: 0.9999999999999989,
@@ -2248,3 +2274,173 @@ cases:
         evidence_ids: ['portfolio:2026-10:afbc33a3f458', 'chain:763:2026-10', 'chain:157:2026-10', 'chain:762:2026-10']
       evidence_ids: ['portfolio:2026-10:afbc33a3f458', 'score:145584:2026-10', 'score:145427:2026-10', 'score:145938:2026-10', 'score:145419:2026-10', 'score:145424:2026-10', 'chain:763:2026-10', 'chain:157:2026-10',
         'chain:762:2026-10']
+- id: top-movers
+  input:
+    ccns: ['145584', '145427', '325131', 075195, '675105', '055341', '395552', '676359', '445331', '365481', '015217', '365555', '105717', '385211', '365727', '205114', '155348', '155343', '555806', '305080']
+  tools:
+    portfolio_stats:
+    - args:
+        ccns: ['015217', '055341', 075195, '105717', '145427', '145584', '155343', '155348', '205114', '305080', '325131', '365481', '365555', '365727', '385211', '395552', '445331', '555806', '675105',
+          '676359']
+        top_n: 10
+      result:
+        evidence_id: portfolio:2026-10:5f260ed816aa
+        v: 2026-10
+        gold_run_id: t25-gold-2
+        n_requested: 20
+        n_scored: 20
+        n_unscored: 0
+        unscored_ccns: []
+        decile_counts: {'1': 2, '2': 2, '3': 2, '4': 2, '5': 2, '6': 2, '7': 2, '8': 2, '9': 2, '10': 2}
+        mean_p: 0.3009184291717707
+        expected_facilities_with_event: 6.018368583435414
+        state_counts: {OH: 3, CA: 2, IL: 2, IN: 2, TX: 2, AL: 1, CT: 1, FL: 1, ME: 1, NH: 1, NM: 1, OR: 1, PA: 1, TN: 1}
+        chain_counts: {'311': 2, '153': 1, '160': 1, '169': 1, '26': 1, '306': 1, '4': 1, '567': 1, '573': 1, '773': 1, '776': 1, '822': 1, '846': 1, '889': 1}
+        top:
+        - {evidence_id: 'score:145584:2026-10', v: 2026-10, gold_run_id: t25-gold-2, ccn: '145584', p: 0.9100457203063014, risk_percentile: 100.0, risk_decile: 1, state: IL, chain_id: '776', model_version: 2}
+        - {evidence_id: 'score:145427:2026-10', v: 2026-10, gold_run_id: t25-gold-2, ccn: '145427', p: 0.9089427882894373, risk_percentile: 99.99319079395343, risk_decile: 1, state: IL, chain_id: null,
+          model_version: 2}
+        - {evidence_id: 'score:325131:2026-10', v: 2026-10, gold_run_id: t25-gold-2, ccn: '325131', p: 0.45987679627991246, risk_percentile: 89.99727631758137, risk_decile: 2, state: NM, chain_id: '773',
+          model_version: 2}
+        - {evidence_id: 'score:075195:2026-10', v: 2026-10, gold_run_id: t25-gold-2, ccn: 075195, p: 0.4598471607902026, risk_percentile: 89.9904671115348, risk_decile: 2, state: CT, chain_id: null, model_version: 2}
+        - {evidence_id: 'score:675105:2026-10', v: 2026-10, gold_run_id: t25-gold-2, ccn: '675105', p: 0.36154869175559784, risk_percentile: 79.99455263516273, risk_decile: 3, state: TX, chain_id: '169',
+          model_version: 2}
+        - {evidence_id: 'score:055341:2026-10', v: 2026-10, gold_run_id: t25-gold-2, ccn: '055341', p: 0.3615327717000293, risk_percentile: 79.98774342911616, risk_decile: 3, state: CA, chain_id: '4', model_version: 2}
+        - {evidence_id: 'score:395552:2026-10', v: 2026-10, gold_run_id: t25-gold-2, ccn: '395552', p: 0.29680725530909713, risk_percentile: 69.99863815879068, risk_decile: 4, state: PA, chain_id: '573',
+          model_version: 2}
+        - {evidence_id: 'score:676359:2026-10', v: 2026-10, gold_run_id: t25-gold-2, ccn: '676359', p: 0.2967781471333094, risk_percentile: 69.99182895274411, risk_decile: 4, state: TX, chain_id: '822',
+          model_version: 2}
+        - {evidence_id: 'score:445331:2026-10', v: 2026-10, gold_run_id: t25-gold-2, ccn: '445331', p: 0.2460247738551674, risk_percentile: 59.99591447637206, risk_decile: 5, state: TN, chain_id: null,
+          model_version: 2}
+        - {evidence_id: 'score:365481:2026-10', v: 2026-10, gold_run_id: t25-gold-2, ccn: '365481', p: 0.2460187482564744, risk_percentile: 59.98910527032548, risk_decile: 5, state: OH, chain_id: '26',
+          model_version: 2}
+        prev_v: 2026-09
+        movers:
+        - {ccn: '145584', p: 0.9100457203063014, p_prev: 0.790046, p_change: 0.11999972030630135, evidence_id: 'score:145584:2026-10'}
+        - {ccn: '015217', p: 0.20768529530091082, p_prev: 0.127685, p_change: 0.08000029530091082, evidence_id: 'score:015217:2026-10'}
+        - {ccn: '145427', p: 0.9089427882894373, p_prev: 0.828943, p_change: 0.07999978828943732, evidence_id: 'score:145427:2026-10'}
+        - {ccn: '105717', p: 0.17579244865158022, p_prev: 0.125792, p_change: 0.05000044865158024, evidence_id: 'score:105717:2026-10'}
+        - {ccn: '325131', p: 0.45987679627991246, p_prev: 0.429877, p_change: 0.02999979627991245, evidence_id: 'score:325131:2026-10'}
+    get_chain:
+    - args: {chain_id: '311'}
+      result: {evidence_id: 'chain:311:2026-10', v: 2026-10, gold_run_id: t25-gold-2, chain_id: '311', n_facilities: 194, beds: 25336.0, expected_facilities_with_event: 40.29754789088771, p_any_event: 1.0,
+        bed_weighted_mean_p: 0.21149653886393568, max_p: 0.5675877074086795, worst_ccn: '175158', share_top_decile: 0.02577319587628866, model_version: 2}
+    - args: {chain_id: '153'}
+      result: {evidence_id: 'chain:153:2026-10', v: 2026-10, gold_run_id: t25-gold-2, chain_id: '153', n_facilities: 109, beds: 11794.0, expected_facilities_with_event: 22.41474588008621, p_any_event: 0.9999999999934953,
+        bed_weighted_mean_p: 0.2167021017648825, max_p: 0.50464669327455, worst_ccn: '365629', share_top_decile: 0.009174311926605505, model_version: 2}
+    - args: {chain_id: '160'}
+      result: {evidence_id: 'chain:160:2026-10', v: 2026-10, gold_run_id: t25-gold-2, chain_id: '160', n_facilities: 6, beds: 408.0, expected_facilities_with_event: 0.5220404536210571, p_any_event: 0.4232892055469385,
+        bed_weighted_mean_p: 0.09302173117341493, max_p: 0.15155060906355783, worst_ccn: '555515', share_top_decile: 0.0, model_version: 2}
+    get_facility_brief:
+    - args: {ccn: '145584'}
+      result:
+        evidence_id: brief:145584:2026-10
+        v: 2026-10
+        gold_run_id: t25-gold-2
+        ccn: '145584'
+        summary: 'In decile 1 of 10 this month, at the 100th percentile of facilities, with a 91% chance of a serious health citation within 12 months. Raises the risk: state (IL), complaint surveys with
+          citations in the last 24 months (19), surveys with harm-level (G–L) citations in the last 36 months (8).'
+        risk: {p: 0.9100457203063014, risk_decile: 1, risk_percentile: 100.0, evidence_id: 'score:145584:2026-10'}
+        drivers:
+        - {label: state, direction: raises, evidence_id: 'reason:145584:2026-10:raises:1'}
+        - {label: complaint surveys with citations in the last 24 months, direction: raises, evidence_id: 'reason:145584:2026-10:raises:2'}
+        - {label: surveys with harm-level (G–L) citations in the last 36 months, direction: raises, evidence_id: 'reason:145584:2026-10:raises:3'}
+        - {label: certified beds, direction: raises, evidence_id: 'reason:145584:2026-10:raises:4'}
+        - {label: share of the state's facilities with harm-level citations in the last 12 months, direction: raises, evidence_id: 'reason:145584:2026-10:raises:5'}
+        - {label: long-stay residents with falls causing major injury (%), direction: lowers, evidence_id: 'reason:145584:2026-10:lowers:1'}
+        - {label: citation severity points per certified bed in the last 24 months, direction: lowers, evidence_id: 'reason:145584:2026-10:lowers:2'}
+        - {label: largest single fine in the last 24 months ($), direction: lowers, evidence_id: 'reason:145584:2026-10:lowers:3'}
+        evidence_ids: ['score:145584:2026-10', 'reason:145584:2026-10:raises:1', 'reason:145584:2026-10:raises:2', 'reason:145584:2026-10:raises:3', 'reason:145584:2026-10:raises:4', 'reason:145584:2026-10:raises:5',
+          'reason:145584:2026-10:lowers:1', 'reason:145584:2026-10:lowers:2', 'reason:145584:2026-10:lowers:3', 'citation:145584:2026-08-20:F0600', 'citation:145584:2026-07-07:F0602', 'citation:145584:2026-06-05:F0550',
+          'citation:145584:2026-06-05:F0584', 'citation:145584:2026-06-05:F0600', 'citation:145584:2026-06-05:F0609', 'citation:145584:2026-06-05:F0842', 'citation:145584:2026-05-13:F0550', 'citation:145584:2026-05-13:F0600',
+          'citation:145584:2026-05-13:F0760', 'citation:145584:2026-05-13:F0761', 'citation:145584:2026-05-13:F0880', 'citation:145584:2026-04-20:F0600', 'citation:145584:2026-04-02:F0656', 'citation:145584:2026-04-02:F0689',
+          'citation:145584:2026-01-29:F0550', 'citation:145584:2026-01-29:F0584', 'citation:145584:2026-01-29:F0600', 'citation:145584:2026-01-29:F0602', 'citation:145584:2026-01-29:F0609', 'citation:145584:2026-01-29:F0627',
+          'citation:145584:2026-01-29:F0641', 'citation:145584:2026-01-29:F0645', 'citation:145584:2026-01-29:F0686', 'citation:145584:2026-01-29:F0688', 'citation:145584:2026-01-29:F0689', 'citation:145584:2026-01-29:F0695',
+          'citation:145584:2026-01-29:F0700', 'citation:145584:2026-01-29:F0725', 'citation:145584:2026-01-29:F0740', 'citation:145584:2026-01-29:F0741', 'citation:145584:2026-01-29:F0801', 'citation:145584:2026-01-29:F0804',
+          'citation:145584:2026-01-29:F0812', 'citation:145584:2025-11-30:F0727', 'citation:145584:2025-11-30:F0755', 'citation:145584:2025-11-30:F0806', 'citation:145584:2025-10-15:F0657', 'citation:145584:2025-10-15:F0689',
+          'citation:145584:2025-09-24:F0695', 'citation:145584:2025-09-24:F0842', 'citation:145584:2025-09-05:F0550', 'citation:145584:2025-09-05:F0690', 'citation:145584:2025-08-06:F0580', 'citation:145584:2025-08-06:F0760',
+          'citation:145584:2025-05-30:F0584', 'citation:145584:2025-04-25:F0600', 'citation:145584:2025-04-25:F0609', 'citation:145584:2025-04-25:F0610', 'citation:145584:2025-04-19:F0725', 'citation:145584:2025-04-19:F0759',
+          'citation:145584:2025-04-09:F0623', 'citation:145584:2025-04-09:F0625', 'citation:145584:2025-04-09:F0689', 'citation:145584:2025-04-09:F0690', 'citation:145584:2025-04-09:F0725', 'citation:145584:2025-04-09:F0727',
+          'citation:145584:2025-04-09:F0881', 'citation:145584:2025-02-24:F0578', 'citation:145584:2025-02-24:F0678', 'citation:145584:2025-01-24:F0609', 'citation:145584:2025-01-24:F0644', 'citation:145584:2025-01-24:F0645',
+          'citation:145584:2025-01-24:F0686', 'citation:145584:2025-01-24:F0689', 'citation:145584:2025-01-24:F0690', 'citation:145584:2025-01-24:F0727', 'citation:145584:2025-01-24:F0758', 'citation:145584:2025-01-07:F0600',
+          'citation:145584:2025-01-07:F0677', 'citation:145584:2025-01-07:F0684', 'citation:145584:2025-01-07:F0686', 'citation:145584:2025-01-07:F0689', 'citation:145584:2025-01-07:F0690', 'citation:145584:2025-01-07:F0727',
+          'citation:145584:2025-01-07:F0839', 'citation:145584:2025-01-07:F0842', 'citation:145584:2024-12-02:F0585', 'citation:145584:2024-12-02:F0609', 'citation:145584:2024-09-12:F0725', 'citation:145584:2024-06-26:F0686',
+          'citation:145584:2024-06-12:F0600', 'citation:145584:2024-05-21:F0604', 'citation:145584:2024-05-21:F0610', 'citation:145584:2024-05-21:F0689', 'citation:145584:2024-03-15:F0550', 'citation:145584:2024-03-15:F0553',
+          'citation:145584:2024-03-15:F0568', 'citation:145584:2024-03-15:F0577', 'citation:145584:2024-03-15:F0584', 'citation:145584:2024-03-15:F0600', 'citation:145584:2024-03-15:F0609', 'citation:145584:2024-03-15:F0640',
+          'citation:145584:2024-03-15:F0686', 'citation:145584:2024-03-15:F0689', 'citation:145584:2024-03-15:F0690', 'citation:145584:2024-03-15:F0695', 'citation:145584:2024-03-15:F0732', 'citation:145584:2024-03-15:F0756',
+          'citation:145584:2024-03-15:F0759', 'citation:145584:2024-03-15:F0761', 'citation:145584:2024-03-15:F0801', 'citation:145584:2024-03-15:F0812', 'citation:145584:2024-03-15:F0825', 'citation:145584:2024-03-15:F0880',
+          'citation:145584:2024-03-15:F0909', 'citation:145584:2024-03-15:F0919', 'citation:145584:2024-02-20:F0600', 'citation:145584:2024-02-20:F0607', 'citation:145584:2024-02-20:F0609', 'citation:145584:2024-02-02:F0584',
+          'citation:145584:2024-02-02:F0727', 'citation:145584:2024-02-02:F0761', 'citation:145584:2024-01-17:F0602', 'citation:145584:2024-01-17:F0607', 'citation:145584:2023-11-05:F0604', 'penalty:145584:2026-01-29:fine:1',
+          'penalty:145584:2026-01-29:payment_denial:1', 'penalty:145584:2025-09-05:fine:1', 'penalty:145584:2025-09-05:payment_denial:1', 'penalty:145584:2025-04-09:payment_denial:1', 'penalty:145584:2025-01-07:fine:1',
+          'penalty:145584:2025-01-07:payment_denial:1']
+    - args: {ccn: '145427'}
+      result:
+        evidence_id: brief:145427:2026-10
+        v: 2026-10
+        gold_run_id: t25-gold-2
+        ccn: '145427'
+        summary: 'In decile 1 of 10 this month, at the 100th percentile of facilities, with a 91% chance of a serious health citation within 12 months. Raises the risk: state (IL), complaint surveys with
+          citations in the last 24 months (19), surveys with harm-level (G–L) citations in the last 36 months (14).'
+        risk: {p: 0.9089427882894373, risk_decile: 1, risk_percentile: 99.99319079395343, evidence_id: 'score:145427:2026-10'}
+        drivers:
+        - {label: state, direction: raises, evidence_id: 'reason:145427:2026-10:raises:1'}
+        - {label: complaint surveys with citations in the last 24 months, direction: raises, evidence_id: 'reason:145427:2026-10:raises:2'}
+        - {label: surveys with harm-level (G–L) citations in the last 36 months, direction: raises, evidence_id: 'reason:145427:2026-10:raises:3'}
+        - {label: certified beds, direction: raises, evidence_id: 'reason:145427:2026-10:raises:4'}
+        - {label: share of the state's facilities with harm-level citations in the last 12 months, direction: raises, evidence_id: 'reason:145427:2026-10:raises:5'}
+        - {label: long-stay residents with depressive symptoms (%), direction: lowers, evidence_id: 'reason:145427:2026-10:lowers:1'}
+        - {label: weekday-minus-weekend gap in nurse hours per resident per day, direction: lowers, evidence_id: 'reason:145427:2026-10:lowers:2'}
+        - {label: largest single fine in the last 24 months ($), direction: lowers, evidence_id: 'reason:145427:2026-10:lowers:3'}
+        evidence_ids: ['score:145427:2026-10', 'reason:145427:2026-10:raises:1', 'reason:145427:2026-10:raises:2', 'reason:145427:2026-10:raises:3', 'reason:145427:2026-10:raises:4', 'reason:145427:2026-10:raises:5',
+          'reason:145427:2026-10:lowers:1', 'reason:145427:2026-10:lowers:2', 'reason:145427:2026-10:lowers:3', 'citation:145427:2026-08-14:F0550', 'citation:145427:2026-08-14:F0689', 'citation:145427:2026-07-10:F0684',
+          'citation:145427:2026-06-29:F0695', 'citation:145427:2026-06-29:F0880', 'citation:145427:2026-06-21:F0550', 'citation:145427:2026-06-21:F0584', 'citation:145427:2026-06-21:F0690', 'citation:145427:2026-06-21:F0697',
+          'citation:145427:2026-06-21:F0725', 'citation:145427:2026-06-21:F0727', 'citation:145427:2026-06-21:F0755', 'citation:145427:2026-06-21:F0804', 'citation:145427:2026-06-21:F0919', 'citation:145427:2026-05-29:F0559',
+          'citation:145427:2026-05-29:F0600', 'citation:145427:2026-05-29:F0607', 'citation:145427:2026-05-29:F0609', 'citation:145427:2026-05-29:F0677', 'citation:145427:2026-05-29:F0686', 'citation:145427:2026-05-29:F0919',
+          'citation:145427:2026-02-20:F0584', 'citation:145427:2026-02-20:F0759', 'citation:145427:2026-02-20:F0804', 'citation:145427:2025-12-29:F0584', 'citation:145427:2025-12-29:F0908', 'citation:145427:2025-11-19:F0755',
+          'citation:145427:2025-09-30:F0584', 'citation:145427:2025-09-30:F0690', 'citation:145427:2025-09-30:F0695', 'citation:145427:2025-09-30:F0755', 'citation:145427:2025-09-30:F0808', 'citation:145427:2025-09-30:F0880',
+          'citation:145427:2025-07-25:F0684', 'citation:145427:2025-07-25:F0755', 'citation:145427:2025-07-03:F0684', 'citation:145427:2025-06-17:F0677', 'citation:145427:2025-06-02:F0689', 'citation:145427:2025-05-30:F0600',
+          'citation:145427:2025-05-30:F0610', 'citation:145427:2025-05-30:F0805', 'citation:145427:2025-05-08:F0635', 'citation:145427:2025-05-08:F0658', 'citation:145427:2025-05-08:F0684', 'citation:145427:2025-05-08:F0760',
+          'citation:145427:2025-03-26:F0580', 'citation:145427:2025-03-26:F0600', 'citation:145427:2025-03-26:F0609', 'citation:145427:2025-03-26:F0610', 'citation:145427:2025-03-26:F0684', 'citation:145427:2025-03-26:F0697',
+          'citation:145427:2025-03-26:F0755', 'citation:145427:2025-03-26:F0758', 'citation:145427:2025-03-26:F0809', 'citation:145427:2025-01-16:F0600', 'citation:145427:2024-11-14:F0609', 'citation:145427:2024-11-14:F0610',
+          'citation:145427:2024-11-14:F0684', 'citation:145427:2024-11-14:F0686', 'citation:145427:2024-11-14:F0694', 'citation:145427:2024-10-15:F0573', 'citation:145427:2024-10-15:F0624', 'citation:145427:2024-09-24:F0550',
+          'citation:145427:2024-09-24:F0552', 'citation:145427:2024-09-24:F0695', 'citation:145427:2024-09-10:F0745', 'citation:145427:2024-09-10:F0803', 'citation:145427:2024-05-10:F0578', 'citation:145427:2024-05-10:F0684',
+          'citation:145427:2024-05-10:F0804', 'citation:145427:2024-05-10:F0806', 'citation:145427:2024-05-10:F0880', 'citation:145427:2024-04-24:F0573', 'citation:145427:2024-02-28:F0600', 'citation:145427:2024-02-09:F0580',
+          'citation:145427:2024-02-09:F0684', 'citation:145427:2024-02-09:F0689', 'citation:145427:2023-11-14:F0677', 'citation:145427:2023-11-14:F0689', 'citation:145427:2023-10-03:F0600', 'citation:145427:2023-10-03:F0609',
+          'citation:145427:2023-10-03:F0725', 'citation:145427:2023-10-03:F0921', 'penalty:145427:2025-11-19:fine:1', 'penalty:145427:2025-09-30:fine:1', 'penalty:145427:2025-03-26:fine:1', 'penalty:145427:2025-03-26:payment_denial:1',
+          'penalty:145427:2024-09-10:fine:1', 'penalty:145427:2024-09-10:payment_denial:1']
+    - args: {ccn: '325131'}
+      result: null
+    - args: {ccn: 075195}
+      result: null
+    - args: {ccn: '675105'}
+      result: null
+    - args: {ccn: '055341'}
+      result: null
+    - args: {ccn: '395552'}
+      result: null
+    - args: {ccn: '676359'}
+      result: null
+    - args: {ccn: '445331'}
+      result: null
+    - args: {ccn: '365481'}
+      result: null
+  replies:
+  - answer:
+      summary: 20 of the 20 facilities in the book have a score this month, 2 of them in the riskiest tenth of facilities. Their mean estimated probability of a serious health citation within 12 months
+        is 30%, and the expected number of facilities with a serious health citation within 12 months is 6.02.
+      sections:
+      - title: Risk mix
+        body: 'By risk decile, where decile 1 is the riskiest tenth of facilities: decile 1: 2; decile 2: 2; decile 3: 2; decile 4: 2; decile 5: 2; decile 6: 2; decile 7: 2; decile 8: 2; decile 9: 2; decile
+          10: 2. Since 2026-09, the estimated probability rose most at 145584, from 79% to 91%, up 12 percentage points; 015217, from 13% to 21%, up 8 percentage points; 145427, from 83% to 91%, up 8 percentage
+          points.'
+        evidence_ids: ['portfolio:2026-10:5f260ed816aa']
+      - title: Riskiest facilities
+        body: 'The riskiest facilities in the book: 145584 at a 91% estimated probability, the 100th percentile; 145427 at a 91% estimated probability, the 100th percentile; 325131 at a 46% estimated probability,
+          the 90th percentile (not briefed yet); 075195 at a 46% estimated probability, the 90th percentile (not briefed yet); 675105 at a 36% estimated probability, the 80th percentile (not briefed yet).'
+        evidence_ids: ['score:145584:2026-10', 'score:145427:2026-10', 'score:325131:2026-10', 'score:075195:2026-10', 'score:675105:2026-10']
+      - title: Chains
+        body: 'The largest chains in the book: chain 311 has 2 of the book''s scored facilities, of 194 in the chain; chain 153 has 1 of the book''s scored facilities, of 109 in the chain; chain 160 has
+          1 of the book''s scored facilities, of 6 in the chain.'
+        evidence_ids: ['portfolio:2026-10:5f260ed816aa', 'chain:311:2026-10', 'chain:153:2026-10', 'chain:160:2026-10']
+      evidence_ids: ['portfolio:2026-10:5f260ed816aa', 'score:145584:2026-10', 'score:145427:2026-10', 'score:325131:2026-10', 'score:075195:2026-10', 'score:675105:2026-10', 'chain:311:2026-10', 'chain:153:2026-10',
+        'chain:160:2026-10']
