@@ -18,9 +18,9 @@ facts flag: a status file from another month (its month), drift that wasn't chec
 from __future__ import annotations
 
 import re
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Final, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from pydantic.json_schema import SkipJsonSchema
 
 from .errors import ModelRetry
@@ -35,8 +35,16 @@ AGENT = "model_ops"
 OPS_CAVEAT = "Explains the model's state from this month's ops evidence; decisions about the model are a person's."
 """Agent 3's caveat, stamped on every answer (A5): the score caveat of Agents 1 and 4 doesn't fit a model report."""
 
-CHECK_SECTION = "What a person should check"
+CHECK_SECTION: Final = "What a person should check"
 SECTIONS: dict[str, TextLimits] = {CHECK_SECTION: TextLimits(min_chars=20, max_chars=1200)}
+
+
+class OpsSection(Section):
+    """Agent 3's one section, "What a person should check"."""
+
+    title: Literal["What a person should check"]  # CHECK_SECTION
+
+
 SUMMARY = TextLimits(min_chars=20, max_chars=1000)
 
 OpsFile = Literal["status", "gates", "evaluation"]
@@ -102,7 +110,7 @@ class OpsReport(AgentOutput):
     # whether the gold this month's scores came from passed the data checks; None when the run read no status record
     gold_verified: Annotated[bool | None, FROM_EVIDENCE] = None
     summary: str
-    sections: list[Section] = []
+    sections: list[OpsSection] = Field(min_length=1, max_length=1)  # exactly the one (#175 review)
 
 
 # ----------------------------------------------------------------------------- I2: the facts, from the records
@@ -457,7 +465,7 @@ async def fallback_report(inp: OpsInput, deps: RunDeps) -> OpsReport:
     return OpsReport(
         summary=summary,
         sections=[
-            Section(title=CHECK_SECTION, body=" ".join(_checks(s, g, c, d)), evidence_ids=ids)
+            OpsSection(title=CHECK_SECTION, body=" ".join(_checks(s, g, c, d)), evidence_ids=ids)
         ],
         evidence_ids=ids,
     )

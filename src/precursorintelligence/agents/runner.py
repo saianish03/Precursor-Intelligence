@@ -597,9 +597,38 @@ def _data_json(value: Any) -> str:
 
 
 def _output_schema(output_type: type[BaseModel]) -> dict[str, Any]:
-    """The output model's JSON schema as LangChain sends it (fields marked ``SkipJsonSchema`` left out)."""
-    parameters: dict[str, Any] = convert_to_openai_tool(output_type)["function"]["parameters"]
-    return parameters
+    """The output model's JSON schema as the model sees it (fields marked ``SkipJsonSchema`` left out), with every
+    field required and no ``pattern``. Vertex constrains gpt-oss's answer to this schema, and the model takes the
+    shortest path it allows: live (llm-eval run 47013475607) Agent 1 left out every optional field (its sections).
+    Constrained decoding also matches a ``pattern`` against the whole string, so ``^score:`` allowed only
+    "score:" itself: don't add patterns back. A field that may be empty stays nullable or an empty list; the output
+    model still checks each pattern after parsing, and validator 1 every cited ID."""
+    strict: dict[str, Any] = _strict(convert_to_openai_tool(output_type)["function"]["parameters"])
+    return strict
+
+
+DATA_KEYWORDS = ("default", "const", "enum", "examples")
+"""Schema keywords whose values are data, not schemas: ``_strict`` leaves them as they are."""
+
+
+def _strict(schema: Any) -> Any:
+    if isinstance(schema, list):
+        return [_strict(s) for s in schema]
+    if not isinstance(schema, dict):
+        return schema
+    out: dict[str, Any] = {}
+    for key, value in schema.items():
+        if key == "pattern":
+            continue
+        if key in ("properties", "$defs"):  # names, not keywords
+            out[key] = {name: _strict(s) for name, s in value.items()}
+        elif key in DATA_KEYWORDS:
+            out[key] = value
+        else:
+            out[key] = _strict(value)
+    if "properties" in out:
+        out["required"] = list(out["properties"])
+    return out
 
 
 def _field_names(schema: Any) -> set[str]:
