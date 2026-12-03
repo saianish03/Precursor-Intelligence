@@ -40,7 +40,7 @@ import re
 import types
 import unicodedata
 from collections.abc import Callable, Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any, Literal, Protocol, Union, get_args, get_origin
@@ -547,6 +547,9 @@ class RecordLookup(Protocol):
 
     def record_of(self, evidence_id: str) -> BaseModel | None: ...
 
+    @property
+    def ids(self) -> frozenset[str]: ...
+
 
 def _items(value: Any, path: str = "") -> Iterator[tuple[str, BaseModel]]:
     """``(path, model)`` for every model in ``value``, the top one included, at any depth."""
@@ -761,6 +764,8 @@ NOT_NUMBERS = (
     re.compile(r"(?<!\$)\b(?=[0-9A-Z]*\d)[0-9A-Z]{6}\b"),  # a CCN: 015009, 01A193
     # a chain, named by its CMS id, which is a number ("chain 88", "chain ID 373"): a name, not a count
     re.compile(r"\bchain\s+(?:ID\s+)?#?\d+\b", re.IGNORECASE),
+    # a range of years, "2023-2025" or "2023–2025": the bare-year rule below won't take a year after a hyphen
+    re.compile(r"\b(?:19|20)\d{2}[-–](?:19|20)\d{2}\b"),
     # a bare year, but not a count of days or beds that happens to fall in 1900-2099 ("2041 days")
     re.compile(r"(?<![$\d.,\-\u2212])\b(?:19|20)\d{2}\b(?!\s*%|\.\d|,\d{3}|\s+(?:days?|beds?)\b)"),
 )
@@ -1050,13 +1055,33 @@ def number_problems(output: Any, ledger: RecordLookup, rules: NumberRules) -> li
                 if not scope:
                     problems.append(
                         f'{path} says "{n.text}" but cites no record: cite the record it comes from'
+                        + _hint(n, scope, ledger, rules)
                     )
                 else:
                     problems.append(
                         f'{path} says "{n.text}", which matches no number in the records it cites ({", ".join(scope)}):'
                         " write the record's value, rounded as little as the records allow, and cite its record"
+                        + _hint(n, scope, ledger, rules)
                     )
     return problems
+
+
+def _hint(n: WrittenNumber, scope: list[str], ledger: RecordLookup, rules: NumberRules) -> str:
+    """What a B4 problem tells the retry when a record explains the miss (#199): a cited record holds the number with
+    the other sign, or a record this run returned holds a dollar amount, percent or decimal the text doesn't cite.
+    Only evidence IDs and numbers, never a record's text, so a planted instruction can't ride along. It never makes a
+    number pass."""
+    flipped = replace(n, value=-n.value)
+    for i in scope:
+        for v, k in _record_values(ledger.record_of(i), rules):
+            if _matches(flipped, v, k):
+                return f"; {i} holds {v:g}, and the text reads it as {n.value:g}: write it with the record's sign"
+    if not (n.dollar or n.percent or not n.value.is_integer()):
+        return ""  # a bare count: too many records share small whole numbers to name one
+    for i in sorted(ledger.ids - set(scope)):
+        if any(_matches(n, v, k) for v, k in _record_values(ledger.record_of(i), rules)):
+            return f"; {i} holds it but isn't cited: add it to evidence_ids"
+    return ""
 
 
 def direction_problems(output: Any, ledger: RecordLookup, words: DirectionWords) -> list[str]:
