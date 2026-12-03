@@ -52,6 +52,11 @@ inputs:
   question_max_chars: 500          # every question, Agent 2's included (guardrails.QuestionText)
   portfolio_max_ccns: 500          # an insurer's book, Agent 4 (H2)
 
+# Agent 4 (H2): the book's riskiest top_n facilities are summarised from their cached Agent 1 overview briefs, the ones
+# L11 pre-builds for the top 50 riskiest, never from live Agent 1 runs. At most 50 (settings.PortfolioCfg).
+portfolio:
+  top_n: 10
+
 tools:
   timeout_s: 10
   # A tool that runs another agent (Agent 2 from Agent 1, marked with subagent_tool) makes model calls of its own,

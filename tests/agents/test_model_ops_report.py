@@ -67,6 +67,14 @@ def report(summary, check="Check whether the PR-AUC holds next month.", ids=ALL,
 # ----------------------------------------------------------------------------- the facts, filled in code
 
 
+def test_the_model_must_write_exactly_its_one_section():
+    from precursorintelligence.agents.runner import _output_schema
+
+    items = _output_schema(OpsReport)["properties"]["sections"]
+    assert items["minItems"] == items["maxItems"] == 1
+    assert items["items"]["properties"]["title"]["const"] == CHECK_SECTION
+
+
 def test_the_facts_are_not_in_the_models_schema():
     props = OpsReport.model_json_schema()["properties"]
     assert set(props) == {"summary", "sections", "evidence_ids"}

@@ -141,7 +141,9 @@ def _check_question(v: str, info: ValidationInfo) -> str:
 
 
 def _check_book(v: list[str], info: ValidationInfo) -> list[str]:
-    unique = list(dict.fromkeys(v))  # a CCN listed twice counts once
+    unique = sorted(
+        set(v)
+    )  # a CCN listed twice counts once; in order, so a book's order doesn't change its answer
     if not unique:
         raise ValueError("the portfolio has no CCNs")
     limit = _limits(info).portfolio_max_ccns
@@ -757,6 +759,8 @@ NOT_NUMBERS = (
     re.compile(r"\bF\s\d{3,4}\b"),
     re.compile(r"\b(?i:tags?)\s+\d{3,4}\b"),
     re.compile(r"(?<!\$)\b(?=[0-9A-Z]*\d)[0-9A-Z]{6}\b"),  # a CCN: 015009, 01A193
+    # a chain, named by its CMS id, which is a number ("chain 88", "chain ID 373"): a name, not a count
+    re.compile(r"\bchain\s+(?:ID\s+)?#?\d+\b", re.IGNORECASE),
     # a bare year, but not a count of days or beds that happens to fall in 1900-2099 ("2041 days")
     re.compile(r"(?<![$\d.,\-\u2212])\b(?:19|20)\d{2}\b(?!\s*%|\.\d|,\d{3}|\s+(?:days?|beds?)\b)"),
 )
@@ -778,6 +782,31 @@ class WrittenNumber:
     dollar: bool
     thousands: bool
     percent: bool
+    after_decile: bool = False  # written as a decile's label: "decile 7", "deciles 1, 7 and 9"
+
+
+# "decile 7": one number right after "decile"
+ONE_DECILE = re.compile(r"\bdecile\s+$", re.IGNORECASE)
+# "deciles 1, 7 and 9", "deciles 1-3", "deciles 7 or 9": a list after "deciles", each number followed by its separator
+DECILE_LIST = re.compile(
+    r"\bdeciles\s+(?:\d+\s*(?:,\s*(?:(?:and|or)\s+)?|(?:and|or|to|through)\s+|[-\u2013]\s*))*$",
+    re.IGNORECASE,
+)
+LIST_GOES_ON = re.compile(
+    r"\s*(?:,\s*(?:(?:and|or)\s+)?|(?:and|or|to|through)\s+|[-\u2013]\s*)\d", re.IGNORECASE
+)
+
+
+def _decile_label(masked: str, start: int, end: int) -> bool:
+    """Whether the number at ``masked[start:end]`` is a decile's label, not a count: right after "decile", or in a
+    list after "deciles". After a comma it is a label only while the list goes on ("deciles 1, 7 and 9"), so "in
+    deciles 1 and 9, 7 facilities" reads the 7 as a count."""
+    before = masked[:start]
+    if ONE_DECILE.search(before):
+        return True
+    if DECILE_LIST.search(before) is None:
+        return False
+    return not before.rstrip().endswith(",") or bool(LIST_GOES_ON.match(masked, end))
 
 
 def written_numbers(text: str) -> list[WrittenNumber]:
@@ -797,6 +826,7 @@ def written_numbers(text: str) -> list[WrittenNumber]:
                 dollar=m.group("dollar") is not None,
                 thousands=m.group("k") is not None,
                 percent=m.group("pct") is not None,
+                after_decile=_decile_label(masked, m.start("int"), m.end()),
             )
         )
     return found
@@ -831,6 +861,23 @@ def _record_values(
     elif isinstance(value, list | tuple):
         for v in value:
             yield from _record_values(v, rules, name)
+
+
+def _record_keys(value: Any) -> set[float]:
+    """A record's integer mapping keys, at any depth: Agent 4's ``decile_counts`` {7: 2} keys decile 7. They back only
+    a number written as a decile's label ("decile 7"), never a count."""
+    found: set[float] = set()
+    if isinstance(value, BaseModel):
+        for field_name in type(value).model_fields:
+            found |= _record_keys(getattr(value, field_name))
+    elif isinstance(value, Mapping):
+        found |= {float(k) for k in value if isinstance(k, int) and not isinstance(k, bool)}
+        for v in value.values():
+            found |= _record_keys(v)
+    elif isinstance(value, list | tuple):
+        for v in value:
+            found |= _record_keys(v)
+    return found
 
 
 _PASSAGE_TAG = re.compile(r"^passage:[^:]+:[A-Z]+(\d+):")
@@ -946,6 +993,7 @@ def number_problems(output: Any, ledger: RecordLookup, rules: NumberRules) -> li
             scope = [i for i in dict.fromkeys(in_sentence + item_ids + top) if i in ledger]
             records = [r for r in (ledger.record_of(i) for i in scope) if r is not None]
             values = [vk for r in records for vk in _record_values(r, rules)]
+            keys = set().union(*(_record_keys(r) for r in records))
             counts = {
                 float(sum(1 for i in scope if i.split(":", 1)[0] == prefix))
                 for prefix in {i.split(":", 1)[0] for i in scope}
@@ -969,6 +1017,8 @@ def number_problems(output: Any, ledger: RecordLookup, rules: NumberRules) -> li
             for n in numbers:
                 plain = not (n.percent or n.thousands or n.dollar)
                 if any(_matches(n, v, k) for v, k in values):
+                    continue
+                if plain and n.after_decile and n.value in keys:
                     continue
                 if plain and (n.value in counts or n.value in constants):
                     continue

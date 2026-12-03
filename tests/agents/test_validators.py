@@ -36,7 +36,13 @@ from precursorintelligence.agents.runner import (
 )
 from precursorintelligence.agents.settings import AgentCfg, load_agents_settings
 from precursorintelligence.agents.testing import ScriptedChatModel, Step, answer, call_tool
-from precursorintelligence.agents.tools.evidence import FacilityScore, Penalty, Reason, TextRecord
+from precursorintelligence.agents.tools.evidence import (
+    FacilityScore,
+    Penalty,
+    PortfolioStats,
+    Reason,
+    TextRecord,
+)
 from precursorintelligence.common.config import ConfigError
 
 V, GOLD = "2026-10", "gold-20261015T000000Z"
@@ -441,6 +447,67 @@ def test_a_changed_number_fails(summary, found):
     (problem,) = b4(scored(summary))
     assert problem.startswith(
         f'summary says "{found}", which matches no number in the records it cites'
+    )
+
+
+def test_a_count_keyed_by_decile_states_the_decile():
+    # Agent 4: "decile 7: 2" rests on the portfolio record's decile_counts {7: 2}; string keys (states, chains) aren't
+    # read, and the decile must still be one the record keys
+    book = PortfolioStats(
+        evidence_id=f"portfolio:{V}:0123456789ab",
+        v=V,
+        gold_run_id=GOLD,
+        n_requested=3,
+        n_scored=3,
+        n_unscored=0,
+        unscored_ccns=[],
+        decile_counts={1: 0, 7: 2, 9: 1},
+        mean_p=0.1,
+        expected_facilities_with_event=0.3,
+        state_counts={"TX": 3},
+        chain_counts={},
+        top=[],
+    )
+    ids = [book.evidence_id]
+    assert (
+        number_problems(
+            Brief(summary="Decile 7 holds 2 of them.", evidence_ids=ids), ledger(book), NUMBERS
+        )
+        == []
+    )
+    (problem,) = number_problems(
+        Brief(summary="Decile 8 holds 2 of them.", evidence_ids=ids), ledger(book), NUMBERS
+    )
+    assert '"8"' in problem
+    # a key backs only a decile: "7 have no score" is wrong (none is unscored), however many sit in decile 7
+    (problem,) = number_problems(
+        Brief(summary="7 have no score.", evidence_ids=ids), ledger(book), NUMBERS
+    )
+    assert '"7"' in problem
+    listed = Brief(summary="Deciles 1, 7 and 9 hold them.", evidence_ids=ids)
+    assert number_problems(listed, ledger(book), NUMBERS) == []
+    # a count after a decile's label is a count (#179 review): "decile" takes one number, and after "deciles" a number
+    # that follows a comma is a label only while the list goes on
+    for count in (
+        "In decile 1, 7 facilities have a score.",
+        "In deciles 1 and 9, 7 facilities sit.",
+    ):
+        (problem,) = number_problems(Brief(summary=count, evidence_ids=ids), ledger(book), NUMBERS)
+        assert '"7"' in problem, count
+    for labels in (
+        "Deciles 1-9 hold them.",
+        "Deciles 1, 7, and 9 hold them.",
+        "Deciles 7 or 9 hold them.",
+    ):
+        assert (
+            number_problems(Brief(summary=labels, evidence_ids=ids), ledger(book), NUMBERS) == []
+        ), labels
+
+
+def test_a_chain_is_named_by_its_id_never_read_as_a_number():
+    # CMS chain IDs are numbers ("88"): a name, like a CCN or a deficiency tag
+    assert written_numbers("Chain 88 holds 3 of them; chain ID 373 holds 2.") == written_numbers(
+        "Chain holds 3 of them; chain ID holds 2."
     )
 
 

@@ -65,6 +65,12 @@ class InputsCfg(_Strict):
     portfolio_max_ccns: int = Field(ge=1)
 
 
+class PortfolioCfg(_Strict):
+    """Agent 4 (H2): the book's riskiest ``top_n`` are summarised from their cached Agent 1 briefs."""
+
+    top_n: int = Field(ge=1, le=50)
+
+
 class ToolsCfg(_Strict):
     timeout_s: float = Field(gt=0)
     subagent_timeout_s: float = Field(gt=0)  # a tool marked with runner.subagent_tool
@@ -131,6 +137,7 @@ class AgentsSettings(_Strict):
     agents: dict[str, AgentCfg]
     limits: LimitsCfg
     inputs: InputsCfg
+    portfolio: PortfolioCfg
     tools: ToolsCfg
     cost_control: CostControlCfg
     cache: CacheCfg

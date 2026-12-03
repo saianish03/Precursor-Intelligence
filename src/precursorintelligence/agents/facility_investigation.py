@@ -65,6 +65,16 @@ SECTIONS: dict[str, TextLimits] = {
     "Penalties": TextLimits(max_chars=800),
     "What to look at": TextLimits(max_chars=800),
 }
+SectionTitle = Literal["Recent citations", "Penalties", "What to look at"]
+"""The three titles, as the answer schema states them: a test keeps them in step with ``SECTIONS``."""
+
+
+class InvestigationSection(Section):
+    """A section of Agent 1's brief: its title one of the three."""
+
+    title: SectionTitle
+
+
 DEEPER: dict[QuestionType, tuple[str, TextLimits]] = {
     "citations": ("Recent citations", TextLimits(max_chars=2000)),
     "penalties": ("Penalties", TextLimits(max_chars=1400)),
@@ -102,7 +112,9 @@ class InvestigationBrief(AgentOutput):
     risk: Risk | None
     summary: str = Field(min_length=1)
     drivers: list[Driver] = Field(default_factory=list, max_length=MAX_DRIVERS)
-    sections: list[Section] = Field(default_factory=list)
+    # exactly the three, as the schema the model fills states (#175 review: required isn't non-empty, so `[]` would
+    # be the shortest legal answer); B7 still checks each appears once and its length
+    sections: list[InvestigationSection] = Field(min_length=3, max_length=3)
 
 
 _STRUCTURE = {
@@ -367,17 +379,17 @@ async def fallback_brief(inp: InvestigationInput, deps: RunDeps) -> Investigatio
         summary=summary,
         drivers=[Driver.from_reason(r) for r in reasons[:MAX_DRIVERS]],
         sections=[
-            Section(
+            InvestigationSection(
                 title="Recent citations",
                 body=_citations_body(citations),
                 evidence_ids=evidence_ids_of(citations),
             ),
-            Section(
+            InvestigationSection(
                 title="Penalties",
                 body=_penalties_body(penalties),
                 evidence_ids=evidence_ids_of(penalties),
             ),
-            Section(title="What to look at", body=look, evidence_ids=look_ids),
+            InvestigationSection(title="What to look at", body=look, evidence_ids=look_ids),
         ],
         evidence_ids=evidence_ids_of(
             [*([score] if score is not None else []), *reasons, *citations, *penalties]
@@ -408,6 +420,11 @@ def facility_investigation(
     )
 
 
+SERVED = facility_investigation()
+"""Agent 1 as the API serves it (K3), without Agent 2 until it runs on run_agent (F3). The brief endpoint runs this
+definition and Agent 4 reads its cached briefs under it (H2): one definition, so their cache keys can't drift apart."""
+
+
 # ----------------------------------------------------------------------------- one brief request, for every caller
 
 
@@ -415,8 +432,9 @@ def facility_investigation(
 class BriefRequest:
     """Everything ``run_agent`` takes for one Agent 1 brief: ``run_agent(runtime, r.definition, r.raw_input,
     data=r.data, tools=r.tools, request_id=...)``. K3's ``POST /facilities/{ccn}/brief`` and L11's pre-build build it
-    here (H2's ``get_facility_brief`` is to as well), so a pre-built brief sits under the very key a user request
-    reads; ``tests/backend/test_api_brief.py`` serves one through the endpoint as a cache hit."""
+    here, on ``SERVED`` (Agent 4's ``get_facility_brief`` reads under ``SERVED`` too), so a pre-built brief sits under
+    the very key a user request and Agent 4 read; ``tests/backend/test_api_brief.py`` serves one through the endpoint
+    as a cache hit, and ``tests/agents/test_prebuild.py`` reads one through ``get_facility_brief``."""
 
     definition: AgentDefinition[InvestigationInput, InvestigationBrief]
     raw_input: dict[str, str]
@@ -441,7 +459,7 @@ def brief_request(
     serves). With ``retriever`` (Agent 2) and its ``regulation`` tools, the corpus version in ``data`` joins the key:
     every caller must then pass them alike."""
     return BriefRequest(
-        definition=facility_investigation(retriever),
+        definition=SERVED if retriever is None else facility_investigation(retriever),
         raw_input={"ccn": ccn, "question_type": question_type},
         tools=InvestigationTools(evidence, ccn, regulation),
         data=data,

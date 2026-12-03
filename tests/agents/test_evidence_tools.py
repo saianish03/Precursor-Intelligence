@@ -101,6 +101,7 @@ def test_portfolio_counts(tools):
     assert stats.n_requested == 4  # duplicates count once
     assert stats.n_scored == 3
     assert stats.unscored_ccns == ["123456"]
+    assert stats.n_unscored == 1
     assert stats.decile_counts == {1: 1, 2: 0, 3: 1, 4: 0, 5: 1, 6: 0, 7: 0, 8: 0, 9: 0, 10: 0}
     assert stats.mean_p == pytest.approx((0.42 + 0.10 + 0.25) / 3)
     assert stats.expected_facilities_with_event == pytest.approx(0.77)
