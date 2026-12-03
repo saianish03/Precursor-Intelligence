@@ -212,6 +212,38 @@ def test_each_problem_in_a_combined_retry_entry_is_its_own_first_answer_problem(
     )
 
 
+def test_a_b_metric_fails_when_any_answer_had_its_checks_problem():
+    # used for a case the template answered (a fallback)
+    failures = ("B5: drivers[0] says raises", "B4: summary says 41%")
+    numbers = m.from_failures(m.Check("numeric_consistency"), failures)
+    assert numbers.problems == ("B4: summary says 41%",)
+    assert m.from_failures(m.Check("driver_direction"), failures).problems == (
+        "B5: drivers[0] says raises",
+    )
+    assert m.from_failures(m.Check("citation_validity"), failures).passed
+    assert m.from_failures(m.Check("quote_fidelity"), ()).passed
+
+
+def test_each_problem_in_a_combined_retry_entry_counts_against_its_metric():
+    combined = (
+        "The answer has 3 problems; fix them all:\n"
+        "1. B5: drivers[0] says raises\n2. B5: drivers[1] says lowers\n3. B4: summary says 41%"
+    )
+    assert m.from_failures(m.Check("driver_direction"), (combined,)).problems == (
+        "B5: drivers[0] says raises",
+        "B5: drivers[1] says lowers",
+    )
+    assert m.from_failures(m.Check("numeric_consistency"), (combined,)).problems == (
+        "B4: summary says 41%",
+    )
+    assert m.from_failures(m.Check("citation_validity"), (combined,)).passed
+
+
+def test_a_b_metric_fails_when_the_final_answer_still_fails_its_check():
+    final = m.Check("quote_fidelity", ("quote 0 is not in its passage",))
+    assert m.from_failures(final, ()).problems == ("final answer: quote 0 is not in its passage",)
+
+
 def test_summary_rates_and_targets():
     scores = {
         "c1": [Check("citation_validity"), Check("fallback_rate")],

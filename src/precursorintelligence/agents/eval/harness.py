@@ -4,7 +4,8 @@ every answer (J2) and writes a report.
 For each case: a fresh ``Runtime`` (an empty answer cache, so nothing is served from an earlier case), the case's
 recorded tool outputs as ``deps.tools`` (``suite.RecordedTools``), ``run_agent`` exactly as the API calls it, then
 the suite's metrics: the B checks on the final answer, the one a user sees, against the records the replay handed
-out, and ``first_answer_clean`` from the run's ``validation_failures`` (``metrics.first_answer``).
+out (for a case that fell back, also every problem the model's answers had: ``metrics.from_failures``), and
+``first_answer_clean`` from the run's ``validation_failures`` (``metrics.first_answer``).
 
 **Two model modes:**
 
@@ -182,6 +183,9 @@ def _score(
                 case.id,
                 c.metric,
             )
+    # a fallback: the retry didn't fix the model's answers, so their problems count (invented IDs fail B3)
+    if getattr(output, "fallback", False):
+        return [m.from_failures(c, failures) if c.metric in m.FROM_FAILURES else c for c in checks]
     return checks
 
 

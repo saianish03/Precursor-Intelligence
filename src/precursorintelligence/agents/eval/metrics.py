@@ -13,7 +13,9 @@ right:
 ``run_agent`` sends an answer that fails one back to the model once, then answers with the fallback template, so every
 answer a user sees passes them. These four score **the final answer**, the one a user sees: a number the model gets
 wrong first and fixes on the retry passes numeric consistency (a problem on the final answer means the run's checks
-and these disagree). How often the model needed the retry is reported, not gated (``first_answer_clean``), and how
+and these disagree). A case the template answered (a fallback) is the exception: the retry didn't fix the model's
+answers, so every problem they had counts against these four (``from_failures``), as invented evidence IDs must fail
+citation validity even though the template's answer passes. How often the model needed the retry is reported, not gated (``first_answer_clean``), and how
 often the retry failed too is the fallback rate. (#161: a live run had no fallback and every final answer valid, but
 6 of 42 first answers had a slip, each a different one, which the retry fixed.)
 
@@ -138,6 +140,21 @@ def first_answer(validation_failures: Iterable[str]) -> Check:
             if line.strip() and not COMBINED.match(line)
         ),
     )
+
+
+def from_failures(final: Check, validation_failures: Iterable[str]) -> Check:
+    """One of the four B metrics for a case the template answered: every problem the run's checks found on the model's
+    answers (each ``validation_failures`` entry starts with its check, ``"B4: ..."``), plus any problem ``final``
+    (the same check on the final answer) still finds, which should never happen."""
+    prefix = FROM_FAILURES[final.metric] + ":"
+    # an answer with several problems is one entry, "The answer has N problems; fix them all:\n1. B5: ...", so
+    # each of its numbered lines counts as its own problem
+    problems = (
+        re.sub(r"^\d+\. ", "", line) for f in validation_failures for line in f.splitlines()
+    )
+    during = tuple(p for p in problems if p.startswith(prefix))
+    after = tuple(f"final answer: {p}" for p in final.problems)
+    return Check(final.metric, during + after)
 
 
 def abstention(output: Any, should_abstain: bool) -> Check:

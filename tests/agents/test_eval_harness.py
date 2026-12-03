@@ -186,8 +186,11 @@ def test_fallback_answers_count_in_the_fallback_rate_and_the_models_misses():
     rep = report(results, facts)
     fallback = metric(rep, "fallback_rate")
     assert fallback["rate"] == 1.0 and not fallback["met"]
-    # the template's answers pass every check; the model's made-up citations show as first-answer slips
-    rest = {"citation_validity", "numeric_consistency", "driver_direction"}
+    # the retry didn't fix them: the model's made-up citations count against citation validity (#187 review),
+    # though the template's answers pass every check
+    citations = metric(rep, "citation_validity")
+    assert citations["rate"] == 0.0 and not citations["met"]
+    rest = {"numeric_consistency", "driver_direction"}
     assert all(row["met"] for row in rep["metrics"] if row["metric"] in rest)
     assert metric(rep, "first_answer_clean")["rate"] == 0.0
 
