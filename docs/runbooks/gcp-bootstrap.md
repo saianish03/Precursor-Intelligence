@@ -18,6 +18,7 @@ that holds the $300 trial credit. The project has no organisation, so Owner can 
 | `sa-tf-apply` | service account | Terraform `apply`. Project `editor`, `resourcemanager.projectIamAdmin`, `iam.securityAdmin` (step 6) and `logging.configWriter` (step 8), `objectAdmin` on the state bucket. Usable only by workflow runs on `dev` or `main` |
 | Workload identity pool `github`, provider `github-repo` | keyless CI login | Accepts only tokens from the repository `saianish03/Precursor-Intelligence` |
 | Budget `pi-trial-credit` | $300 | Alerts at about $25, $50, $100 and $150. It only sends emails and does not stop spending |
+| OAuth client `precursor-web` | `852874974077-rl836sptatj2dvug5fr1atvsclf3hblh.apps.googleusercontent.com` | Google sign-in for the app (ADR 0001, AGENTS_PLAN M3). Created by hand in the console (Google Auth Platform), 2026-12-02: consent screen External in Testing mode, the team as test users; Web application with JavaScript origins `https://precursor-api-852874974077.us-central1.run.app` and `http://localhost:5173`, no redirect URIs. The ID is public: it is the repo variable `GOOGLE_OAUTH_CLIENT_ID` (CD) and `api_oauth_client_id` (Terraform). The client secret is unused |
 
 Team access: the four teammates are `roles/editor`; a second Owner was invited (an invitee must accept by
 email). Emails are kept out of the repository.

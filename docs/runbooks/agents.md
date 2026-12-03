@@ -67,12 +67,17 @@ without `main-`); `.../api:<sha>` → `--ref dev`. Once `dev` is fast-forwarded 
 - **Before the first deploy**, in this order (`infra/README.md`, "The API: first apply"):
   1. the allowlist secret's first version (section 3, step 2). `api-email-allowlist` has no version until then, and
      the service reads it at `version = "latest"`, so a revision created before it exists fails to start;
-  2. the one-line PR that sets `api_image_tag` **and** `api_oauth_client_id` (required together), and its apply, which
-     creates the service;
-  3. the apply of this workflow's Terraform (`sa-api-deployer` and its grants). The `run.developer` grant is on the
-     service itself, so it only exists once the service does: if this PR's apply ran first, the next apply after step 2
+  2. the repository variable `GOOGLE_OAUTH_CLIENT_ID` (Settings → Secrets and variables → Actions → Variables; a
+     variable, not a secret: the client ID is public), set by Nishanth or another repo admin once the OAuth client
+     exists, to the same value as `api_oauth_client_id`. CD passes it to the React build as `VITE_GOOGLE_CLIENT_ID`;
+     an `api:<sha>` built without it can't start Google sign-in, and CD warns. Tags are immutable and a rerun of a
+     published sha builds nothing, so the image to deploy must come from a merge after the variable is set;
+  3. the one-line PR that sets `api_image_tag` (an image from after step 2) **and** `api_oauth_client_id` (required
+     together), and its apply, which creates the service;
+  4. the apply of this workflow's Terraform (`sa-api-deployer` and its grants). The `run.developer` grant is on the
+     service itself, so it only exists once the service does: if this PR's apply ran first, the next apply after step 3
      adds it;
-  4. then `deploy-api.yml`.
+  5. then `deploy-api.yml`.
 - **After the first deploy, look at what gcloud left on the revision template:**
   ```bash
   gcloud run services describe $SERVICE --project $PROJECT --region $REGION \
@@ -238,7 +243,8 @@ stay in Cloud Logging (30 days by default).
 ## 7. Troubleshooting
 | Symptom | Cause | Do |
 |---|---|---|
-| Every signed-in call is 401 | the OAuth client ID on the service isn't the one the React build uses | compare `PI_API_OAUTH_CLIENT_ID` (`variables.tf`, `api_oauth_client_id`) with the build's `VITE_GOOGLE_CLIENT_ID` |
+| Every signed-in call is 401 | the OAuth client ID on the service isn't the one the React build uses | compare `PI_API_OAUTH_CLIENT_ID` (`variables.tf`, `api_oauth_client_id`) with the build's `VITE_GOOGLE_CLIENT_ID` (CD takes it from the repository variable `GOOGLE_OAUTH_CLIENT_ID`) |
+| The sign-in screen says "no client ID is configured for this build" | the image was built without the client ID (CD's build step warned) | set `GOOGLE_OAUTH_CLIENT_ID` (section 1, "Before the first deploy"), then deploy an image from a later merge |
 | A user gets 403 | not on the allowlist, or the revision predates the new value | section 3 |
 | 429 for everyone | the day's run cap or spend stop is reached (UTC day) | section 6 for the counter; section 4 to raise it, or wait for 00:00 UTC |
 | 503 on LLM calls | the daily counter can't be reached or kept losing the race (D3), or Google's sign-in certificates can't be fetched | the `severity>=ERROR` logs (section 5); a burst is throttled by GCS's one write a second per object |

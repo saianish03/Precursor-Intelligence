@@ -60,7 +60,10 @@ files: if a record's fields change, rebuild them the same way, or the golden fil
 ## Agent 2 (Regulatory Evidence Retriever): what its port adds
 
 `evidence_retriever/golden.yaml` is G5's set, scored today by `agents/retriever_eval.py` (BM25 alone, or the fallback
-answer). Agent 2 isn't on `run_agent` yet, so it has no suite here. Once Aakash ports it, the port adds:
+answer). It loads the corpus version the golden set pins (`corpus_version`, read from
+`agents/corpus/<corpus_version>/`), not the one `_current.json` points at: every new CMS month makes a new version
+(the passages carry their `valid_to_vintage`) even when no wording changed, and a new month must not fail the eval.
+Re-pin only to check the set against a newer corpus, after `check_against_corpus` passes on it. Agent 2 isn't on `run_agent` yet, so it has no suite here. Once Aakash ports it, the port adds:
 
 1. **`suites/evidence_retriever.py`**, scored on citation validity, quote fidelity, abstention and the fallback rate.
    Its quotes cite passages by `evidence_id` and are marked `VERBATIM`, so B6 checks them as for any agent.

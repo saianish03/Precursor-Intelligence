@@ -69,7 +69,9 @@ service is behind `var.api_image_tag` (null: no service), and it comes up in two
 2. **By hand, before the second merge** (project owner or an Editor):
    - `run.googleapis.com` and `aiplatform.googleapis.com` enabled (L4, `gcp-bootstrap.md` step 1);
    - the allowlist's value added (`gcp-bootstrap.md`, "Secret values");
-   - CD has pushed an `api:<sha>` image (L8), checked with
+   - the repository variable `GOOGLE_OAUTH_CLIENT_ID` set to the OAuth client ID (Nishanth or another repo admin, once
+     the client exists; `docs/runbooks/agents.md`, section 1), so CD bakes it into the React build;
+   - CD has pushed an `api:<sha>` image (L8) from a merge after that variable was set, checked with
      `gcloud artifacts docker images list us-central1-docker.pkg.dev/precursor-intel-mlops/precursor/api --include-tags`.
 3. **A one-line PR** sets the defaults of `api_image_tag` (that sha) and `api_oauth_client_id` (the OAuth client ID,
    not a secret) in `variables.tf`. Its plan adds the service and its `allUsers` invoker binding, nothing else; the

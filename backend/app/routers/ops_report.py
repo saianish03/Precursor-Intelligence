@@ -24,7 +24,7 @@ from ..errors import ApiError
 from ..evidence import evidence_of
 from ..llm import run_llm
 from ..schemas.agents import OpsReportBody
-from .data import _data_as_of
+from ..schemas.data import DataAsOf
 
 router = APIRouter(tags=["agents"])
 
@@ -46,4 +46,4 @@ async def ops_report(request: Request) -> OpsReportBody:
     runtime = await request.app.state.runtime.get()
     tools = OpsTools(source, timeout_s=runtime.settings.tools.timeout_s)
     outcome = await run_llm(request, AGENT, {}, data=evidence.data, tools=tools)
-    return OpsReportBody.of(outcome.output, _data_as_of(source.manifest))
+    return OpsReportBody.of(outcome.output, DataAsOf.of(source.manifest))
