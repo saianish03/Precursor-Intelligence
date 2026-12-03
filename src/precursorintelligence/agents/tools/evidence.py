@@ -121,6 +121,7 @@ class Chain(Record):
 class PortfolioStats(Record):
     n_requested: int
     n_scored: int
+    n_unscored: int
     unscored_ccns: list[str]
     decile_counts: dict[int, int]  # every decile 1-10, 1 = the riskiest tenth of the month
     mean_p: float | None
@@ -167,6 +168,16 @@ class EvidenceTools:
         self._timeout_s = timeout_s
         m = source.manifest
         self._v, self._gold_run_id = m.v, m.gold_run_id
+
+    @property
+    def v(self) -> str:
+        """The month of the evidence: what every record is stamped with."""
+        return self._v
+
+    @property
+    def gold_run_id(self) -> str:
+        """The gold run the month's evidence was built from (E4): what every record is stamped with."""
+        return self._gold_run_id
 
     async def get_facility_score(self, ccn: str) -> FacilityScore | None:
         """The facility's calibrated probability, percentile and decile, or None when it was not scored."""
@@ -299,6 +310,7 @@ class EvidenceTools:
         return PortfolioStats(
             n_requested=len(book),
             n_scored=scores.height,
+            n_unscored=len(book) - len(scored),
             unscored_ccns=[c for c in book if c not in scored],
             decile_counts={d: int(deciles.get(d, 0)) for d in DECILES},
             mean_p=float(scores["p"].mean()) if scores.height else None,  # type: ignore[arg-type]

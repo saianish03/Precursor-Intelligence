@@ -20,7 +20,14 @@ included, C3) plus that case's worst case must stay within ``cap_usd``. The wors
 can make (1, or 1 + ``max_subagent_calls`` for an agent that calls Agent 2). If it wouldn't, the harness stops:
 that case and the rest are reported as not run, and the report fails. So a live run can never spend more than the cap.
 
-**The report** passes when every case ran with no error and every metric meets its target
+**Case expectations.** A case may carry ``expect`` (``suite.Expect``): whether the template answered, and the
+run's ``validation_failures`` exactly. It is checked on every case that answered, offline and live alike, and a case
+that misses it fails the report on its own, whatever the metrics say. The report lists each miss under
+``expectations_unmet`` (the case, the field, what was expected and what the run did), which J4's version check also
+reads. It is how an injection case fails: a planted instruction the model followed and then fixed on the retry
+passes every metric.
+
+**The report** passes when every case ran with no error, met its expectations and every metric meets its target
 (``configs/agents_eval.yaml``). It is written as JSON and as a short Markdown summary; when ``MLFLOW_TRACKING_URI``
 is set and ``mlflow`` is installed, its metrics and both files are also logged to MLflow (traces come with C1). That
 is for laptop runs: a GitHub runner can't reach the VM's MLflow, so a live run's record is the llm-eval workflow's
@@ -125,6 +132,8 @@ class CaseResult:
     validation_failures: tuple[str, ...] = ()
     error: str | None = None
     output: dict[str, Any] | None = None
+    # the case's ``expect`` the run missed (``suite.Expect.unmet``)
+    unmet: list[dict[str, Any]] = field(default_factory=list)
 
 
 class _Failures(RunHooks):
@@ -317,6 +326,11 @@ async def _run_case(
         cost_usd=(await counter.usage(day)).cost_usd - before,
         validation_failures=outcome.validation_failures,
         output=outcome.output.model_dump(mode="json"),
+        unmet=case.expect.unmet(
+            fallback=outcome.fallback, validation_failures=outcome.validation_failures
+        )
+        if case.expect is not None
+        else [],
     )
 
 
@@ -373,6 +387,7 @@ def build_report(
     errors = [r.id for r in results if r.outcome == "error"]
     not_run = [r.id for r in results if r.outcome == "not_run"]
     missed = [s.metric for s in summary if not s.met]
+    unmet = [{"id": r.id, **u} for r in results for u in r.unmet]
     return {
         **facts,
         "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -383,7 +398,8 @@ def build_report(
         "errors": errors,
         "not_run": not_run,
         "targets_missed": missed,
-        "passed": not (errors or not_run or missed),
+        "expectations_unmet": unmet,
+        "passed": not (errors or not_run or missed or unmet),
         "metrics": [
             {
                 "metric": s.metric,
@@ -432,7 +448,24 @@ def markdown(report: dict[str, Any]) -> str:
         lines += ["", f"Errors: {', '.join(report['errors'])}"]
     if report["not_run"]:
         lines += ["", f"Not run (the cost cap): {', '.join(report['not_run'])}"]
+    if unmet := report.get("expectations_unmet"):
+        lines += [
+            "",
+            "Case expectations not met (each fails the run):",
+            "",
+            "| Case | Check | Expected | Got |",
+            "|---|---|---|---|",
+        ]
+        for u in unmet:
+            lines.append(
+                f"| {u['id']} | {u['check']} | {_cell(u['expected'])} | {_cell(u['got'])} |"
+            )
     return "\n".join(lines) + "\n"
+
+
+def _cell(value: Any) -> str:
+    """A value in a Markdown table cell: JSON (always one line), with its pipes escaped."""
+    return json.dumps(value, ensure_ascii=False).replace("|", "\\|")
 
 
 def write_report(report: dict[str, Any], out_dir: Path) -> tuple[Path, Path]:
