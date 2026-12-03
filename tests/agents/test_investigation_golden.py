@@ -81,7 +81,7 @@ def test_the_long_history_case_is_longer_than_a_fallback_section_lists():
 def test_the_golden_set_passes_offline(method):
     rep = run(method=method)
     assert rep["passed"], markdown(rep)
-    assert rep["prompt_version"] == 1 and rep["mode"] == "offline"
+    assert rep["prompt_version"] == 2 and rep["mode"] == "offline"
     assert {row["metric"] for row in rep["metrics"]} == set(SUITE.metrics)
 
 

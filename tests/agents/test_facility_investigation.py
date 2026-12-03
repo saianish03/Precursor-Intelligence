@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import get_args
 
 import pytest
@@ -11,9 +12,11 @@ from pydantic import ValidationError
 from precursorintelligence.agents.errors import ModelRetry
 from precursorintelligence.agents.facility_investigation import (
     AGENT,
+    DEEPER,
     MAX_LOWERS,
     MAX_RAISES,
     SECTIONS,
+    SUMMARY,
     InvestigationBrief,
     InvestigationInput,
     QuestionType,
@@ -291,8 +294,41 @@ def test_the_other_sections_stay_short_when_one_is_asked_about():
 # ----------------------------------------------------------------------------- F2: the prompt
 
 
-def test_the_prompt_loads_at_version_1():
-    assert load_prompt(AGENT).version == 1
+def test_the_prompt_loads_at_version_2():
+    assert load_prompt(AGENT).version == 2
+
+
+def test_the_prompt_says_the_tools_take_no_ccn_and_what_is_already_given():
+    text = load_prompt(AGENT).instructions
+    assert "for the CCN" not in text
+    assert "already in the evidence block" in text
+
+
+def test_the_prompt_states_the_section_limits_the_checks_use():
+    text = load_prompt(AGENT).instructions
+    for title, limits in [*SECTIONS.items(), *DEEPER.values()]:
+        assert re.search(rf"\b{limits.max_chars}\b", text), title
+
+
+def _schema_names(schema: object) -> set[str]:
+    """Every property name in a JSON schema, at any depth."""
+    if isinstance(schema, list):
+        return set().union(*(_schema_names(s) for s in schema)) if schema else set()
+    if not isinstance(schema, dict):
+        return set()
+    names = set(schema.get("properties", {}))
+    return names.union(*(_schema_names(v) for v in schema.values()))
+
+
+def test_the_prompt_shows_the_exact_answer_shape():
+    # json_schema's tool phase is unconstrained: the model's first answer parses only if it knows the exact shape;
+    # one that doesn't goes to the constrained call, where gpt-oss padded with whitespace live (#161)
+    text = load_prompt(AGENT).instructions
+    for name in _schema_names(_output_schema(InvestigationBrief)):
+        assert f'"{name}"' in text, name
+    for title in SECTIONS:
+        assert f'"title": "{title}"' in text, title
+    assert re.search(rf"\b{SUMMARY.max_chars}\b", text)
 
 
 def test_the_prompt_says_decile_1_is_the_riskiest():
