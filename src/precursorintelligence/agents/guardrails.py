@@ -828,9 +828,10 @@ def _record_values(
             yield from _record_values(v, rules, name)
 
 
-def _record_text_numbers(record: Any, rules: NumberRules) -> set[float]:
-    """The numbers written in a record's own text fields (a passage's "42 CFR 483.25", a label's "36 months")."""
-    found: set[float] = set()
+def _record_text_numbers(record: Any, rules: NumberRules) -> set[tuple[float, bool]]:
+    """The numbers written in a record's own text fields (a passage's "42 CFR 483.25", a label's "36 months"), each
+    with whether it was written as a percent (F0759's "5 percent")."""
+    found: set[tuple[float, bool]] = set()
     if isinstance(record, BaseModel):
         for field_name in type(record).model_fields:
             value = getattr(record, field_name)
@@ -839,7 +840,7 @@ def _record_text_numbers(record: Any, rules: NumberRules) -> set[float]:
                 and field_name not in rules.fields
                 and field_name != "evidence_id"
             ):
-                found |= {n.value for n in written_numbers(value)}
+                found |= {(n.value, n.percent) for n in written_numbers(value)}
     return found
 
 
@@ -905,7 +906,8 @@ def number_problems(output: Any, ledger: RecordLookup, rules: NumberRules) -> li
     - a constant the product states (the 12-month horizon).
 
     A number written in a record's own text (a passage's "42 CFR 483.25") counts only for a record **cited in the same
-    sentence**: a long passage holds many numbers. A cited record's ``label`` is our own wording, so its numbers
+    sentence**: a long passage holds many numbers. A percent written so in the text (F0759's "5 percent", or "5%")
+    grounds that exact percent, with no rounding; a plain number in the text grounds no percent. A cited record's ``label`` is our own wording, so its numbers
     (the "36" of "... in the last 36 months") count wherever the record is cited. Not read as numbers: evidence IDs,
     dates and months (with or without a year), bare years, CCNs and deficiency tags; numbers written as words
     aren't checked. An ID no tool returned is left to validator 1.
@@ -933,9 +935,14 @@ def number_problems(output: Any, ledger: RecordLookup, rules: NumberRules) -> li
                 for prefix in {i.split(":", 1)[0] for i in scope}
             }
             texts: set[float] = set()
+            # the text's percents: a written "5 percent" may match only these
+            text_percents: set[float] = set()
             for i in dict.fromkeys(in_sentence):
                 if i in ledger:
-                    texts |= _record_text_numbers(ledger.record_of(i), rules)
+                    for value, percent in _record_text_numbers(ledger.record_of(i), rules):
+                        texts.add(value)
+                        if percent:
+                            text_percents.add(value)
             for r in records:
                 # a cited record's label is our own wording ("... in the last 36 months"), so its numbers count
                 # wherever the record is cited, paraphrased or not
@@ -949,6 +956,8 @@ def number_problems(output: Any, ledger: RecordLookup, rules: NumberRules) -> li
                 if plain and (n.value in counts or n.value in constants):
                     continue
                 if not (n.percent or n.thousands) and n.value in texts:
+                    continue
+                if n.percent and not n.thousands and n.value in text_percents:
                     continue
                 if not scope:
                     problems.append(

@@ -522,6 +522,52 @@ def test_a_number_only_in_an_uncited_passage_fails():
     assert all("matches no number" in p for p in problems)
 
 
+F759 = TextRecord(  # F0759's real sentence, quoted by er-009 and er-036 in the live run (#164)
+    evidence_id="passage:cms_tag:F0759:2021-01",
+    text="Ensure medication error rates are not 5 percent or greater.",
+)
+F759_SIGN = TextRecord(  # the same rule written with a percent sign
+    evidence_id="passage:cms_tag:F0759:2025-04",
+    text="Ensure medication error rates are not 5% or greater.",
+)
+
+
+def claimed(text: str, *ids: str) -> Claims:
+    return Claims(claims=[Claim(claim=text, evidence_ids=list(ids))], evidence_ids=list(ids))
+
+
+@pytest.mark.parametrize(
+    ("record", "written"),
+    [(F759, "5 percent"), (F759, "5%"), (F759_SIGN, "5 percent"), (F759_SIGN, "5%")],
+)
+def test_a_percent_in_a_passage_counts_for_a_sentence_that_cites_it(record, written):
+    out = claimed(f"Medication error rates must stay under {written}.", record.evidence_id)
+    assert b4(out, record) == []  # no B4 line, so no retry
+
+
+def test_a_percent_from_a_cited_passage_is_exact_and_plain_numbers_ground_no_percent():
+    for written in ("7 percent", "5.4%", "6%"):  # made up, or rounded: text numbers have no slack
+        (problem,) = b4(claimed(f"Error rates must stay under {written}.", F759.evidence_id), F759)
+        assert problem.startswith(f'claims[0].claim says "{written}", which matches no number')
+    plain = TextRecord(evidence_id="passage:cms_tag:F0760:2021-01", text="See 5 residents.")
+    (problem,) = b4(claimed("Under 5 percent.", plain.evidence_id), plain)
+    assert '"5 percent"' in problem
+
+
+def test_a_percent_only_in_an_uncited_passage_or_one_cited_by_the_section_fails():
+    # F0759 was returned (in the ledger), but the sentence cites F0689
+    (problem,) = b4(claimed("Under 5 percent.", F689.evidence_id), F689, F759)
+    assert '"5 percent"' in problem
+    section = Section(
+        title="Why",
+        body="The rule is clear. Error rates must stay under 5 percent.",
+        evidence_ids=[F759.evidence_id],
+    )
+    out = Claims(claims=[], sections=[section], evidence_ids=[F759.evidence_id])
+    (problem,) = b4(out, F759)
+    assert '"5 percent"' in problem and "matches no number" in problem
+
+
 def test_a_missing_or_broken_numbers_file_is_a_service_error_never_no_checks(tmp_path, monkeypatch):
     with pytest.raises(ConfigError, match="not found"):
         load_number_rules(tmp_path / "missing.yaml")
