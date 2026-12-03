@@ -705,6 +705,12 @@ resource "google_cloud_run_v2_service" "api" {
         name  = "PI_API_ENV"
         value = "prod"
       }
+      # The spans (C1, agents/tracing.py) go to Cloud Trace; the file's default, none, sends nothing. sa-api has
+      # roles/cloudtrace.agent (api_runtime, above).
+      env {
+        name  = "PI_AGENTS_TRACE_EXPORTER"
+        value = "cloud_trace"
+      }
 
       # backend/app/settings.py: the app doesn't start without both.
       env {
