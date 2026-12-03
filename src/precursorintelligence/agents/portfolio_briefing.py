@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from dataclasses import dataclass
 from typing import Annotated, Any
 
@@ -27,7 +28,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .errors import ModelRetry
 from .facility_investigation import SERVED, InvestigationBrief, InvestigationInput, Risk
-from .guardrails import FROM_EVIDENCE, CcnBook, TextLimits, structure
+from .guardrails import FROM_EVIDENCE, CcnBook, TextLimits, model_written_text, structure
 from .ledger import EvidenceLedger, prose_evidence_ids
 from .outputs import AgentOutput, Driver, Section
 from .runner import AgentDefinition, RunDeps, build_cache_key
@@ -57,6 +58,11 @@ SECTIONS: dict[str, TextLimits] = {
     "Chains": TextLimits(max_chars=800),
 }
 SUMMARY = TextLimits(min_chars=20, max_chars=800)
+
+CHAIN_NAMED = re.compile(
+    r"\bchain\s+(?:ID\s+)?#?([A-Za-z0-9_.-]*\d[A-Za-z0-9_.-]*)\b", re.IGNORECASE
+)
+"""A chain named in the text by its id ("chain 88", "chain C1"): an id holds a digit, so "chain roll-up" isn't one."""
 
 
 # ----------------------------------------------------------------------------- H2: a cached Agent 1 brief
@@ -187,7 +193,9 @@ class ExecutiveBrief(AgentOutput):
     chains: Annotated[list[ChainFact], FROM_EVIDENCE] = []
     top: Annotated[list[TopFacility], FROM_EVIDENCE] = []
     summary: str
-    sections: list[Section] = []
+    # exactly the three, as the schema the model fills states: required isn't non-empty (#175), and B7 still checks
+    # each title appears once and its length
+    sections: list[Section] = Field(min_length=3, max_length=3)
 
 
 def brief_facts(
@@ -294,6 +302,15 @@ def check_cites(output: ExecutiveBrief, deps: RunDeps) -> None:
         problems.append(
             f"{nested} are inside a facility's cached brief, not records of this run: cite the brief "
             "(brief:<ccn>:<v>) instead"
+        )
+    # B4 never reads "chain 88" as a number (it is a name), so a chain the text names must be one of the book's
+    stats = [r for i in cited if isinstance(r := deps.ledger.record_of(i), PortfolioStats)]
+    book_chains = {c for r in stats for c in r.chain_counts}
+    text = " ".join(t for _, t in model_written_text(output))
+    if unknown := sorted({c for c in CHAIN_NAMED.findall(text) if c not in book_chains}):
+        problems.append(
+            f"the text names {', '.join('chain ' + c for c in unknown)}, which isn't among the book's chains "
+            f"({', '.join(sorted(book_chains)) or 'none'})"
         )
     if problems:
         raise ModelRetry("Cite the records the text rests on: " + "; ".join(problems) + ".")

@@ -486,6 +486,22 @@ def test_a_count_keyed_by_decile_states_the_decile():
     assert '"7"' in problem
     listed = Brief(summary="Deciles 1, 7 and 9 hold them.", evidence_ids=ids)
     assert number_problems(listed, ledger(book), NUMBERS) == []
+    # a count after a decile's label is a count (#179 review): "decile" takes one number, and after "deciles" a number
+    # that follows a comma is a label only while the list goes on
+    for count in (
+        "In decile 1, 7 facilities have a score.",
+        "In deciles 1 and 9, 7 facilities sit.",
+    ):
+        (problem,) = number_problems(Brief(summary=count, evidence_ids=ids), ledger(book), NUMBERS)
+        assert '"7"' in problem, count
+    for labels in (
+        "Deciles 1-9 hold them.",
+        "Deciles 1, 7, and 9 hold them.",
+        "Deciles 7 or 9 hold them.",
+    ):
+        assert (
+            number_problems(Brief(summary=labels, evidence_ids=ids), ledger(book), NUMBERS) == []
+        ), labels
 
 
 def test_a_chain_is_named_by_its_id_never_read_as_a_number():

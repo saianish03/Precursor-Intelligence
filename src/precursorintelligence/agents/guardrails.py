@@ -780,9 +780,28 @@ class WrittenNumber:
     after_decile: bool = False  # written as a decile's label: "decile 7", "deciles 1, 7 and 9"
 
 
-AFTER_DECILE = re.compile(
-    r"\bdeciles?\s+(?:\d+\s*(?:,|and|or|to|through|-|\u2013)\s*)*$", re.IGNORECASE
+# "decile 7": one number right after "decile"
+ONE_DECILE = re.compile(r"\bdecile\s+$", re.IGNORECASE)
+# "deciles 1, 7 and 9", "deciles 1-3", "deciles 7 or 9": a list after "deciles", each number followed by its separator
+DECILE_LIST = re.compile(
+    r"\bdeciles\s+(?:\d+\s*(?:,\s*(?:(?:and|or)\s+)?|(?:and|or|to|through)\s+|[-\u2013]\s*))*$",
+    re.IGNORECASE,
 )
+LIST_GOES_ON = re.compile(
+    r"\s*(?:,\s*(?:(?:and|or)\s+)?|(?:and|or|to|through)\s+|[-\u2013]\s*)\d", re.IGNORECASE
+)
+
+
+def _decile_label(masked: str, start: int, end: int) -> bool:
+    """Whether the number at ``masked[start:end]`` is a decile's label, not a count: right after "decile", or in a
+    list after "deciles". After a comma it is a label only while the list goes on ("deciles 1, 7 and 9"), so "in
+    deciles 1 and 9, 7 facilities" reads the 7 as a count."""
+    before = masked[:start]
+    if ONE_DECILE.search(before):
+        return True
+    if DECILE_LIST.search(before) is None:
+        return False
+    return not before.rstrip().endswith(",") or bool(LIST_GOES_ON.match(masked, end))
 
 
 def written_numbers(text: str) -> list[WrittenNumber]:
@@ -802,7 +821,7 @@ def written_numbers(text: str) -> list[WrittenNumber]:
                 dollar=m.group("dollar") is not None,
                 thousands=m.group("k") is not None,
                 percent=m.group("pct") is not None,
-                after_decile=bool(AFTER_DECILE.search(masked[: m.start("int")])),
+                after_decile=_decile_label(masked, m.start("int"), m.end()),
             )
         )
     return found
