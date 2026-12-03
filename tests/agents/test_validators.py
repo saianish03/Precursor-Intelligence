@@ -479,6 +479,20 @@ def test_a_count_keyed_by_decile_states_the_decile():
         Brief(summary="Decile 8 holds 2 of them.", evidence_ids=ids), ledger(book), NUMBERS
     )
     assert '"8"' in problem
+    # a key backs only a decile: "7 have no score" is wrong (none is unscored), however many sit in decile 7
+    (problem,) = number_problems(
+        Brief(summary="7 have no score.", evidence_ids=ids), ledger(book), NUMBERS
+    )
+    assert '"7"' in problem
+    listed = Brief(summary="Deciles 1, 7 and 9 hold them.", evidence_ids=ids)
+    assert number_problems(listed, ledger(book), NUMBERS) == []
+
+
+def test_a_chain_is_named_by_its_id_never_read_as_a_number():
+    # CMS chain IDs are numbers ("88"): a name, like a CCN or a deficiency tag
+    assert written_numbers("Chain 88 holds 3 of them; chain ID 373 holds 2.") == written_numbers(
+        "Chain holds 3 of them; chain ID holds 2."
+    )
 
 
 def test_dollars_and_counts_match_their_records():

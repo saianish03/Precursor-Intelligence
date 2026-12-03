@@ -141,7 +141,9 @@ def _check_question(v: str, info: ValidationInfo) -> str:
 
 
 def _check_book(v: list[str], info: ValidationInfo) -> list[str]:
-    unique = list(dict.fromkeys(v))  # a CCN listed twice counts once
+    unique = sorted(
+        set(v)
+    )  # a CCN listed twice counts once; in order, so a book's order doesn't change its answer
     if not unique:
         raise ValueError("the portfolio has no CCNs")
     limit = _limits(info).portfolio_max_ccns
@@ -752,6 +754,8 @@ NOT_NUMBERS = (
     re.compile(rf"\b\d{{1,2}}\s+(?:{_MONTHS})\.?,?\s+\d{{4}}\b", re.IGNORECASE),  # 4 March 2025
     re.compile(r"\b[FK]\d{3,4}\b"),  # a deficiency tag: F689, F0689, K0012
     re.compile(r"(?<!\$)\b(?=[0-9A-Z]*\d)[0-9A-Z]{6}\b"),  # a CCN: 015009, 01A193
+    # a chain, named by its CMS id, which is a number ("chain 88", "chain ID 373"): a name, not a count
+    re.compile(r"\bchain\s+(?:ID\s+)?#?\d+\b", re.IGNORECASE),
     # a bare year, but not a count of days or beds that happens to fall in 1900-2099 ("2041 days")
     re.compile(r"(?<![$\d.,\-\u2212])\b(?:19|20)\d{2}\b(?!\s*%|\.\d|,\d{3}|\s+(?:days?|beds?)\b)"),
 )
@@ -773,6 +777,12 @@ class WrittenNumber:
     dollar: bool
     thousands: bool
     percent: bool
+    after_decile: bool = False  # written as a decile's label: "decile 7", "deciles 1, 7 and 9"
+
+
+AFTER_DECILE = re.compile(
+    r"\bdeciles?\s+(?:\d+\s*(?:,|and|or|to|through|-|\u2013)\s*)*$", re.IGNORECASE
+)
 
 
 def written_numbers(text: str) -> list[WrittenNumber]:
@@ -792,6 +802,7 @@ def written_numbers(text: str) -> list[WrittenNumber]:
                 dollar=m.group("dollar") is not None,
                 thousands=m.group("k") is not None,
                 percent=m.group("pct") is not None,
+                after_decile=bool(AFTER_DECILE.search(masked[: m.start("int")])),
             )
         )
     return found
@@ -803,8 +814,7 @@ def _record_values(
     """Every numeric value in a record, with its kind: its number fields at any depth, and a string field the rules
     list (``feature_value``), read with the same parser as the model's text: "62%" is the share 0.62 of
     ``percent_kind``, "$251,640" is dollars, "-853" and "0.80\u00d7" are numbers of the field's kind, "AL" is none.
-    A mapping's integer keys are values too (a count per decile states its decile). The ``ignored_fields`` (a
-    reason's ``rank``, a ``model_version``), dates and booleans are never values."""
+    The ``ignored_fields`` (a reason's ``rank``, a ``model_version``), dates and booleans are never values."""
     if isinstance(value, bool):
         return
     if isinstance(value, int | float):
@@ -822,14 +832,28 @@ def _record_values(
             if field_name not in rules.ignored_fields:
                 yield from _record_values(getattr(value, field_name), rules, field_name)
     elif isinstance(value, Mapping):
-        for k, v in value.items():
-            # a count keyed by a number states that number too: Agent 4's decile_counts {7: 2} is "decile 7: 2"
-            if isinstance(k, int) and not isinstance(k, bool):
-                yield float(k), rules.kind(name, k)
+        for v in value.values():
             yield from _record_values(v, rules, name)
     elif isinstance(value, list | tuple):
         for v in value:
             yield from _record_values(v, rules, name)
+
+
+def _record_keys(value: Any) -> set[float]:
+    """A record's integer mapping keys, at any depth: Agent 4's ``decile_counts`` {7: 2} keys decile 7. They back only
+    a number written as a decile's label ("decile 7"), never a count."""
+    found: set[float] = set()
+    if isinstance(value, BaseModel):
+        for field_name in type(value).model_fields:
+            found |= _record_keys(getattr(value, field_name))
+    elif isinstance(value, Mapping):
+        found |= {float(k) for k in value if isinstance(k, int) and not isinstance(k, bool)}
+        for v in value.values():
+            found |= _record_keys(v)
+    elif isinstance(value, list | tuple):
+        for v in value:
+            found |= _record_keys(v)
+    return found
 
 
 def _record_text_numbers(record: Any, rules: NumberRules) -> set[float]:
@@ -932,6 +956,7 @@ def number_problems(output: Any, ledger: RecordLookup, rules: NumberRules) -> li
             scope = [i for i in dict.fromkeys(in_sentence + item_ids + top) if i in ledger]
             records = [r for r in (ledger.record_of(i) for i in scope) if r is not None]
             values = [vk for r in records for vk in _record_values(r, rules)]
+            keys = set().union(*(_record_keys(r) for r in records))
             counts = {
                 float(sum(1 for i in scope if i.split(":", 1)[0] == prefix))
                 for prefix in {i.split(":", 1)[0] for i in scope}
@@ -949,6 +974,8 @@ def number_problems(output: Any, ledger: RecordLookup, rules: NumberRules) -> li
             for n in numbers:
                 plain = not (n.percent or n.thousands or n.dollar)
                 if any(_matches(n, v, k) for v, k in values):
+                    continue
+                if plain and n.after_decile and n.value in keys:
                     continue
                 if plain and (n.value in counts or n.value in constants):
                     continue

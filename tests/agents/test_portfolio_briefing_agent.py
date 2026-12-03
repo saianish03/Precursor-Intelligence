@@ -223,3 +223,126 @@ def test_the_prompt_names_every_section_and_record():
 
 def test_agent_1_is_read_under_its_overview_key():
     assert "overview" in get_args(QuestionType) and AGENT_1.name == "facility_investigation"
+
+
+def _numeric_chains(tables: dict[str, pl.DataFrame]) -> dict[str, pl.DataFrame]:
+    """CMS chain IDs are numbers: "88" and "373", and "373" has no roll-up."""
+    tables["facility_scores"] = tables["facility_scores"].with_columns(
+        chain_id=pl.Series(["88", "88", "373", "373"]),
+        risk_percentile=pl.Series([91.2, 92.4, 93.0, 11.0]),
+    )
+    tables["chain_scores"] = (
+        tables["chain_scores"]
+        .filter(pl.col("chain_id") == "C1")
+        .with_columns(chain_id=pl.lit("88"))
+    )
+    return tables
+
+
+@pytest.mark.parametrize(
+    "book",
+    [
+        "numeric chain ids, one with no roll-up",
+        "one scored facility",
+        "one unscored facility",
+        "top_n at its maximum",
+    ],
+)
+def test_the_fallback_passes_every_check_for_awkward_books(store, book):
+    tables, ccns, top_n = toy_tables(), BOOK, None
+    if book == "numeric chain ids, one with no roll-up":
+        tables = _numeric_chains(tables)
+    elif book == "one scored facility":
+        ccns = ["015009"]
+    elif book == "one unscored facility":
+        ccns = ["999999"]
+    else:
+        tables["facility_scores"] = _scores(500)
+        ccns, top_n = tables["facility_scores"]["ccn"].to_list(), 50
+    t = tools(store, tables)
+    rt = runtime(scripted())
+    if top_n:
+        rt.settings.portfolio.top_n = top_n
+    out = asyncio.run(check_fallback(rt, portfolio_briefing(), {"ccns": ccns}, data=DATA, tools=t))
+    text = " ".join([out.summary, *(s.body for s in out.sections)])
+    if book.startswith("numeric"):
+        assert "chain 88" in text and "chain 373" in text
+        assert "91st" in text and "92nd" in text and "93rd" in text
+    if book.startswith("one"):
+        assert "The one facility in the book" in text
+
+
+def test_the_model_may_name_numeric_chains(store):
+    t = tools(store, _numeric_chains(toy_tables()))
+    pid = portfolio_id(t)
+    step = good(
+        pid,
+        sections=[
+            {"title": "Risk mix", "body": "1 has no score this month.", "evidence_ids": [pid]},
+            {
+                "title": "Riskiest facilities",
+                "body": "015009 is the riskiest, at a 42% estimated probability.",
+                "evidence_ids": [f"score:015009:{V}"],
+            },
+            {
+                "title": "Chains",
+                "body": "Chain 88 holds 2 of the book's scored facilities, and chain 373 holds 2.",
+                "evidence_ids": [pid, f"chain:88:{V}"],
+            },
+        ],
+    )
+    out = run(runtime(scripted(step)), t)
+    assert not out.fallback and not out.validation_failures, out.validation_failures
+
+
+def test_an_answer_is_cached_only_when_every_top_facility_is_briefed(store):
+    t = tools(store)
+    pid = portfolio_id(t)
+    rt = runtime(scripted(good(pid), good(pid)))
+    run(rt, t)
+    assert len(rt.cache) == 0  # type: ignore[arg-type]  # 3 of the 4 aren't briefed yet: answered again next time
+    for ccn in ("015009", "01A193", "450123", "450124"):
+        cache_brief(rt, cached_brief(ccn))
+    run(rt, t)
+    assert len(rt.cache) == 5  # type: ignore[arg-type]  # the 4 briefs and this answer
+
+
+def test_a_nested_id_written_in_the_text_goes_back(store):
+    t = tools(store)
+    pid = portfolio_id(t)
+    nested = f"reason:015009:{V}:raises:1"
+    step = good(pid, summary=f"4 of the 5 facilities have a score this month ({nested}).")
+    rt = runtime(scripted(step, good(pid)))
+    cache_brief(rt, cached_brief())
+    out = run(rt, t)
+    assert not out.fallback
+    assert any("inside a facility's cached brief" in f for f in out.validation_failures)
+
+
+def test_a_book_in_another_order_is_the_same_book():
+    from precursorintelligence.agents.portfolio_briefing import PortfolioInput
+
+    assert (
+        PortfolioInput(ccns=["450123", "015009"]).ccns
+        == PortfolioInput(ccns=["015009", "450123"]).ccns
+    )
+
+
+def test_ordinals():
+    from precursorintelligence.agents.portfolio_briefing import ordinal
+
+    assert [ordinal(n) for n in (1, 2, 3, 4, 11, 12, 13, 21, 91, 92, 93, 100, 101)] == [
+        "1st",
+        "2nd",
+        "3rd",
+        "4th",
+        "11th",
+        "12th",
+        "13th",
+        "21st",
+        "91st",
+        "92nd",
+        "93rd",
+        "100th",
+        "101st",
+    ]

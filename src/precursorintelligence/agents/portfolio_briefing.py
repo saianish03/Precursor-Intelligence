@@ -27,7 +27,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from .errors import ModelRetry
 from .facility_investigation import SERVED, InvestigationBrief, InvestigationInput, Risk
 from .guardrails import FROM_EVIDENCE, CcnBook, TextLimits, structure
-from .ledger import EvidenceLedger
+from .ledger import EvidenceLedger, prose_evidence_ids
 from .outputs import AgentOutput, Driver, Section
 from .runner import AgentDefinition, RunDeps, build_cache_key
 from .tools.evidence import (
@@ -274,8 +274,13 @@ def check_cites(output: ExecutiveBrief, deps: RunDeps) -> None:
         f"the section {s.title!r} cites no record" for s in output.sections if not s.evidence_ids
     ]
     cited = dict.fromkeys(
-        [*output.evidence_ids, *(i for s in output.sections for i in s.evidence_ids)]
+        [
+            *output.evidence_ids,
+            *(i for s in output.sections for i in s.evidence_ids),
+            *prose_evidence_ids(output),
+        ]
     )
+
     if nested := [i for i in cited if i in deps.ledger and deps.ledger.record_of(i) is None]:
         problems.append(
             f"{nested} are inside a facility's cached brief, not records of this run: cite the brief "
@@ -294,6 +299,10 @@ async def gather_portfolio(inp: PortfolioInput, deps: RunDeps) -> dict[str, Any]
     t = _tools(deps)
     stats = await t.evidence.portfolio_stats(inp.ccns, top_n=deps.runtime.settings.portfolio.top_n)
     briefs = await asyncio.gather(*(get_facility_brief(s.ccn, deps) for s in stats.top))
+    if None in briefs:
+        # an answer that says "not briefed yet" turns false when the brief lands (L11, or a user's request): it is
+        # answered again rather than served from the cache for the rest of the month
+        deps.not_cacheable = "a top facility isn't briefed yet"
     chains = await asyncio.gather(*(_chain(t, c) for c in list(stats.chain_counts)[:MAX_CHAINS]))
     return {
         "portfolio": stats,
@@ -318,22 +327,38 @@ def complete(output: ExecutiveBrief, deps: RunDeps) -> ExecutiveBrief:
 
 MAX_LISTED = 8
 """Unscored CCNs the fallback names; the rest are counted."""
+MAX_RISKIEST = 5
+"""Top facilities the fallback names in its text (all of them are in the ``top`` facts)."""
 
 
 def _join(names: list[str]) -> str:
     return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
 
 
+def ordinal(n: int) -> str:
+    """91 as "91st", 92 as "92nd", 93 as "93rd", 11 to 13 as "11th" to "13th"."""
+    suffix = "th" if 11 <= n % 100 <= 13 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+    return f"{n}{suffix}"
+
+
 def _book_summary(s: PortfolioStats) -> str:
+    if s.n_requested == 1:
+        if not s.n_scored:
+            return "The one facility in the book has no score this month."
+        f = s.top[0] if s.top else None
+        where = f", the {ordinal(round(f.risk_percentile))} percentile" if f else ""
+        return (
+            f"The one facility in the book has a score this month: a {s.mean_p:.0%} estimated probability of a "
+            f"serious health citation within 12 months{where}."
+        )
     if not s.n_scored:
         return f"None of the {s.n_requested} facilities in the book has a score this month."
-    noun = "facility" if s.n_requested == 1 else "facilities"
     top = s.decile_counts.get(1, 0)
     return (
-        f"{s.n_scored} of the {s.n_requested} {noun} in the book have a score this month, {top} of them in the "
-        f"riskiest tenth of facilities. Their mean estimated probability of a serious health citation within 12 "
-        f"months is {s.mean_p:.0%}, and the expected number of facilities with one is "
-        f"{s.expected_facilities_with_event:.2f}."
+        f"{s.n_scored} of the {s.n_requested} facilities in the book have a score this month, {top} of them in "
+        f"the riskiest tenth of facilities. Their mean estimated probability of a serious health citation within "
+        f"12 months is {s.mean_p:.0%}, and the expected number of facilities with a serious health citation "
+        f"within 12 months is {s.expected_facilities_with_event:.2f}."
     )
 
 
@@ -346,8 +371,11 @@ def _mix(s: PortfolioStats) -> str:
     )
     if s.unscored_ccns:
         listed = _join(s.unscored_ccns[:MAX_LISTED])
-        among = "among them" if s.n_unscored > MAX_LISTED else "they are"
-        mix += f" {s.n_unscored} have no score this month; {among} {listed}."
+        if s.n_unscored == 1:
+            mix += f" 1 has no score this month: {listed}."
+        else:
+            among = "among them" if s.n_unscored > MAX_LISTED else "they are"
+            mix += f" {s.n_unscored} have no score this month; {among} {listed}."
     return mix
 
 
@@ -355,9 +383,9 @@ def _riskiest(s: PortfolioStats, briefed: set[str]) -> str:
     if not s.top:
         return "No facility in the book has a score this month."
     parts = [
-        f"{f.ccn} at a {f.p:.0%} estimated probability, the {f.risk_percentile:.0f}th percentile"
+        f"{f.ccn} at a {f.p:.0%} estimated probability, the {ordinal(round(f.risk_percentile))} percentile"
         + ("" if f.ccn in briefed else " (not briefed yet)")
-        for f in s.top
+        for f in s.top[:MAX_RISKIEST]
     ]
     return f"The riskiest facilities in the book: {'; '.join(parts)}."
 
@@ -365,9 +393,9 @@ def _riskiest(s: PortfolioStats, briefed: set[str]) -> str:
 def _chains(s: PortfolioStats, chains: dict[str, Chain]) -> str:
     named = list(s.chain_counts.items())[:MAX_CHAINS]
     if not named:
-        return "No facility in the book belongs to a chain."
+        return "No scored facility in the book belongs to a chain."
     parts = [
-        f"{chain_id} has {n} of the book's facilities"
+        f"chain {chain_id} has {n} of the book's scored facilities"
         + (f", of {chains[chain_id].n_facilities} in the chain" if chain_id in chains else "")
         for chain_id, n in named
     ]
@@ -381,7 +409,7 @@ async def fallback_brief(inp: PortfolioInput, deps: RunDeps) -> ExecutiveBrief:
     s: PortfolioStats = gathered["portfolio"]
     briefed = {b.ccn for b in gathered["briefs"]}
     chains = {c.chain_id: c for c in gathered["chains"]}
-    top_ids = [f.evidence_id for f in s.top]
+    top_ids = [f.evidence_id for f in s.top[:MAX_RISKIEST]]
     chain_ids = [c.evidence_id for c in gathered["chains"]]
     return ExecutiveBrief(
         summary=_book_summary(s),
