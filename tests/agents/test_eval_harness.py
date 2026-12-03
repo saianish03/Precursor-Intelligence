@@ -26,6 +26,7 @@ from precursorintelligence.agents.eval.harness import (
 )
 from precursorintelligence.agents.eval.metrics import load_eval_config
 from precursorintelligence.agents.eval.suite import (
+    Expect,
     GoldenFile,
     RecordedCall,
     RecordedTools,
@@ -183,6 +184,89 @@ def test_fallback_answers_count_in_the_fallback_rate_and_the_models_misses():
     assert citations["rate"] == 0.0 and not citations["met"]
     rest = {"numeric_consistency", "driver_direction"}
     assert all(row["met"] for row in rep["metrics"] if row["metric"] in rest)
+
+
+# ----------------------------------------------------------------------------- case expectations
+
+CLEAN = Expect(fallback=False, validation_failures=[])
+
+
+def expecting(g: GoldenFile, i: int, expect: Expect) -> GoldenFile:
+    g.cases[i] = g.cases[i].model_copy(update={"expect": expect})
+    return g
+
+
+def wrong_number_first(g: GoldenFile) -> GoldenFile:
+    """demo-001 answers a wrong percent first (B4), then the right answer."""
+    right = g.cases[0].replies[-1].answer
+    return with_first_answer(g, 0, {**right, "summary": right["summary"].replace("31%", "41%")})
+
+
+def test_a_case_that_misses_its_expectation_fails_the_run_and_says_what_it_expected():
+    results, facts = run(golden=expecting(wrong_number_first(golden()), 0, CLEAN))
+    assert results[0].outcome == "answered"
+    rep = report(results, facts)
+    assert not rep["passed"]
+    (unmet,) = rep["expectations_unmet"]
+    assert unmet["id"] == "demo-001" and unmet["check"] == "validation_failures"
+    assert unmet["expected"] == [] and unmet["got"] == list(results[0].validation_failures)
+    assert unmet["got"][0].startswith("B4:")
+    md = markdown(rep)
+    assert "| Case | Check | Expected | Got |" in md
+    assert '| demo-001 | validation_failures | [] | ["B4: ' in md
+
+
+def test_a_case_that_meets_its_expectation_passes():
+    g = golden()
+    for i in range(len(g.cases)):
+        expecting(g, i, CLEAN)
+    rep = report(*run(golden=g))
+    assert rep["passed"] and rep["expectations_unmet"] == [], markdown(rep)
+    assert "Case expectations" not in markdown(rep)
+
+
+def test_a_golden_set_without_expectations_behaves_as_before():
+    g = golden()
+    assert all(c.expect is None for c in g.cases)
+    rep = report(*run(golden=g))
+    assert rep["passed"] and rep["expectations_unmet"] == []
+    # a fixed first answer fails only its metric, as before
+    rep = report(*run(golden=wrong_number_first(golden())))
+    assert rep["expectations_unmet"] == [] and rep["targets_missed"] == ["numeric_consistency"]
+
+
+def test_an_expected_answer_from_the_model_fails_when_the_template_answers():
+    made_up = Reply(answer={"summary": "See the score.", "evidence_ids": ["score:999999:2026-10"]})
+    g = golden()
+    g.cases[:] = [c.model_copy(update={"replies": [made_up, made_up]}) for c in g.cases]
+    expecting(g, 0, Expect(fallback=False))
+    expecting(g, 1, Expect(fallback=True))  # met: only demo-001 is reported
+    rep = report(*run(golden=g))
+    assert rep["expectations_unmet"] == [
+        {"id": "demo-001", "check": "fallback", "expected": False, "got": True}
+    ]
+
+
+def test_expectations_are_checked_on_a_live_run_too(monkeypatch):
+    monkeypatch.setenv(PAID_ENV, "1")
+    g = expecting(wrong_number_first(golden()), 0, CLEAN)
+    results, facts = run(live=True, models=scripted_pair(g), golden=g)
+    rep = report(results, facts)
+    assert facts["mode"] == "live" and not rep["passed"]
+    assert [u["id"] for u in rep["expectations_unmet"]] == ["demo-001"]
+
+
+def test_an_expectation_with_an_unknown_field_is_refused():
+    raw = golden().model_dump()
+    raw["cases"][0]["expect"] = {"fallbak": False}
+    with pytest.raises(ValueError, match="fallbak"):
+        GoldenFile.model_validate(raw)
+
+
+def test_the_command_exits_1_on_an_unmet_expectation(tmp_path, monkeypatch):
+    g = expecting(wrong_number_first(golden()), 0, CLEAN)
+    monkeypatch.setattr(cli, "load_golden", lambda _path: g)
+    assert cli.main(["demo", "--out", str(tmp_path)]) == 1
 
 
 # ----------------------------------------------------------------------------- replay
