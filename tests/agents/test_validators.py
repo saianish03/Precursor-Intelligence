@@ -568,6 +568,72 @@ def test_a_percent_only_in_an_uncited_passage_or_one_cited_by_the_section_fails(
     assert '"5 percent"' in problem and "matches no number" in problem
 
 
+K712 = TextRecord(evidence_id="passage:cms_tag:K0712:2021-01", text="Fire drills are held.")
+E41 = TextRecord(evidence_id="passage:cms_tag:E0041:2021-01", text="An emergency plan.")
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        "F-0689",
+        "F 689",
+        "F 0689",
+        "tag 689",
+        "tag 0689",
+        "Tag 0689",
+        "tags 0689",
+        "E0001",
+        "K-0712",
+    ],
+)
+def test_every_tag_spelling_is_never_read_as_a_number(written):
+    assert written_numbers(f"Falls are cited under {written}.") == []
+
+
+@pytest.mark.parametrize(
+    ("record", "written"),
+    [
+        (F689, "0689"),
+        (F689, "689"),
+        (F689, "F-0689"),
+        (F689, "tag 0689"),
+        (K712, "0712"),
+        (E41, "0041"),
+    ],
+)
+def test_a_cited_passages_tag_number_counts_for_its_sentence(record, written):
+    # er-030: the claim names its passage's tag; the run didn't capture which spelling, so each is checked
+    out = claimed(f"Falls are cited under {written}.", record.evidence_id)
+    assert b4(out, record) == []  # no B4 line, so no retry
+
+
+def test_a_tag_number_from_a_passage_not_cited_in_the_sentence_fails():
+    # F0689 was returned, but the sentence cites F0759
+    (problem,) = b4(claimed("Falls are cited under 0689.", F759.evidence_id), F689, F759)
+    assert '"0689"' in problem and "matches no number" in problem
+    # cited by the section only: like the passage's text, its tag counts only for a sentence citing it
+    section = Section(
+        title="Why",
+        body="The rule applies. Falls are cited under 0689.",
+        evidence_ids=[F689.evidence_id],
+    )
+    (problem,) = b4(Claims(claims=[], sections=[section], evidence_ids=[F689.evidence_id]), F689)
+    assert '"0689"' in problem
+
+
+@pytest.mark.parametrize(
+    ("text", "values"),
+    [
+        ("a 689-day gap", [689.0]),
+        ("tag 12 residents", [12.0]),  # a tag has 3-4 digits
+        ("f 689 and k-712", [689.0, 712.0]),  # tags are written in capitals
+        ("Tagged 689 residents", [689.0]),
+    ],
+)
+def test_numbers_that_only_look_like_tags_are_still_read(text, values):
+    assert [n.value for n in written_numbers(text)] == values
+
+
 def test_a_missing_or_broken_numbers_file_is_a_service_error_never_no_checks(tmp_path, monkeypatch):
     with pytest.raises(ConfigError, match="not found"):
         load_number_rules(tmp_path / "missing.yaml")
