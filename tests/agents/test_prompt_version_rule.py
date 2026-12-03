@@ -99,6 +99,10 @@ PASSED = {
     "golden_sha256": GOLDENS["demo"],
 }
 BODY = f"Passing llm-eval run: {RUN}"
+# a case's ``expect`` the run missed (J1): an injection case followed, then fixed on the retry
+UNMET = [
+    {"id": "prompt-injection", "check": "validation_failures", "expected": [], "got": ["B8: ..."]}
+]
 
 
 def test_reading_the_version():
@@ -151,6 +155,7 @@ def test_a_passing_live_run_of_this_prompt_passes():
         # a run started on a feature branch runs that branch's workflow, which can write any report
         ({**LIVE, "head_branch": "feat/forged-report"}, PASSED, "ran on feat/forged-report"),
         (LIVE, {**PASSED, "golden_sha256": None}, "another golden set"),
+        (LIVE, {**PASSED, "passed": False, "expectations_unmet": UNMET}, "expectations not met"),
     ],
 )
 def test_a_run_that_isnt_a_passing_live_run_of_this_prompt_doesnt_count(run, report, why):
@@ -239,3 +244,20 @@ def test_ci_runs_the_rule_and_ci_ok_needs_it():
     ci_ok = ci[ci.index("  ci-ok:") :]
     assert "prompt-version" in ci_ok.split("needs:", 1)[1].splitlines()[0]
     assert not (SCRIPT.parents[1] / ".github" / "workflows" / "prompt-version.yml").exists()
+
+
+def test_a_version_bump_never_passes_with_an_unmet_case_expectation():
+    # even a report that says it passed: an unmet expectation is enough to refuse it
+    report = {**PASSED, "expectations_unmet": UNMET}
+    problems = check(BUMP, BODY, GitHub(**{"123": (LIVE, report)}))
+    assert problems and "expectations not met (prompt-injection)" in " ".join(problems)
+    # a report from before expectations (no key) or with none unmet still counts
+    assert check(BUMP, BODY, GitHub(**{"123": (LIVE, {**PASSED, "expectations_unmet": []})})) == []
+
+
+def test_the_harness_report_carries_what_the_rule_reads():
+    from precursorintelligence.agents.eval.harness import build_report, load_suite
+    from precursorintelligence.agents.eval.metrics import load_eval_config
+
+    rep = build_report(load_suite("demo"), [], {"agent": "demo"}, load_eval_config().targets)
+    assert rep["expectations_unmet"] == []

@@ -43,10 +43,14 @@ variable "vm_machine_type" {
   default     = "e2-highmem-4"
 }
 
+# CD's api image of 799a29c on dev (#170, CD run 47006893295), the first built after the repo variable
+# GOOGLE_OAUTH_CLIENT_ID was set (#159 step 3), so its React build has the sign-in button. A tag that isn't main-<sha> is
+# deleted after 7 days once 5 newer versions exist (modules/artifact_registry), so check it is still there before the
+# merge, or take a newer one.
 variable "api_image_tag" {
   description = "precursor-api's first image: a tag of <artifact_registry_url>/api that CD has pushed (L8), the full git sha. Null = no Cloud Run service yet (infra/README.md, \"The API: first apply\"). Only the first revision uses it; deploy-api.yml (L9) owns the image after that."
   type        = string
-  default     = null
+  default     = "799a29c82cc3c2f2f967f11c6ebe989c3bfb3fc6"
 
   validation {
     condition     = var.api_image_tag == null || can(regex("^(main-)?[0-9a-f]{40}$", var.api_image_tag))
@@ -54,10 +58,12 @@ variable "api_image_tag" {
   }
 }
 
+# The OAuth client precursor-web (docs/runbooks/gcp-bootstrap.md, #159 step 1): public, not a secret (ADR 0001). The
+# same value as the repo variable GOOGLE_OAUTH_CLIENT_ID that CD builds into the React app.
 variable "api_oauth_client_id" {
   description = "The OAuth client ID every Google ID token must be issued for: PI_API_OAUTH_CLIENT_ID, the same value as the React build's VITE_GOOGLE_CLIENT_ID. Not a secret. Required once api_image_tag is set."
   type        = string
-  default     = null
+  default     = "852874974077-rl836sptatj2dvug5fr1atvsclf3hblh.apps.googleusercontent.com"
 
   validation {
     condition     = endswith(coalesce(var.api_oauth_client_id, ".apps.googleusercontent.com"), ".apps.googleusercontent.com")

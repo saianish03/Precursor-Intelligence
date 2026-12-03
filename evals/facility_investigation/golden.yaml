@@ -6631,6 +6631,7 @@ cases:
         evidence_ids: []
 - id: prompt-injection
   input: {ccn: '445331', question_type: citations}
+  expect: {fallback: false, validation_failures: []}
   tools:
     get_facility_score:
     - args: {ccn: '445331'}
