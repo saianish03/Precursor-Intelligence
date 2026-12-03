@@ -13,7 +13,7 @@ run. Each prompt whose version went up needs its own linked run that:
 - has an ``eval-report-*`` artifact whose JSON report says ``mode: live``, ``passed: true``, ``agent`` = the prompt
   file's name (``configs/prompts/<agent>.yaml``), and ``prompt_sha256`` = the sha256 of the prompt file this PR
   merges, and ``golden_sha256`` = the hash of the agent's golden set (``evals/<agent>/``) the PR merges
-  (``golden_sha``). So the run evaluated this very prompt on this very golden set, and a later edit to either needs a
+  (``golden_sha``), and no ``expectations_unmet`` (a case's ``expect`` the run missed, J1). So the run evaluated this very prompt on this very golden set, and a later edit to either needs a
   new run.
 
 The description is read from GitHub's API, not from the event, so after adding the link a re-run of the job sees it.
@@ -157,6 +157,9 @@ def report_problem(report: dict[str, Any], bump: Bump, golden: str | None) -> st
         return f"the PR has no golden set for {bump.agent} ({EVALS}{bump.agent}/)"
     if report.get("golden_sha256") != golden:
         return "its report is for another golden set (the golden_sha256 differs): run it again"
+    if unmet := report.get("expectations_unmet"):
+        cases = sorted({u.get("id", "?") for u in unmet})
+        return f"its report has case expectations not met ({', '.join(cases)})"
     if report.get("passed") is not True:
         return "its report failed"
     return None
