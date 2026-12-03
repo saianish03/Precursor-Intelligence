@@ -1067,14 +1067,17 @@ def number_problems(output: Any, ledger: RecordLookup, rules: NumberRules) -> li
 
 
 def _hint(n: WrittenNumber, scope: list[str], ledger: RecordLookup, rules: NumberRules) -> str:
-    """What a B4 problem tells the retry when a record explains the miss (#188): a cited record holds the number with
-    the other sign, or a record this run returned holds it but the text doesn't cite it. Only evidence IDs and
-    numbers, never a record's text, so a planted instruction can't ride along. It never makes a number pass."""
+    """What a B4 problem tells the retry when a record explains the miss (#199): a cited record holds the number with
+    the other sign, or a record this run returned holds a dollar amount, percent or decimal the text doesn't cite.
+    Only evidence IDs and numbers, never a record's text, so a planted instruction can't ride along. It never makes a
+    number pass."""
     flipped = replace(n, value=-n.value)
     for i in scope:
         for v, k in _record_values(ledger.record_of(i), rules):
             if _matches(flipped, v, k):
-                return f"; {i} holds {int(v) if v.is_integer() else v:g}: keep its sign"
+                return f"; {i} holds {v:g}, and the text reads it as {n.value:g}: write it with the record's sign"
+    if not (n.dollar or n.percent or not n.value.is_integer()):
+        return ""  # a bare count: too many records share small whole numbers to name one
     for i in sorted(ledger.ids - set(scope)):
         if any(_matches(n, v, k) for v, k in _record_values(ledger.record_of(i), rules)):
             return f"; {i} holds it but isn't cited: add it to evidence_ids"

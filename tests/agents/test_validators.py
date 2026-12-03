@@ -542,7 +542,7 @@ def test_a_number_with_no_cited_record_fails():
         problem
         == (
             'summary says "31%" but cites no record: cite the record it comes from'
-            f"; {SCORE.evidence_id} holds it but isn't cited: add it to evidence_ids"  # the retry's hint (#188)
+            f"; {SCORE.evidence_id} holds it but isn't cited: add it to evidence_ids"  # the retry's hint (#199)
         )
     )
 
@@ -1093,7 +1093,7 @@ def test_a_changed_value_or_a_lost_sign_fails(summary, found):
             [8.0, 10.0, 3.0, 5.0],
         ),  # an en dash after a digit is a range
         ("cited from 2023\u20132025", []),  # two years
-        ("cited 2023-2025 and 2019\u20112021", []),  # a hyphen too (llm-eval #161, #188)
+        ("cited 2023-2025 and 2019\u20112021", []),  # a hyphen too (llm-eval #161, #199)
         ("-2025 days from due", [-2025.0]),  # a signed number, not a range
         (
             "surveyed on 2025\u201109\u201130 and 2026\u201007\u201113",
@@ -1120,7 +1120,7 @@ def test_signs_ranges_and_dates_are_read_right(text, values):
     assert [n.value for n in written_numbers(text)] == values
 
 
-# ----------------------------------------------------------------------------- B4's hints for the retry (#188)
+# ----------------------------------------------------------------------------- B4's hints for the retry (#199)
 
 
 def test_a_value_from_a_record_the_text_doesnt_cite_fails_and_names_that_record():
@@ -1136,15 +1136,34 @@ def test_a_value_from_a_record_the_text_doesnt_cite_fails_and_names_that_record(
 def test_a_value_with_its_sign_lost_or_added_fails_and_says_what_the_record_holds():
     # live (#161): -104 written as a plain 104, and 7 written as overdue
     (problem,) = real("Its next standard survey is 853 days from due.")
-    assert problem.endswith(f"{OVERDUE.evidence_id} holds -853: keep its sign")
+    assert problem.endswith(
+        f"{OVERDUE.evidence_id} holds -853, and the text reads it as 853: write it with the record's sign"
+    )
     (problem,) = b4(
         Brief(summary="Its survey is 7 days overdue.", evidence_ids=[COMPLAINTS.evidence_id])
     )
-    assert problem.endswith(f"{COMPLAINTS.evidence_id} holds 7: keep its sign")
+    assert problem.endswith(
+        f"{COMPLAINTS.evidence_id} holds 7, and the text reads it as -7: write it with the record's sign"
+    )
 
 
 def test_a_number_no_record_holds_gets_the_plain_message():
     (problem,) = b4(scored("It has 5 drivers."))
+    assert problem.endswith("rounded as little as the records allow, and cite its record")
+
+
+def test_a_count_only_an_uncited_record_holds_gets_no_hint():
+    # a payment denial's 3 days doesn't make "3 citations" right
+    denial = FINE.model_copy(
+        update={
+            "evidence_id": "penalty:015009:2025-05-01:payment_denial:1",
+            "penalty_type": "Payment Denial",
+            "fine_amount": None,
+            "payment_denial_start_date": date(2025, 5, 1),
+            "payment_denial_length_days": 3.0,
+        }
+    )
+    (problem,) = b4(scored("It has 3 health citations."), *RECORDS, denial)
     assert problem.endswith("rounded as little as the records allow, and cite its record")
 
 
