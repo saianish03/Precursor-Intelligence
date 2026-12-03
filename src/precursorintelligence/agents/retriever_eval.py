@@ -20,6 +20,12 @@ Two offline modes run without a model, so CI can run them:
 Runs with a real model go through the evaluation harness (J1), which calls ``score_answers`` on its results with
 every abstention held to the target.
 
+The command loads the corpus version the golden set pins (``corpus_version``, ``agents/corpus/<version>/``), not
+the one ``_current.json`` points at: every new CMS month makes a new corpus version (the passages carry their
+``valid_to_vintage``) even when no wording changed, and the golden set keeps measuring the corpus it was checked
+against. A pinned version that isn't in the store (or fails its sha256 checks) stops the command with exit 1
+before any report.
+
 The command exits 1 after printing its report when the run can't be trusted or misses its gate
 (``gate_failures``): in both modes, a corpus whose version differs from the golden set's or that lacks an
 expected passage; in ``fallback`` mode, also a missed G5 target. ``retrieval`` mode's hit rates are a floor to
@@ -41,7 +47,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..common.config import project_root
-from .corpus import DEFAULT_PREFIX, Corpus, load_corpus
+from .corpus import DEFAULT_PREFIX, Corpus, CorpusError, load_corpus_version
 from .evidence_retriever import (
     AGENT_NAME,
     MAX_ABSTAIN_REASON_CHARS,
@@ -376,7 +382,10 @@ def main(
     ),
     env: str = typer.Option("dev", help="environment config: configs/<env>.yaml"),
     env_file: Path | None = typer.Option(None, help="explicit env yaml (overrides --env)"),
-    prefix: str = typer.Option(DEFAULT_PREFIX, help="the corpus prefix in the object store"),
+    prefix: str = typer.Option(
+        DEFAULT_PREFIX,
+        help="the corpus prefix in the object store (the golden set's version is read under it)",
+    ),
     golden: Path | None = typer.Option(
         None, help="golden set (default: evals/evidence_retriever/golden.yaml)"
     ),
@@ -388,7 +397,12 @@ def main(
     if mode not in ("retrieval", "fallback"):
         raise typer.BadParameter("mode is retrieval or fallback")
     gs = load_golden(golden)
-    corpus = load_corpus(build_object_store(load_settings(env, env_path=env_file)), prefix=prefix)
+    store = build_object_store(load_settings(env, env_path=env_file))
+    try:
+        corpus = load_corpus_version(store, gs.corpus_version, prefix=prefix)
+    except CorpusError as exc:
+        typer.echo(f"retriever_eval: {exc}", err=True)
+        raise typer.Exit(1) from None
     report = build_report(mode, gs, corpus)
     typer.echo(json.dumps(report, indent=2))
     if report["gate_failures"]:
