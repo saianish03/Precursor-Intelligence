@@ -168,6 +168,11 @@ class EvidenceTools:
         m = source.manifest
         self._v, self._gold_run_id = m.v, m.gold_run_id
 
+    @property
+    def gold_run_id(self) -> str:
+        """The gold run the month's evidence was built from (E4): what every record is stamped with."""
+        return self._gold_run_id
+
     async def get_facility_score(self, ccn: str) -> FacilityScore | None:
         """The facility's calibrated probability, percentile and decile, or None when it was not scored."""
         return await self._run(self._facility_score, normalize_ccn(ccn))
