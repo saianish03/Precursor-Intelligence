@@ -48,3 +48,12 @@ terms:
     add: emergency preparedness program
   - when: [new employees, new employee, new staff, new hires, new workers, employees trained, staff trained, trained]
     add: training program staff
+  - when: [wander, wanders, wandering, wandered, wanders off, wandered off, elope, elopes, eloped, elopement,
+           elopements, gets lost, got lost, walk out, walks out, walked out, run away, runs away, ran away]
+    add: adequate supervision prevent accidents
+  - when: [complain, complains, complaining, complained, complaint, complaints,
+           retaliate, retaliated, retaliation, get back at]
+    add: grievances reprisal
+  - when: [be told, been told, are told, is told, get told, tell them, tell him, tell her, tell my, explain to,
+           explains to, explained to, kept informed, keep informed]
+    add: fully informed health status care treatments

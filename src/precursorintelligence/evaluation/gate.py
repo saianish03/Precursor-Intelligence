@@ -162,6 +162,13 @@ def apply_gates(
     return GateReport(results=results)
 
 
+def tuned_config(cfg: MlConfig) -> MlConfig:
+    """§13: a tuned challenger's G5 has no tolerance. It must not be (significantly) worse than the champion at all,
+    where a refit of the configured recipe may lose up to ``gates.vs_champion``."""
+    vs = cfg.gates.vs_champion.model_copy(update={"pr_auc_worse_max": 0.0, "brier_worse_max": 0.0})
+    return cfg.model_copy(update={"gates": cfg.gates.model_copy(update={"vs_champion": vs})})
+
+
 def version_tags(
     report: EvaluationReport, train: TrainResult, manifest: InputManifest, outcome: GateReport
 ) -> dict[str, str]:
@@ -227,8 +234,14 @@ def run_gate(
     oof_ok = all(
         c.bias_check_passed for c in selection.candidates if c.candidate == report.selected
     )
+    # a tuned challenger (§12.2, §13): no G5 tolerance, and never promoted here, whatever the gates say. Its
+    # parameters become the recipe only through a reviewed PR to ml.yaml (or a human `mode=promote`).
+    tuned = read_decision(store, paths) == "RETUNE"
     outcome = apply_gates(
-        report, refit_check(store, paths, train, windows, cfg), cfg, oof_bias_check_passed=oof_ok
+        report,
+        refit_check(store, paths, train, windows, cfg),
+        tuned_config(cfg) if tuned else cfg,
+        oof_bias_check_passed=oof_ok,
     )
 
     version: RegisteredVersion | None = None
@@ -251,6 +264,7 @@ def run_gate(
     # Promote only with a registry (no version, no promotion), and only over the champion evaluate compared with.
     promote = (
         registry is not None
+        and not tuned
         and outcome.passed
         and (champion_before is not None or cfg.gates.first_run == "promote")
     )
@@ -258,7 +272,7 @@ def run_gate(
     if registry is not None:
         # first, so no version exists without its copy; a retried gate finds the copy and writes nothing
         copy_packages(store, packages, cfg, ml_run_id)
-        tags = version_tags(report, train, manifest, outcome)
+        tags = version_tags(report, train, manifest, outcome) | ({"tuned": "true"} if tuned else {})
         if version is None:
             version = registry.register(train.refit_model_uri, tags)
         else:
@@ -324,9 +338,11 @@ def run_gate(
     )
 
 
-def gate_reason(outcome: GateReport, action: str) -> str:
+def gate_reason(outcome: GateReport, action: str, *, tuned: bool = False) -> str:
     if outcome.failed:
-        return f"held: failed {', '.join(outcome.failed)}"
+        return f"held: failed {', '.join(outcome.failed)}" + ("; tuned challenger" if tuned else "")
+    if tuned:
+        return "all gates passed; tuned challenger: its parameters reach ml.yaml only through a reviewed PR (§13)"
     if action == "promote":
         return "all gates passed"
     return "all gates passed; first run: challenger until Checkpoint ML-A (§17.3)"
@@ -359,7 +375,7 @@ def _write_ml_runs(
         "mode": mode,
         "decision": decision,
         "action": action,
-        "reason": gate_reason(outcome, action),
+        "reason": gate_reason(outcome, action, tuned=decision == "RETUNE"),
         "actor": actor,
         "gold_run_id": manifest.gold_run_id,
         "v": manifest.v,

@@ -15,9 +15,9 @@ folds"; the ensemble is the scored default candidate, and only an objective that
 (which §13's space includes). LightGBM-only and LR-only APs are kept per trial as user attributes, so a reviewer can
 see whether a trial won through either member. Early stopping still watches LightGBM's own log loss.
 
-The result is a **proposal**: the parameters reach ``configs/ml.yaml`` only through a reviewed PR (ML-19). For now
-the proposal is the only output: ``train`` never reads ``tuning_proposal.yaml``, so no tuned challenger is fitted or
-gated yet. Spec §13 lists that challenger as a tune output; it is an open item for the W2 gate and W6's RETUNE path.
+The result is a **proposal**: the parameters reach ``configs/ml.yaml`` only through a reviewed PR (ML-19). On the
+RETUNE path ``train`` and ``evaluate`` then fit it as the **tuned challenger** (``train.run_config``), which ``gate``
+judges with no G5 tolerance and registers as a challenger only (spec §12.2, §13).
 """
 
 from __future__ import annotations

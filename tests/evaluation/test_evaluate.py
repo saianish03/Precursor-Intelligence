@@ -9,6 +9,7 @@ import shutil
 import numpy as np
 import polars as pl
 import pytest
+import yaml
 from ml_eval_fixtures import FakeRegistry, registering_run
 
 from precursorintelligence.evaluation import metrics
@@ -24,13 +25,14 @@ from precursorintelligence.evaluation.packages import stable_prefix
 from precursorintelligence.evaluation.report import EvaluationReport, comparison_key
 from precursorintelligence.gold.splits import shift
 from precursorintelligence.training import MlInputError
-from precursorintelligence.training.contracts import RunPaths, TrainResult
+from precursorintelligence.training.contracts import Decision, RunPaths, TrainResult
 from precursorintelligence.training.data import read_frame, read_windows
 from precursorintelligence.training.ensemble import (
     PACKAGE_META,
     PrecursorModel,
     read_package,
 )
+from precursorintelligence.training.members import LgbmMember
 
 
 def paths(run):
@@ -344,6 +346,26 @@ def test_shuffled_labels_run_only_for_a_recipe_no_gate_judged(trained):
     again = evaluate(trained, meta=meta, shuffled_label=None)
     assert again.report.sanity.shuffled_label_roc is None
     assert again.report.sanity.shuffled_label_rocs == []
+
+
+def test_a_retunes_own_fits_use_the_proposal_like_its_train(trained, monkeypatch):
+    """§13: G2's shuffled-label models (and the reweighting fits) of a tuned challenger fit the same recipe as the
+    challenger itself, tune's proposal, not the configured members."""
+    store, cfg = trained.store(), trained.cfg
+    decision = Decision(decision="RETUNE", proceed=True, reason="drift flag", mode="retune")
+    store.put_bytes(paths(trained).decision, decision.model_dump_json().encode(), overwrite=True)
+    lgbm = {**cfg.members.lgbm.as_dict(), "learning_rate": 0.2}
+    proposal = {"members": {"lgbm": lgbm, "lr": cfg.members.lr.model_dump()}}
+    store.put_bytes(
+        paths(trained).tuning_proposal, yaml.safe_dump(proposal).encode(), overwrite=True
+    )
+    rates = []
+    real_fit = LgbmMember.fit
+    monkeypatch.setattr(
+        LgbmMember, "fit", lambda *a, **kw: rates.append(a[3].learning_rate) or real_fit(*a, **kw)
+    )
+    evaluate(trained, shuffled_label=True)
+    assert rates and set(rates) == {0.2}
 
 
 def test_evaluate_needs_a_trained_run(trained):

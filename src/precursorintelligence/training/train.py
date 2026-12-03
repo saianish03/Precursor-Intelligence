@@ -15,6 +15,7 @@ each stage (§4.4).
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import logging
@@ -27,9 +28,10 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import polars as pl
+import yaml
 from pydantic import ValidationError
 
-from ..common.config import FeatureRegistry, FeatureSpec, MlConfig
+from ..common.config import FeatureRegistry, FeatureSpec, MlConfig, MlMembersCfg
 from ..common.io.object_store import ObjectStore
 from . import MlInputError
 from .calibration import apply_platt, diagnostics, fit_platt, recent_months, sigmoid
@@ -359,6 +361,9 @@ def run_train(
     features = resolve_features(registry, cfg, manifest)
     rhash = recipe_hash or mlflow_log.recipe_hash(features, ml_config_path=ml_config_path)
     decision = read_decision(store, paths)  # before any fit: a corrupt decision.json refuses early
+    cfg, proposal = run_config(store, paths, cfg)
+    if proposal is not None:  # the tuned challenger's recipe is ml.yaml plus the proposal (§13)
+        rhash = hashlib.sha256(rhash.encode() + proposal).hexdigest()
     check = bias_check or default_bias_check()
     seconds: dict[str, float] = {}
 
@@ -498,6 +503,27 @@ def read_decision(store: ObjectStore, paths: RunPaths) -> DecisionName:
     manual ``ml train`` is a retrain)."""
     decision = read_decision_file(store, paths)
     return decision.decision if decision else "RETRAIN"
+
+
+def run_config(store: ObjectStore, paths: RunPaths, cfg: MlConfig) -> tuple[MlConfig, bytes | None]:
+    """The config this run fits with, in ``train`` and ``evaluate`` alike: ``cfg``, or on RETUNE ``cfg`` with
+    ``tune``'s proposal as its members (the tuned challenger, §13), plus the proposal's bytes for its recipe hash.
+    A missing or invalid proposal is a data refusal, never a silent fit of the configured members."""
+    if read_decision(store, paths) != "RETUNE":
+        return cfg, None
+    if not store.exists(paths.tuning_proposal):
+        raise MlInputError(
+            f"{paths.tuning_proposal} is missing: a re-tune trains on tune's proposal"
+        )
+    with store.open_read(paths.tuning_proposal) as f:
+        data = f.read()
+    try:
+        members = MlMembersCfg.model_validate(yaml.safe_load(data)["members"])
+    except (yaml.YAMLError, KeyError, TypeError, ValidationError) as exc:
+        raise MlInputError(
+            f"{paths.tuning_proposal} is not a valid tuning proposal: {type(exc).__name__}"
+        ) from None
+    return cfg.model_copy(update={"members": members}), data
 
 
 def read_decision_file(store: ObjectStore, paths: RunPaths) -> Decision | None:
