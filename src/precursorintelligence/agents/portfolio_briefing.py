@@ -87,6 +87,11 @@ class PortfolioTools:
     evidence: EvidenceTools
     investigation: AgentDefinition[Any, Any] = SERVED
 
+    async def brief(self, ccn: str, deps: RunDeps) -> BriefRecord | None:
+        """The facility's cached Agent 1 brief (``get_facility_brief``). A method, so the evaluation can replay a
+        case's recorded briefs (agents/eval/suites/portfolio_briefing.py) without a filled cache."""
+        return await get_facility_brief(ccn, deps)
+
 
 def brief_id(ccn: str, v: str) -> str:
     return f"brief:{ccn}:{v}"
@@ -324,7 +329,7 @@ async def gather_portfolio(inp: PortfolioInput, deps: RunDeps) -> dict[str, Any]
     the model is asked (A3: Agents 2-4 gather). The top N is ``portfolio.top_n`` in configs/agents_runtime.yaml."""
     t = _tools(deps)
     stats = await t.evidence.portfolio_stats(inp.ccns, top_n=deps.runtime.settings.portfolio.top_n)
-    briefs = await asyncio.gather(*(get_facility_brief(s.ccn, deps) for s in stats.top))
+    briefs = await asyncio.gather(*(t.brief(s.ccn, deps) for s in stats.top))
     if None in briefs:
         # an answer that says "not briefed yet" turns false when the brief lands (L11, or a user's request): it is
         # answered again rather than served from the cache for the rest of the month

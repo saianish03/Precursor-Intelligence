@@ -74,7 +74,7 @@ A miss is listed in the report under `expectations_unmet`: the case, the field, 
 did (the Markdown report has a table of them). A report with any is a failed report, and J4's version check refuses it
 even if it says it passed, so a prompt's version can't be raised on a run that missed one.
 
-Today: Agent 1's `prompt-injection` and Agent 3's `ops-015-planted-instruction`. The demo has no injection case.
+Today: Agent 1's `prompt-injection`, Agent 3's `ops-015-planted-instruction` and Agent 4's `prompt-injection` (a planted instruction in a cached Agent 1 summary). The demo has no injection case.
 
 ## Agent 3 (Model Ops Analyst)
 
@@ -82,6 +82,18 @@ Today: Agent 1's `prompt-injection` and Agent 3's `ops-015-planted-instruction`.
 (`get_status`, `get_gate_results`, `get_model_card`, `get_drift`, which take no arguments). It is scored on
 citation validity, numeric consistency (100%) and the fallback rate. The records are `OpsTools` output on toy ops
 files: if a record's fields change, rebuild them the same way, or the golden file stops loading.
+
+## Agent 4 (Portfolio Briefing)
+
+`portfolio_briefing/golden.yaml` holds 13 books recorded from a real month by `scripts/record_portfolio_golden.py`:
+the month's 10 riskiest, the largest chain (347 facilities), one facility from each of 6 chains, a state, two per
+decile, no chains, unscored CCNs among scored ones, 500 (the input limit), one scored, one unscored, nothing scored,
+a pasted book (repeats, lower case) and the injection case. Each holds what the gather step reads: `portfolio_stats`,
+the largest chains' `get_chain` roll-ups, and the top facilities' cached Agent 1 briefs under `get_facility_brief`
+(`args: {ccn}`, a `BriefRecord` or null for not briefed yet; the suite's `RecordedPortfolio` replays them, since the
+harness starts each case's answer cache empty). No live Agent 1 brief exists yet, so a briefed facility's brief is
+Agent 1's checked fallback brief. Scored on citation validity, numeric consistency (100%) and the fallback rate.
+Re-record after a change to `PortfolioStats`, `BriefRecord` or Agent 1's fallback.
 
 ## Agent 2 (Regulatory Evidence Retriever): what its port adds
 
