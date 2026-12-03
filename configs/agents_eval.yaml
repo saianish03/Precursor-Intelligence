@@ -4,6 +4,7 @@ version: 1
 
 # Every agent's targets (the agent-development skill). A rate is the share of cases that passed, except fallback_rate,
 # the share of answers the template wrote. A metric an agent's suite doesn't score is left out of its report.
+# first_answer_clean (the first answer needed no retry) has no target: it is reported, never gated.
 targets:
   citation_validity: {min: 1.0}
   numeric_consistency: {min: 0.98}

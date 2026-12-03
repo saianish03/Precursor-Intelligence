@@ -51,6 +51,12 @@ def make_tools(case: Case, suite_dir: Path) -> Replay:
 
 SUITE = Suite(
     definition=facility_investigation(),
-    metrics=("citation_validity", "numeric_consistency", "driver_direction", "fallback_rate"),
+    metrics=(
+        "citation_validity",
+        "numeric_consistency",
+        "driver_direction",
+        "fallback_rate",
+        "first_answer_clean",
+    ),
     make_tools=make_tools,
 )

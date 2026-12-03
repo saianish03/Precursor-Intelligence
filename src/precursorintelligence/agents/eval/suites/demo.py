@@ -71,7 +71,13 @@ DEMO = AgentDefinition(
 
 SUITE = Suite(
     definition=DEMO,
-    metrics=("citation_validity", "numeric_consistency", "driver_direction", "fallback_rate"),
+    metrics=(
+        "citation_validity",
+        "numeric_consistency",
+        "driver_direction",
+        "fallback_rate",
+        "first_answer_clean",
+    ),
     interface=EvidenceTools,
     result_types={"get_facility_score": FacilityScore | None, "get_reasons": list[Reason]},
     agent_cfg=AgentCfg(max_tokens=1500, temperature=0.0),

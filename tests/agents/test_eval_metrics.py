@@ -188,35 +188,28 @@ def test_fallback_marks_a_template_answer():
 # ----------------------------------------------------------------------------- the summary
 
 
-def test_a_b_metric_fails_when_any_answer_had_its_checks_problem():
-    failures = ("B5: drivers[0] says raises", "B4: summary says 41%")
-    numbers = m.from_failures(m.Check("numeric_consistency"), failures)
-    assert numbers.problems == ("B4: summary says 41%",)
-    assert m.from_failures(m.Check("driver_direction"), failures).problems == (
+def test_first_answer_clean_lists_every_problem_an_earlier_answer_had():
+    failures = (
         "B5: drivers[0] says raises",
+        "B4: summary says 41%",
+        "Answer by calling the final_answer tool.",
     )
-    assert m.from_failures(m.Check("citation_validity"), failures).passed
-    assert m.from_failures(m.Check("quote_fidelity"), ()).passed
+    first = m.first_answer(failures)
+    assert first.metric == "first_answer_clean" and not first.passed
+    assert first.problems == failures
+    assert m.first_answer(()).passed
 
 
-def test_each_problem_in_a_combined_retry_entry_counts_against_its_metric():
+def test_each_problem_in_a_combined_retry_entry_is_its_own_first_answer_problem():
     combined = (
         "The answer has 3 problems; fix them all:\n"
         "1. B5: drivers[0] says raises\n2. B5: drivers[1] says lowers\n3. B4: summary says 41%"
     )
-    assert m.from_failures(m.Check("driver_direction"), (combined,)).problems == (
+    assert m.first_answer((combined,)).problems == (
         "B5: drivers[0] says raises",
         "B5: drivers[1] says lowers",
-    )
-    assert m.from_failures(m.Check("numeric_consistency"), (combined,)).problems == (
         "B4: summary says 41%",
     )
-    assert m.from_failures(m.Check("citation_validity"), (combined,)).passed
-
-
-def test_a_b_metric_fails_when_the_final_answer_still_fails_its_check():
-    final = m.Check("quote_fidelity", ("quote 0 is not in its passage",))
-    assert m.from_failures(final, ()).problems == ("final answer: quote 0 is not in its passage",)
 
 
 def test_summary_rates_and_targets():

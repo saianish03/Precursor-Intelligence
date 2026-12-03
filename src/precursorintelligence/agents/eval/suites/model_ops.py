@@ -17,7 +17,7 @@ from ..suite import Suite
 
 SUITE = Suite(
     definition=model_ops(),
-    metrics=("citation_validity", "numeric_consistency", "fallback_rate"),
+    metrics=("citation_validity", "numeric_consistency", "fallback_rate", "first_answer_clean"),
     interface=OpsTools,
     result_types={
         "get_status": OpsStatus,
