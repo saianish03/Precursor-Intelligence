@@ -162,13 +162,16 @@ jobs:
       # The tagged URL reaches only the new revision. /api/v1/health is the one API path open without sign-in, and /
       # must serve the React app (L7). Retries cover a cold start: the service scales to zero.
       #
-      # TODO(L9, after K3 and L11): also ask for one cached brief (POST /api/v1/facilities/{ccn}/brief for a CCN that
-      # L11 pre-builds). Not done yet because (a) no LLM endpoint exists yet: LLM_ROUTERS in backend/app/main.py is
-      # still empty; (b) every endpoint but health needs a Google ID token for the OAuth client whose email is on the
-      # allowlist. The likely way: google-github-actions/auth with token_format: id_token and id_token_audience set to
-      # the OAuth client ID mints such a token for sa-api-deployer, whose email then goes on the allowlist (check that
-      # backend/app/auth.py accepts a service account's token: issuer, email_verified); (c) the CCN must be one whose
-      # brief is in the cache, so the check is free and never counts toward the daily cap (a miss would call Vertex).
+      # Not yet the plan's "one cached brief" (docs/AGENTS_PLAN.md L9). K3 and L11 are merged, but that check can't be
+      # free and safe today (docs/runbooks/agents.md, "The cached-brief smoke test: what it needs"):
+      # (a) no cache-only read: POST /api/v1/facilities/{ccn}/brief runs Agent 1 on a miss (Vertex, ~$0.04, one run of
+      #     the users' daily cap), and a deploy that changes the prompt version, model, guardrails or configs misses
+      #     every brief L11 pre-built (the key, D1, has them all), so "a CCN L11 pre-builds" is no guarantee of a hit;
+      # (b) sign-in: sa-api-deployer can mint a token auth.py accepts (iamcredentials generateIdToken, audience = the
+      #     OAuth client ID, with its email: iss accounts.google.com, email_verified true), but its email must then go
+      #     on api-email-allowlist by hand, which opens every signed-in endpoint, the live LLM ones too, to any run of
+      #     this workflow.
+      # Until then the signed-in check after a deploy is manual (the runbook's "Check with a signed-in call").
       - name: Smoke test the new revision
         if: github.event_name == 'workflow_dispatch'
         env:

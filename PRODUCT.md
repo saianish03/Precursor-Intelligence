@@ -60,7 +60,9 @@ not a chatbot.
 
 ## Brand Commitments
 
-The name "Precursor Intelligence" only. No logo, colour or typeface is committed.
+The name "Precursor Intelligence" and its logo (team brand sheet, 2026-12-03): a register mark (a vertical rule and
+four lines, the second split by a short oxblood line) beside or above the name, "Precursor" bold and "Intelligence"
+regular, in GPO navy, white on navy, or navy with oxblood. DESIGN.md's Brand section says where each form goes.
 
 ## Evidence on Hand
 
