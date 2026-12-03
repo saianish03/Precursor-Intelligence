@@ -48,7 +48,9 @@ The prompt's next version passes J4 as usual.
 
 ### facility_investigation v2 (#161), 2026-12-03
 
-Merged before the demo by the lead's exception. Three official runs: llm-eval on `dev`'s harness `c3824f3` (with
+Merged by the lead's exception **because there is no time before the demo (2026-12-07)**: each further round, a fix,
+its review and an official run, takes hours, and under these targets a run passes only by chance (see "Why it is
+accepted"). Three official runs: llm-eval on `dev`'s harness `c3824f3` (with
 #184's B4 and #187's metrics), golden set `f270ab252340`, 42 cases each, about $0.19 each.
 
 | Run | Prompt (sha256) | Fallback (<= 5%) | Citation (100%) | Numeric (>= 98%) | Direction (>= 95%) | First answer clean (>= 75%) | Expectations |
