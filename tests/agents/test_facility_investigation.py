@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import get_args
 
 import pytest
@@ -194,6 +195,28 @@ def test_the_brief_built_from_the_records_passes_the_language_check():
     check_language(brief(), load_language_rules(), AGENT)
 
 
+def _objects(schema: object):
+    if isinstance(schema, dict):
+        if "properties" in schema:
+            yield schema
+        for key, value in schema.items():
+            yield from _objects(list(value.values()) if key == "properties" else value)
+    elif isinstance(schema, list):
+        for value in schema:
+            yield from _objects(value)
+
+
+def test_the_model_must_write_every_field_and_no_id_pattern_lets_it_stop_short():
+    # live on gpt-oss (llm-eval run 47013475607): with only `risk` and `summary` required, the constrained answer
+    # left out `sections`; a pattern is matched against the whole string, so `^score:` allowed only "score:"
+    schema = _output_schema(InvestigationBrief)
+    objects = list(_objects(schema))
+    assert len(objects) == 4  # the brief, its risk, a driver, a section
+    for obj in objects:
+        assert sorted(obj["required"]) == sorted(obj["properties"])
+    assert "pattern" not in json.dumps(schema)
+
+
 def test_the_model_never_sees_the_stamped_or_copied_fields():
     schema = _output_schema(InvestigationBrief)
     assert set(schema["properties"]) == {"evidence_ids", "risk", "summary", "drivers", "sections"}
@@ -211,12 +234,28 @@ def test_a_complete_brief_passes_the_structure_check():
     check_structure(brief(), None)
 
 
+def test_the_model_must_write_exactly_the_three_sections():
+    # required isn't non-empty (#175 review): `sections: []` would be the shortest legal answer, so the schema fixes
+    # the count and the titles
+    items = _output_schema(InvestigationBrief)["properties"]["sections"]
+    assert items["minItems"] == items["maxItems"] == 3
+    assert sorted(items["items"]["properties"]["title"]["enum"]) == sorted(SECTIONS)
+    for wrong in (
+        sections()[:2],
+        [*sections(), sections()[0]],
+        [*sections()[:2], Section(title="Verdict", body="x")],
+    ):
+        with pytest.raises(ValidationError):
+            brief(sections=wrong)
+
+
 @pytest.mark.parametrize(
     ("update", "problem"),
     [
-        ({"sections": sections()[:2]}, "'What to look at' is missing"),
-        ({"sections": [*sections(), Section(title="Penalties", body="again")]}, "appears 2 times"),
-        ({"sections": [*sections(), Section(title="Verdict", body="x")]}, "no section 'Verdict'"),
+        (
+            {"sections": [*sections()[:2], Section(title="Penalties", body="again")]},
+            "appears 2 times",
+        ),
         ({"summary": "Too short."}, "'summary' is"),
         ({"sections": sections(Penalties="x" * 801)}, "the limit is 800"),
     ],

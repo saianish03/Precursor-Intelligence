@@ -16,9 +16,9 @@ from the evidence manifest, so this model keeps the plain month.
 from __future__ import annotations
 
 from collections.abc import Iterable
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
 from .guardrails import FROM_RECORD
@@ -56,6 +56,15 @@ class Section(BaseModel):
     title: str = Field(min_length=1)
     body: str = Field(min_length=1)
     evidence_ids: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _from_a_plain_section(cls, value: Any) -> Any:
+        # an agent narrows its sections' titles (Agent 1's InvestigationSection): a plain Section given where the
+        # narrower one is expected is checked as it, so a wrong title still fails
+        if isinstance(value, Section) and not isinstance(value, cls):
+            return value.model_dump()
+        return value
 
 
 class AgentOutput(BaseModel):
