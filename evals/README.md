@@ -85,14 +85,14 @@ Why it is accepted:
 - **v2 is far better than what the API serves today.** That is `799a29c`: v1, before #175's answer-schema fix. On
   that older code an earlier v2 text fell back on every case (47013475607), and on 69% after #175 (47041468539).
 
-What lifts it (follow-ups):
+What lifts it (follow-ups, tracked as #193, #194 and #195):
 
-1. **B4's retry message says what it read and what the record holds**, for example 'read as -7 ("overdue"); the
+1. **B4's retry message says what it read and what the record holds** (#193), for example 'read as -7 ("overdue"); the
    record holds 7'. In 3 of the 5 fallbacks above, the model repeated its mistake because the message ("matches no
    number") didn't say what was wrong.
-2. **A `check_answer` tool**: the model runs the checks on its draft before answering, so a slip is fixed before it
+2. **A `check_answer` tool** (#194): the model runs the checks on its draft before answering, so a slip is fixed before it
    counts as a first answer.
-3. **Values ready to copy in the tools' records** (dates, signed phrases such as "104 days overdue", rounded
+3. **Values ready to copy in the tools' records** (#195; dates, signed phrases such as "104 days overdue", rounded
    percents), so the model composes fewer numbers itself.
 
 The next facility_investigation version (v3, #172) passes J4 as usual.
