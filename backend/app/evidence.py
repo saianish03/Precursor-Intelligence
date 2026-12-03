@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Callable
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 
@@ -34,10 +35,10 @@ log = logging.getLogger(__name__)
 EvidenceFactory = Callable[[], EvidenceHolder]
 
 
-def object_store(env: str) -> ObjectStore:
-    """The object store of ``configs/<env>.yaml``, built as ``common/io/registry.py`` builds it (gcsfs with the
-    service's own identity in prod: no keys)."""
-    cfg = load_object_store_cfg(env)
+def object_store(env: str, *, env_path: str | Path | None = None) -> ObjectStore:
+    """The object store of ``configs/<env>.yaml`` (or ``env_path``), built as ``common/io/registry.py`` builds it
+    (gcsfs with the service's own identity in prod: no keys). Agent 2's corpus (K4) is read from it too."""
+    cfg = load_object_store_cfg(env, env_path=env_path)
     if cfg.kind == "local":
         return LocalObjectStore(cfg.root, immutable=cfg.immutable or "chmod")
     return FsspecObjectStore(cfg.root, immutable=cfg.immutable, storage_options=cfg.storage_options)

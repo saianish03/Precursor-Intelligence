@@ -76,7 +76,13 @@ jobs:
 
       - name: Build the four images
         if: steps.published.outputs.all == 'false'
+        env:
+          # The Google OAuth client ID the React build inlines (ADR 0001). Public, so a repository variable, not a
+          # secret: the same value as Terraform's api_oauth_client_id. Unset, the app builds but sign-in can't start.
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_CLIENT_ID }}
         run: |
+          [ -n "$VITE_GOOGLE_CLIENT_ID" ] \
+            || echo "::warning::repository variable GOOGLE_OAUTH_CLIENT_ID is unset: this api image can't start sign-in"
           # No provenance or SBOM attachments: one plain manifest per tag, so the registry's keep-the-5-newest
           # cleanup counts releases, not attachments.
           docker build --provenance=false --sbom=false -f docker/pipeline.Dockerfile \
@@ -86,7 +92,8 @@ jobs:
           docker build --provenance=false --sbom=false -f docker/mlflow.Dockerfile \
             --build-arg PI_GIT_SHA="$GITHUB_SHA" -t "$REGISTRY/mlflow:$GITHUB_SHA" .
           docker build --provenance=false --sbom=false -f docker/backend.Dockerfile \
-            --build-arg PI_GIT_SHA="$GITHUB_SHA" -t "$REGISTRY/api:$GITHUB_SHA" .
+            --build-arg PI_GIT_SHA="$GITHUB_SHA" --build-arg VITE_GOOGLE_CLIENT_ID="$VITE_GOOGLE_CLIENT_ID" \
+            -t "$REGISTRY/api:$GITHUB_SHA" .
 
       # The per-image checks of CI's images job (ci.yml), on the exact images about to be pushed, plus the commit label
       # on each. Keep the two in step: a check added to one must be added to the other. CI's compose smoke run (MLflow

@@ -103,8 +103,8 @@ MLflow runs on the VM since ML Phase 2's item 2 (section 11), and `cms_nh_ml` si
 
     It also starts Dependabot, which reads `.github/dependabot.yml` only from `main`, and gives the Deploy workflow
     its Run button in the Actions tab.
-- **A deploy waits for runs:** it doesn't replace the stack while a run of `cms_nh_pipeline`, `cms_nh_ml` or
-  `cms_nh_release_check` is running or queued, and emails after 6 hours of waiting.
+- **A deploy waits for runs:** it doesn't replace the stack while a run of `cms_nh_pipeline`, `cms_nh_ml`,
+  `cms_nh_agents` or `cms_nh_release_check` is running or queued, and emails after 6 hours of waiting.
 - **When it fails,** it emails `[pi-airflow VM] deploy of … failed …`, puts back the last good release if it got
   that far, and doesn't retry until `pi-release` changes or someone runs `sudo pi-deploy now`. Look at
   `sudo pi-deploy status` and `journalctl -u pi-deploy -n 50`.
@@ -229,6 +229,8 @@ cases: `infra/README.md`, "Cost of the VM". The budget alerts never stop spendin
 |---|---|---|
 | SSH fails with IAP error 4003 right after a start | the startup script isn't done | wait for "pi-startup: ready" on the serial console (section 2) |
 | A task fails with exit 137 | the 20g task memory limit (`PI_TASK_MEM_LIMIT`): full-archive gold needs more than 10.46 GB (killed there under the old 10g limit, T25) | keep the limit and the 32 GB VM; a smaller VM needs the gold memory fix (`AIRFLOW_PIPELINE.md` §9.1) |
+| `build_gold` fails: "verification failed, see reports/step10/run=<id>/10_verification.md" | a spec §11 check failed on the staged gold; nothing was published | read the report. A data problem: fix it and rerun. A threshold this release outgrew (e.g. `rows_per_t` when CMS adds homes): change `configs/gold_checks.yaml` by PR, or for this release trigger `cms_nh_pipeline` with `gold_checks=report` (publishes it as `verified: false`) and `cms_nh_ml` with `allow_unverified=true`. To check the published gold from a laptop, read-only: `PI_DATABASE_URL=sqlite:////tmp/unused_meta.db uv run precursor-pipeline verify-gold --env prod --out /tmp/verify` |
+| `cms_nh_ml`'s `decide` refuses: "gold is not verified" | the gold was built before the gate (2026-12-02) or with `gold_checks=report` | rebuild gold (it verifies), or run `cms_nh_ml` once with `allow_unverified=true` |
 | A run seems stuck | a task over its limit fails by itself, but a run whose tasks stay queued stops only at its 8 h limit | look in the UI; fail the run by hand, then check the lock (section 8) |
 | A deploy doesn't happen | a run is going on, deploys are paused, or the sha failed before | `sudo pi-deploy status`; `journalctl -u pi-deploy -n 50` |
 | A script piped over SSH (`bash -s`) stops after `pi-deploy` or `docker compose` | they read stdin and swallow the rest of the script | give each `</dev/null` |
@@ -323,7 +325,16 @@ Decided 2026-11-22: production runs on `main` (section 3) and starts when the re
 starts the pipeline for each new CMS release. Nothing starts the VM: a person does, once CMS has published. CMS's
 next release is due 2026-12-02.
 1. **Before the first time:** the VM runs `main`'s release, and `cms_nh_ml` has a champion (ML Phase 2 item 3 and
-   Checkpoint ML-A; done 2026-11-22, v1, section 14); without one, `score` skips and nothing is published.
+   Checkpoint ML-A; done 2026-11-22, v1, section 14); without one, `score` skips and nothing is published. The
+   release must include L10 (`dags/cms_nh_agents.py`) and the VM its `pi-busy`, `pi-down` and `pi-deploy`, or
+   `af dags unpause cms_nh_agents` finds no DAG and the old scripts don't wait for its runs. The order: merge → the
+   Terraform apply (`infra/vm/**`, the scripts into the metadata) → CD → Deploy (`pi-release`). The scripts reach a
+   VM only at boot: if it was running when they landed, re-install them with nothing running, then check:
+   ```bash
+   sudo google_metadata_script_runner startup && sudo systemctl restart pi-deploy
+   grep -c cms_nh_agents /usr/local/bin/pi-busy /usr/local/bin/pi-down /usr/local/bin/pi-deploy   # 1 or more each
+   ```
+   A VM that was stopped installs them at its next start; nothing else is needed.
 2. **Has CMS published?** From a laptop, without the VM. The check starts the pipeline on READY: all 7 datasets
    report one `modified` month, newer than the latest ingested vintage. This is the only case this laptop check
    sees; the check also starts it on RESUME (the last pipeline work didn't finish) and CHANGED (unfinished landing
@@ -339,11 +350,12 @@ next release is due 2026-12-02.
 3. **Then start the VM** (section 2), not before: the idle shutdown doesn't count release-check runs, so a VM started
    before CMS publishes finds nothing (unless RESUME or CHANGED applies) and stops itself about 70–85 minutes after
    the last SSH session (section 0).
-4. **The first time only, unpause the three DAGs in this order.** Airflow queues no asset event for a paused DAG, so
-   the pipeline and the ML DAG go first:
+4. **The first time only, unpause the four DAGs in this order.** Airflow queues no asset event for a paused DAG, so
+   the pipeline, the ML DAG and the agents DAG go before the release check that starts them:
    ```bash
    af dags unpause cms_nh_pipeline
    af dags unpause cms_nh_ml
+   af dags unpause cms_nh_agents
    af dags unpause cms_nh_release_check
    af dags trigger cms_nh_release_check      # check now instead of at the next hour
    ```
@@ -351,7 +363,10 @@ next release is due 2026-12-02.
    from then on. For each later release: steps 2 and 3, then the `trigger` line. For a manual run
    or a backfill, pause `cms_nh_release_check` first (section 4) and unpause it afterwards.
 5. **What follows:** READY → a `cms_nh_pipeline` run → gold → a `cms_nh_ml` run → its `publish` to GCS and BigQuery
-   (section 12). Failures email (section 8). The idle shutdown waits for both runs, then stops the VM.
+   (section 12) → a `cms_nh_agents` run: `build_evidence` (the month's evidence, `agents/evidence/_current.json`
+   moved last) and `build_corpus` (the Retriever corpus, `agents/corpus/_current.json`), independent of each other.
+   Failures email (section 8). The idle shutdown waits for all three runs, then stops the VM. If the agents DAG
+   can't run in time, run `build-evidence --v <V>` (section 14) and `build-corpus` by hand after the `publish`.
 
 ## 14. ML runs (`cms_nh_ml`)
 - **What starts it:** every published gold (the `cms_nh_gold` asset) starts a `mode=auto` run; or start one by hand.
@@ -429,6 +444,12 @@ next release is due 2026-12-02.
   - `performance:lift_drop:<month>`: on a retrain, a test month's lift is more than 15 % under the median of the
     earlier recorded months. Development months (2025-02) are left out of the median and never flagged, so 2025-03,
     the first honest month, is compared only with honest months.
-  - Both ask a human for a re-tune (`retune_requested`), as feature drift does; nothing re-tunes on its own.
+  - Both request a re-tune (`retune_requested`), as feature drift does: an `auto` run's request starts one follow-up
+    run that tunes and gates a tuned challenger, registered as `@challenger` only (ML spec §12.2, §13). Its email
+    names the tuned version. A manual run's request starts nothing, and a manual `mode=auto` never re-tunes (use `mode=retune`). To switch the automatic re-tune off, run
+    `af variables set ml_auto_retune false` (back on: `true`; unset means on). No deploy and no retrain: the request
+    is still emailed and in `status/latest.json`; only the follow-up run doesn't start.
+  - A follow-up re-tune on a gold that was allowed unverified for one run (`allow_unverified=true`) is refused with
+    exit 2 and an email: it inherits only `mode`. Start it by hand with `mode=retune allow_unverified=true` if wanted.
   - `skew_scope` in the status file and the email says when a run that didn't score checked skew without the key
     features.

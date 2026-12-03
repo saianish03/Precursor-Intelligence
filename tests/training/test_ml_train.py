@@ -211,11 +211,24 @@ def test_the_decision_tag_is_retrain_without_a_decision_file(store, meta, prepar
     assert mlflow_calls["tags"]["decision"] == "RETRAIN" and mlflow_calls["tags"]["mode"] == "auto"
 
 
+def retune(store, paths, cfg, proposal: bytes | None = None):
+    """decide's RETUNE, and tune's proposal (§13): the configured members with a changed learning rate and C.
+    ``b""`` writes no proposal at all (tune never ran)."""
+    decision = Decision(decision="RETUNE", proceed=True, reason="drift flag", mode="retune")
+    store.put_bytes(paths.decision, decision.model_dump_json().encode(), overwrite=True)
+    if proposal == b"":
+        return
+    if proposal is None:
+        lgbm = {**cfg.members.lgbm.as_dict(), "learning_rate": 0.2}
+        lr = {**cfg.members.lr.model_dump(), "C": 0.03}
+        proposal = yaml.safe_dump({"members": {"lgbm": lgbm, "lr": lr}, "cv_pr_auc": 0.4}).encode()
+    store.put_bytes(paths.tuning_proposal, proposal, overwrite=True)
+
+
 def test_the_decision_tag_comes_from_decision_json(store, meta, prepare, mlflow_calls):
     cfg = small_config()
     res = prepare(store, meta, run_id="manual__dec1", cfg=cfg)
-    decision = Decision(decision="RETUNE", proceed=True, reason="drift flag", mode="retune")
-    store.put_bytes(res.paths.decision, decision.model_dump_json().encode(), overwrite=True)
+    retune(store, res.paths, cfg)
     run_train(
         store,
         ml_run_id="manual__dec1",
@@ -225,6 +238,57 @@ def test_the_decision_tag_comes_from_decision_json(store, meta, prepare, mlflow_
         mode="retune",
     )
     assert mlflow_calls["tags"]["decision"] == "RETUNE" and mlflow_calls["tags"]["mode"] == "retune"
+
+
+def test_a_retune_fits_the_proposal_and_its_recipe_hash_says_so(store, meta, prepare, monkeypatch):
+    """§13: the tuned challenger is tune's proposal on the configured recipe, so its hash is not the recipe's (decide
+    never mistakes it for the month's retrain) and its fits use the proposal's members."""
+    monkeypatch.delenv("MLFLOW_TRACKING_URI", raising=False)
+    cfg = small_config()
+    res = prepare(store, meta, run_id="manual__tuned", cfg=cfg)
+    retune(store, res.paths, cfg)
+    fitted = []
+    real_fit = train_module.LgbmMember.fit
+    monkeypatch.setattr(
+        train_module.LgbmMember,
+        "fit",
+        lambda *a, **kw: fitted.append(a[3].learning_rate) or real_fit(*a, **kw),
+    )
+    out = run_train(
+        store, ml_run_id="manual__tuned", cfg=cfg, registry=load_feature_registry(), recipe_hash="t"
+    )
+    assert fitted and set(fitted) == {0.2}
+    assert out.result.recipe_hash not in ("t", "")
+    assert train_module.run_config(store, res.paths, cfg)[0].members.lr.C == 0.03
+
+
+@pytest.mark.parametrize(
+    ("proposal", "match"),
+    [
+        (b"", "is missing"),
+        (b"members: [", "not a valid tuning proposal"),
+        (
+            b"members: {lgbm: {n_estimators: 0}, lr: {C: 1, max_iter: 1, onehot_min_frequency: 1}}",
+            "not a valid",
+        ),
+    ],
+)
+def test_a_retune_without_a_valid_proposal_is_refused_before_any_fit(
+    store, meta, prepare, monkeypatch, proposal, match
+):
+    monkeypatch.delenv("MLFLOW_TRACKING_URI", raising=False)
+    cfg = small_config()
+    res = prepare(store, meta, run_id="manual__badtune", cfg=cfg)
+    retune(store, res.paths, cfg, proposal=proposal)
+    with pytest.raises(MlInputError, match=match):
+        run_train(
+            store,
+            ml_run_id="manual__badtune",
+            cfg=cfg,
+            registry=load_feature_registry(),
+            recipe_hash="t",
+        )
+    assert not store.exists(res.paths.train_result)
 
 
 def test_a_corrupt_decision_file_is_refused_before_any_fit(store, meta, prepare, monkeypatch):

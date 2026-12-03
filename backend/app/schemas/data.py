@@ -9,12 +9,24 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from precursorintelligence.evidence.contract import EvidenceManifest
+
 
 class DataAsOf(BaseModel):
     v: str = Field(pattern=r"^20[0-9]{2}-[0-9]{2}$")
     score_month: date
     model_version: int
     gold_run_id: str
+
+    @classmethod
+    def of(cls, m: EvidenceManifest) -> DataAsOf:
+        """The data version of the month an evidence build is for (A5)."""
+        return cls(
+            v=m.v,
+            score_month=date.fromisoformat(f"{m.v}-01"),
+            model_version=m.model_version,
+            gold_run_id=m.gold_run_id,
+        )
 
 
 class Status(DataAsOf):

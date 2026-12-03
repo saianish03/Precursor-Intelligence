@@ -12,8 +12,9 @@ citing the records it rests on. ``data_as_of``, the caveat and ``fallback`` are 
 - The model then calls the E3 tools in a loop. They are **bound to the input's CCN** (``InvestigationTools``), so
   they take no CCN and the model can't pull another facility's records into the run; ``get_chain`` reads the
   facility's own chain.
-- With Agent 2's definition, the model can also ask ``ask_regulation`` (at most ``limits.max_subagent_calls`` a run,
-  D4). Until Agent 2 runs on ``run_agent`` the agent is built without it.
+- Built with Agent 2's definition (``facility_investigation(evidence_retriever())``), the model can also ask
+  ``ask_regulation`` (at most ``limits.max_subagent_calls`` a run, D4); the caller passes the loaded ``Corpus`` as
+  ``InvestigationTools.regulation``. Without it, the agent has no regulation tool and no corpus in its cache key.
 - Checks beyond ``run_agent``'s own (B3 to B8): the structure (B7), the drivers, that ``risk`` cites and copies the
   run's own score record whenever the facility has one, and that a section with records behind it cites them.
 - The fallback (B9) writes the brief from the tool data alone, with lists cut short to fit the section limits.
@@ -25,7 +26,7 @@ tools=InvestigationTools(evidence.tools, ccn), ...)``.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 
 from langchain_core.tools import BaseTool, InjectedToolArg, tool
 from pydantic import BaseModel, ConfigDict, Field
@@ -61,6 +62,12 @@ SECTIONS: dict[str, TextLimits] = {
     "Penalties": TextLimits(max_chars=800),
     "What to look at": TextLimits(max_chars=800),
 }
+DEEPER: dict[QuestionType, tuple[str, TextLimits]] = {
+    "citations": ("Recent citations", TextLimits(max_chars=2000)),
+    "penalties": ("Penalties", TextLimits(max_chars=1400)),
+}
+"""The section a ``question_type`` asks about, and its longer limit: room to go into more depth. The others keep
+theirs."""
 SUMMARY = TextLimits(min_chars=20, max_chars=600)
 
 
@@ -95,8 +102,22 @@ class InvestigationBrief(AgentOutput):
     sections: list[Section] = Field(default_factory=list)
 
 
-check_structure = structure(sections=SECTIONS, fields={"summary": SUMMARY})
-"""Validator 5 (B7) for Agent 1: the three sections, each once, and the summary within its limits."""
+_STRUCTURE = {
+    question_type: structure(
+        sections=SECTIONS | dict([DEEPER[question_type]] if question_type in DEEPER else []),
+        fields={"summary": SUMMARY},
+    )
+    for question_type in get_args(QuestionType)
+}
+
+
+def check_structure(output: InvestigationBrief, deps: object) -> None:
+    """Validator 5 (B7) for Agent 1: the three sections, each once, and the summary within its limits. The section
+    the ``question_type`` asks about has its ``DEEPER`` limit."""
+    _STRUCTURE[output.question_type](output, deps)
+
+
+check_structure.check = "B7"  # type: ignore[attr-defined]  # its prefix in validation_failures
 
 
 def check_drivers(output: InvestigationBrief, deps: object) -> None:

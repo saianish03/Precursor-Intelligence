@@ -9,13 +9,21 @@ from typing import Annotated, Any
 
 import polars as pl
 import pytest
+from corpus_fakes import lookup_frame
 from evidence_fakes import PREFIX, V, toy_tables, write_evidence
 from langchain_core.messages import ToolMessage
 from langchain_core.tools import InjectedToolArg, tool
 from pydantic import BaseModel
 
 from precursorintelligence.agents.cache import InMemoryAnswerCache
+from precursorintelligence.agents.corpus import (
+    Corpus,
+    corpus_version,
+    passages_from_lookup,
+    serialize_passages,
+)
 from precursorintelligence.agents.counter import InMemoryDailyCounter
+from precursorintelligence.agents.evidence_retriever import evidence_retriever
 from precursorintelligence.agents.facility_investigation import (
     AGENT,
     EVIDENCE_TOOLS,
@@ -74,12 +82,18 @@ def runtime(model: ScriptedChatModel, method: str = "json_schema") -> Runtime:
     )
 
 
-def run(rt: Runtime, tools: InvestigationTools, ccn: str = CCN, definition=None):
+def run(
+    rt: Runtime,
+    tools: InvestigationTools,
+    ccn: str = CCN,
+    definition=None,
+    question_type: str = "overview",
+):
     return asyncio.run(
         run_agent(
             rt,
             definition or facility_investigation(),
-            {"ccn": ccn, "question_type": "overview"},
+            {"ccn": ccn, "question_type": question_type},
             data=DATA,
             tools=tools,
             request_id="r",
@@ -358,6 +372,36 @@ def test_the_question_type_is_echoed_from_the_input(store):
     assert out.output.question_type == "penalties"
 
 
+def test_only_the_asked_about_section_may_run_long(store):
+    # 1500 characters: over the overview limit for "Recent citations" (1200), within the citations one (2000)
+    body = ("The facility was cited for accidents and for infection control. " * 24)[:1500]
+    long = brief(
+        sections=[
+            {"title": "Recent citations", "body": body, "evidence_ids": CITATIONS},
+            {
+                "title": "Penalties",
+                "body": "Two fines and a payment denial.",
+                "evidence_ids": PENALTIES,
+            },
+            {
+                "title": "What to look at",
+                "body": "Check how the facility corrected its most serious citation.",
+                "evidence_ids": [CITATIONS[1]],
+            },
+        ]
+    )
+    out = run(
+        runtime(scripted(*investigate(), long)),
+        InvestigationTools(evidence(store), CCN),
+        question_type="citations",
+    )
+    assert not out.fallback and not out.validation_failures
+    rt = runtime(scripted(*investigate(), long, brief()))
+    out = run(rt, InvestigationTools(evidence(store), CCN))
+    assert not out.fallback
+    assert any(f.startswith("B7:") and "the limit is 1200" in f for f in out.validation_failures)
+
+
 @METHODS
 def test_two_bad_briefs_end_in_the_checked_fallback(store, method):
     rt = runtime(scripted(*investigate(), brief(risk=None), brief(risk=None)), method)
@@ -595,6 +639,47 @@ def test_agent_2_is_asked_at_most_k_times_and_not_at_all_without_its_tools(store
     assert any(
         "unavailable" in str(m.content) for m in model.calls[-1][0] if isinstance(m, ToolMessage)
     )
+
+
+def test_the_real_agent_2_answers_as_a_tool_and_its_passage_can_be_cited(store):
+    # Agent 2 as ported (one gathered search, one structured call) inside Agent 1: its quotes cite evidence_id,
+    # its answer's evidence_ids join Agent 1's ledger, and the nested run counts
+    ps = passages_from_lookup(lookup_frame())
+    corpus = Corpus(version=corpus_version(serialize_passages(ps)), passages=tuple(ps))
+    quote = corpus.get(PASSAGE)
+    assert quote is not None
+    look = {
+        "title": "What to look at",
+        "body": "Compare the G-level citation with what the regulation requires.",
+        "evidence_ids": [CITATIONS[1], PASSAGE],
+    }
+    agent_2 = {
+        "abstained": False,
+        "quotes": [{"evidence_id": PASSAGE, "text": quote.text}],
+        "claims": [{"claim": "The regulation requires supervision.", "evidence_ids": [PASSAGE]}],
+    }
+    with_passage = brief()
+    model = ScriptedChatModel(
+        steps={
+            "get_reasons": [
+                *investigate(),
+                call_tool("ask_regulation", question="What does F689 say about supervision?"),
+                lambda m, s: _with_section(with_passage(m, s), look),
+            ],
+            "final_answer": [answer(**agent_2)],  # Agent 2's call offers only its answer tool
+        }
+    )
+    rt = runtime(model, "function_calling")
+    out = run(
+        rt,
+        InvestigationTools(evidence(store), CCN, regulation=corpus),
+        definition=facility_investigation(evidence_retriever()),
+    )
+    assert not out.fallback, out.validation_failures
+    assert PASSAGE in out.output.evidence_ids
+    assert runs_today(rt) == 2  # Agent 1 and the nested Agent 2 run
+    answered = [m for m in model.calls[-1][0] if isinstance(m, ToolMessage)]
+    assert any(PASSAGE in str(m.content) and "evidence_ids" in str(m.content) for m in answered)
 
 
 def _with_section(reply, section: dict[str, Any], cite: str = PASSAGE):

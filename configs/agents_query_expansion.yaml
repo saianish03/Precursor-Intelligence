@@ -1,0 +1,59 @@
+# Agent 2's query expansion (docs/AGENTS_PLAN.md G2). Loaded by agents/query_expansion.py: load_query_expansion,
+# which refuses unknown keys. Before the BM25 search, every term whose `when` phrase occurs in the question adds its
+# `add` words to the end of the query; the question's own words stay. The search, the gathered passages and the
+# fallback (B9) all use the expanded query, so it costs no model call and gives the same passages every time.
+#
+# Why: the corpus is CMS's tag descriptions ("accident hazards", "pressure ulcer", "infection prevention and
+# control"), and BM25 matches words, so a question in everyday words ("residents falling", "bedsores", "germs") finds
+# nothing or the wrong tag. Each term maps everyday words to the words CMS uses for the same thing.
+#
+# Keep it to general synonyms a reader would agree with, one topic per term. It is not tuned to the golden set's
+# questions (evals/evidence_retriever/golden.yaml): add a term for a topic, not for a question. Run
+# `retriever_eval --mode retrieval` and `--mode fallback` after a change: an added word that occurs in many passages
+# can push the right one out of the top 5, and can make an off-topic question look covered.
+#
+# A `when` phrase is matched case-insensitively on whole words, with any white space between its words. List each
+# form you mean (fall, falls, falling, fell): there is no stemming here. `add` is plain words, as CMS writes them.
+version: 1
+
+terms:
+  - when: [fall, falls, falling, fell, fallen, trip, trips, tripping, slip, slips, slipping]
+    add: accident hazards supervision prevent accidents
+  - when: [bedsore, bedsores, bed sore, bed sores, pressure sore, pressure sores, decubitus]
+    add: pressure ulcer
+  - when: [strap, straps, strapped, tie, ties, tied, tie down, tied down, restrain, restrained]
+    add: physical restraints
+  - when: [hit, hits, hitting, beat, beats, beating, slap, slaps, slapped, mistreat, mistreats, mistreated,
+           mistreatment, mistreating, assault, assaulted]
+    add: abuse neglect
+  - when: [germ, germs, contagious, spreading, spread of, outbreak, outbreaks]
+    add: infection prevention control
+  - when: [eat, eats, eating, drink, drinks, drinking, meal, meals, starving, malnourished, dehydrated, dehydration]
+    add: food fluids nutrition hydration
+  - when: [doctor, doctors, own doctor, pick their own, pick his own, pick her own]
+    add: choose attending physician
+  - when: [wrong pills, wrong pill, wrong medicine, wrong medicines, wrong meds, wrong medication, wrong dose,
+           medication mistake, medication mistakes, pills mixed up]
+    add: medication errors
+  - when: [pill, pills, meds, medicine, medicines]
+    add: medication
+  - when: [visit, visits, visiting, visiting hours]
+    add: visitors visitation
+  - when: [electricity, power outage, power outages, power goes out, power cut, blackout, blackouts]
+    add: emergency standby power generator backup electrical
+  - when: [fire evacuation, fire evacuations, evacuation drill, evacuation drills, fire drill, fire drills, practice fire]
+    add: fire drills
+  - when: [hurricane, hurricanes, flood, floods, flooding, tornado, tornadoes, earthquake, earthquakes, wildfire,
+           wildfires, disaster, disasters, storm, storms]
+    add: emergency preparedness program
+  - when: [new employees, new employee, new staff, new hires, new workers, employees trained, staff trained, trained]
+    add: training program staff
+  - when: [wander, wanders, wandering, wandered, wanders off, wandered off, elope, elopes, eloped, elopement,
+           elopements, gets lost, got lost, walk out, walks out, walked out, run away, runs away, ran away]
+    add: adequate supervision prevent accidents
+  - when: [complain, complains, complaining, complained, complaint, complaints,
+           retaliate, retaliated, retaliation, get back at]
+    add: grievances reprisal
+  - when: [be told, been told, are told, is told, get told, tell them, tell him, tell her, tell my, explain to,
+           explains to, explained to, kept informed, keep informed]
+    add: fully informed health status care treatments

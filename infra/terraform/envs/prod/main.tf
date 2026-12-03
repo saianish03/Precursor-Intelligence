@@ -273,6 +273,34 @@ resource "google_artifact_registry_repository_iam_member" "release_reads" {
   member     = "serviceAccount:${google_service_account.release.email}"
 }
 
+# The LLM eval workflow (J3, .github/workflows/llm-eval.yml) runs an agent's golden set on Vertex AI's gpt-oss models as
+# this account. It reads nothing else: the golden sets and their recorded tool outputs are in the repository. Only runs
+# of llm-eval.yml on apply_branches can act as it, like sa-release; the harness caps each run's spend (agents_eval.yaml).
+# roles/aiplatform.user is the predefined role that can call a model; it can also start other Vertex jobs, so a custom
+# role with aiplatform.endpoints.predict alone would be tighter (an Owner creates custom roles, as for piReleasePointer).
+resource "google_service_account" "llm_eval" {
+  account_id   = "sa-llm-eval"
+  display_name = "LLM eval workflow: Vertex AI calls only (merged branches only)"
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "google_service_account_iam_member" "llm_eval_from_workflow" {
+  for_each = toset(var.apply_branches)
+
+  service_account_id = google_service_account.llm_eval.name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "${module.wif.workflow_principal_set}/${var.github_subject}:ref:refs/heads/${each.key}:${var.github_repository}/.github/workflows/llm-eval.yml@refs/heads/${each.key}"
+}
+
+resource "google_project_iam_member" "llm_eval_vertex_user" {
+  project = var.project_id
+  role    = "roles/aiplatform.user"
+  member  = "serviceAccount:${google_service_account.llm_eval.email}"
+}
+
 locals {
   # The VM renders these into its .env at deploy time; the comment is the variable each becomes. The two alert
   # addresses aren't secret, but email addresses stay out of this public repository.
@@ -637,17 +665,11 @@ resource "google_cloud_run_v2_service" "api" {
         name  = "PI_AGENTS_CACHE_BACKEND"
         value = "gcs"
       }
-      # The data bucket's evidence (K6) and corpus (K4): backend/app/evidence.py reads only the object_store block of
-      # configs/<PI_API_ENV>.yaml, so prod's root (the data bucket) without PI_DATABASE_URL. The default, dev, is
-      # ./data, which the image doesn't have.
+      # configs/prod.yaml's object store, the data bucket: Agent 2's corpus (K4) and the month's evidence (K6). The
+      # app refuses dev's local ./data on Cloud Run (backend/app/settings.py).
       env {
         name  = "PI_API_ENV"
         value = "prod"
-      }
-      # pydantic-ai prints a banner on import; keep it out of the JSON log lines (C2).
-      env {
-        name  = "PYDANTIC_AI_NO_BANNER"
-        value = "1"
       }
 
       # backend/app/settings.py: the app doesn't start without both.
@@ -690,13 +712,24 @@ resource "google_cloud_run_v2_service" "api" {
 
   lifecycle {
     ignore_changes = [
-      # deploy-api.yml (L9) deploys a sha with no traffic, smoke-tests it, then moves the traffic: an apply must never
-      # put an older image back or send traffic to an untested revision.
+      # deploy-api.yml (L9) owns the image and the traffic: it deploys a sha with no traffic, smoke-tests it, then moves
+      # the traffic. An apply must never put an older image back or move the traffic. A change to the template makes a
+      # new revision that serves at once (the traffic follows "latest"), gated only by the startup probe.
       template[0].containers[0].image,
       traffic,
       # gcloud records itself here on each deploy.
       client,
       client_version,
+      # Not template[0].revision: deploy-api.yml lets Cloud Run name revisions, so nothing sets it. Ignored, it would
+      # keep a name that something else set (the console, gcloud --revision-suffix or --tag) and send it with the next
+      # template change, which Cloud Run refuses with a 409 (provider issue #17218). Unignored, the plan shows it and
+      # the next apply clears it.
+      # gcloud run deploy stamps the revision template: a client.knative.dev/nonce label on every deploy (older gcloud
+      # versions also wrote a client.knative.dev/user-image annotation), and the provider doesn't treat either field
+      # as computed. Unignored, every apply after a deploy would remove them and so make a new revision that serves at
+      # once. Terraform sets neither, so ignoring them loses nothing.
+      template[0].annotations,
+      template[0].labels,
     ]
 
     precondition {
@@ -714,4 +747,56 @@ resource "google_cloud_run_v2_service_iam_member" "api_public" {
   name     = google_cloud_run_v2_service.api[0].name
   role     = "roles/run.invoker"
   member   = "allUsers"
+}
+
+# The Deploy API workflow (L9, .github/workflows/deploy-api.yml) deploys a sha to precursor-api with no traffic,
+# smoke-tests it and then moves the traffic, as this account. Only runs on apply_branches can act as it, like
+# sa-release, and api_deployer_from_workflow ties it to deploy-api.yml alone. A separate account, so a leaked
+# sa-deployer or sa-release token can't change the service, and this one can't push images or touch the VM.
+resource "google_service_account" "api_deployer" {
+  account_id   = "sa-api-deployer"
+  display_name = "Cloud Run precursor-api deploys (Deploy API workflow, merged branches only)"
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "google_service_account_iam_member" "api_deployer_from_workflow" {
+  for_each = toset(var.apply_branches)
+
+  service_account_id = google_service_account.api_deployer.name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "${module.wif.workflow_principal_set}/${var.github_subject}:ref:refs/heads/${each.key}:${var.github_repository}/.github/workflows/deploy-api.yml@refs/heads/${each.key}"
+}
+
+# run.developer on the one service, not the project: deploy a revision, tag it and move the traffic. It can't change
+# the service's IAM (run.admin can), so it can't take allUsers away or let anyone else deploy. It can delete the
+# service, though (run.services.delete), and neither prevent_destroy nor deletion_protection stops a delete outside
+# Terraform; only a custom role (get, update, revisions.get/list, operations.get, as piReleasePointer for sa-release)
+# would. Like api_public, it exists only once the service does.
+resource "google_cloud_run_v2_service_iam_member" "api_deployer" {
+  count = length(google_cloud_run_v2_service.api)
+
+  location = google_cloud_run_v2_service.api[0].location
+  name     = google_cloud_run_v2_service.api[0].name
+  role     = "roles/run.developer"
+  member   = "serviceAccount:${google_service_account.api_deployer.email}"
+}
+
+# A new revision runs as sa-api, so deploying one needs actAs on sa-api (no token: that is TokenCreator), and on no
+# other account.
+resource "google_service_account_iam_member" "api_deployer_acts_as_api" {
+  service_account_id = google_service_account.api.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.api_deployer.email}"
+}
+
+# The workflow checks that a sha's api image exists, and picks main-<sha> over <sha> on main (the cleanup keeps only
+# the former), before it deploys. Read only, on the one repository; Cloud Run's own service agent pulls the image.
+resource "google_artifact_registry_repository_iam_member" "api_deployer_reads" {
+  location   = module.artifact_registry.location
+  repository = module.artifact_registry.name
+  role       = "roles/artifactregistry.reader"
+  member     = "serviceAccount:${google_service_account.api_deployer.email}"
 }

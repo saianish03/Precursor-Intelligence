@@ -37,7 +37,8 @@ In order:
    agent's ``data_as_of`` (by default the score month), its output type's caveat and ``fallback=False``; on any
    output, the fields marked ``ECHOES_INPUT``, copied from the validated input). The model never writes these and
    never sees them in its schema. What an item takes from the record it cites is copied from the ledger
-   (``FROM_RECORD``: a ``Driver``'s label, from its ``Reason``). Then every check runs: validator 1 (its evidence
+   (``FROM_RECORD``: a ``Driver``'s label, from its ``Reason``), and the facts an agent fills in code from its evidence
+   (``FROM_EVIDENCE``, by ``AgentDefinition.complete``: Agent 3's). Then every check runs: validator 1 (its evidence
    IDs are in the ledger, also reading IDs written in the text), the month check (every cited record that carries
    a ``v`` is from the run's month; passages are skipped), the language check (B8: banned phrases and band words,
    ``configs/agents_language.yaml``) and the agent's own (B7's structure among them). The agent's validators run
@@ -46,7 +47,8 @@ In order:
    over. A second failure ends the run (``OutputRejected``). An answer that doesn't parse stops at that: nothing
    else can be checked.
 6. **Fallback** (B9): when the run fails (a second invalid answer, both models failing a call, a usage limit, a tool
-   timeout), the agent's template answers from the tool data alone, stamped with ``fallback=True``. A template reads
+   timeout, or the whole conversation running past ``tools.run_timeout_s``, under Cloud Run's request timeout), the
+   agent's template answers from the tool data alone, stamped with ``fallback=True``. A template reads
    its evidence through ``deps.use`` (so the ledger has it) and never calls the model. Its answer goes through the
    same checks (B3 to B8 and the agent's own): one that fails is our bug, so it is never served and never retried;
    the run ends in ``FallbackInvalid`` (the API's 500 ``fallback_invalid``), logged at ERROR with the problems. A
@@ -90,6 +92,7 @@ from .errors import AgentRunError, ModelCallFailed, ModelRetry, OutputRejected, 
 from .guardrails import (
     DATA_RULE,
     ECHOES_INPUT,
+    FROM_EVIDENCE,
     FROM_RECORD,
     VERBATIM,
     EvidenceInconsistent,
@@ -111,6 +114,7 @@ from .ledger import EvidenceLedger, check_evidence_ids, check_evidence_months
 from .model import Bind, ModelAnswer, ModelPair
 from .outputs import AgentOutput
 from .prompts import Prompt, load_prompt
+from .query_expansion import expansion_digest
 from .settings import AgentsSettings
 from .tools.evidence import ToolInputError
 
@@ -175,9 +179,7 @@ class AgentDefinition(Generic[InT, OutT]):
     tools: Sequence[BaseTool] = ()
     gather: Gather[InT] | None = None
     validators: Sequence[Validator[OutT]] = ()
-    uses_corpus: bool = (
-        False  # Agent 2, and Agent 1 (it calls Agent 2): the corpus version joins the cache key
-    )
+    uses_corpus: bool = False  # Agent 2, and Agent 1 (it calls Agent 2): the corpus version and the query expansion map join the cache key
     # the user's input as the model reads it, inside the request <data> block: only what came from the user
     user_prompt: Callable[[InT], str] = lambda inp: inp.model_dump_json()
     # our own text for this run, from the validated input ("Tags named in the question: ..."), sent after the data
@@ -186,6 +188,9 @@ class AgentDefinition(Generic[InT, OutT]):
     # where the answer's data_as_of comes from (A5), given the run's DataVersion and its tools object: by default
     # the score month. Agent 2 dates its answers by its corpus instead
     data_as_of: Callable[[DataVersion, Any], str] = lambda data, tools: data.v
+    # fills the answer's FROM_EVIDENCE fields in code from the run's evidence (Agent 3's champion, decision, gates
+    # and drift, I2), over anything the model put there: on every answer before the checks, the fallback's included
+    complete: Callable[[OutT, RunDeps], OutT] | None = None
 
     def __post_init__(self) -> None:
         if any(t.name == ANSWER_TOOL for t in self.tools):
@@ -198,6 +203,13 @@ class AgentDefinition(Generic[InT, OutT]):
                 f"{self.name}: {unsourced} are marked VERBATIM, but their item has no evidence_id, so B6 can't "
                 "check the quote against its source"
             )
+        for path in fields_with_role(self.output_type, FROM_EVIDENCE):
+            filled = self.output_type.model_fields.get(path)
+            if filled is None or filled.is_required() or self.complete is None:
+                raise ValueError(
+                    f"{self.name}: {path} is marked FROM_EVIDENCE, so it must be a top-level field with a default, "
+                    "filled by the definition's `complete`"
+                )
         for path in fields_with_role(self.output_type, ECHOES_INPUT):
             echo = self.output_type.model_fields.get(path)
             if echo is None:
@@ -272,7 +284,12 @@ class RunLog:
 
 
 class RunHooks:
-    """The log and trace hooks; all do nothing here (C1 and C2 subclass this)."""
+    """The log and trace hooks; all do nothing here (C1 and C2 subclass this).
+
+    ``span`` opens one span around a run (``agent.<name>``), a model call (``model.call``) or a tool call
+    (``tool.<name>``). It may yield an object with ``set_attribute(key, value)`` (an OpenTelemetry span has one):
+    the runner adds what it learns once the span is open (the prompt version, the model that answered, the
+    outcome). Yielding None is fine; the runner then drops those."""
 
     def log(self, line: RunLog) -> None:
         return None
@@ -281,11 +298,21 @@ class RunHooks:
         return None
 
     @contextmanager
-    def span(self, name: str, attributes: dict[str, Any]) -> Iterator[None]:
-        yield
+    def span(self, name: str, attributes: dict[str, Any]) -> Iterator[Any]:
+        yield None
+
+    def shutdown(self) -> None:
+        """Send what is still queued and stop (the API's lifespan calls it when an instance shuts down)."""
+        return None
 
 
 _hook_warned: set[str] = set()
+
+
+def _hook_failed(name: str) -> None:
+    if name not in _hook_warned:
+        _hook_warned.add(name)
+        log.warning("the %s hook failed; the run goes on without it", name, exc_info=True)
 
 
 def _safe_hook(name: str, hook: Callable[[Any], None], line: Any) -> None:
@@ -293,9 +320,55 @@ def _safe_hook(name: str, hook: Callable[[Any], None], line: Any) -> None:
     try:
         hook(line)
     except Exception:
-        if name not in _hook_warned:
-            _hook_warned.add(name)
-            log.warning("the %s hook failed; the run goes on without it", name, exc_info=True)
+        _hook_failed(name)
+
+
+class _GuardedSpan:
+    """What the span hook yielded, with ``set_attribute`` guarded like the hooks: a failure warns and is dropped."""
+
+    def __init__(self, inner: Any) -> None:
+        self._inner = inner
+
+    def set_attribute(self, key: str, value: Any) -> None:
+        if self._inner is None:
+            return
+        try:
+            self._inner.set_attribute(key, value)
+        except Exception:
+            _hook_failed("span")
+
+
+@contextmanager
+def _safe_span(hooks: RunHooks, name: str, attributes: dict[str, Any]) -> Iterator[_GuardedSpan]:
+    """``hooks.span`` guarded like ``_safe_hook``: a span hook that raises when it opens, when it closes or when an
+    attribute is set warns once and the run goes on without it, so tracing never costs the user an answer. An
+    error from the run itself always comes out unchanged, whatever the hook does with it."""
+    manager: Any = None
+    handle: Any = None
+    try:
+        manager = hooks.span(name, attributes)
+        handle = manager.__enter__()
+    except Exception:
+        manager = None
+        _hook_failed("span")
+    try:
+        yield _GuardedSpan(handle)
+    except BaseException as exc:
+        if manager is not None:
+            try:
+                manager.__exit__(
+                    type(exc), exc, exc.__traceback__
+                )  # its return value can't swallow exc
+            except Exception as hook_exc:
+                if hook_exc is not exc:
+                    _hook_failed("span")
+        raise
+    else:
+        if manager is not None:
+            try:
+                manager.__exit__(None, None, None)
+            except Exception:
+                _hook_failed("span")
 
 
 def _utc_today() -> date:
@@ -511,6 +584,7 @@ def build_cache_key(
         evidence_manifest_sha=data.evidence_manifest_sha,
         corpus_version=data.corpus_version if definition.uses_corpus else None,
         guardrails_sha=rules_digest(runtime.language, definition.name, runtime.numbers),
+        query_expansion_sha=expansion_digest() if definition.uses_corpus else None,
     )
 
 
@@ -618,14 +692,23 @@ async def _run_tool(
     args = dict(call["args"])
     if _takes_deps(tool):
         args[DEPS_ARG] = deps
-    try:
-        result = await asyncio.wait_for(tool.ainvoke(args), timeout=_tool_timeout(tool, settings))
-    except (ModelRetry, ToolInputError) as exc:
-        # a bad argument from the model (ToolInputError: e.g. a malformed CCN) is the model's to fix
-        return ToolMessage(content=str(exc), tool_call_id=call_id, name=name, status="error")
-    except ValidationError as exc:
-        content = f"Invalid arguments for {name}: {exc}"
-        return ToolMessage(content=content, tool_call_id=call_id, name=name, status="error")
+    # C1: one span per tool call, under the run's span (a nested run's span goes under this one). Only the tool's
+    # name and the run's ids: never its arguments or its result. A name the model made up gets no span
+    attrs = {"tool": name, "agent": deps.agent, "request_id": deps.request_id}
+    with _safe_span(deps.runtime.hooks, f"tool.{name}", attrs) as span:
+        try:
+            result = await asyncio.wait_for(
+                tool.ainvoke(args), timeout=_tool_timeout(tool, settings)
+            )
+        except (ModelRetry, ToolInputError) as exc:
+            # a bad argument from the model (ToolInputError: e.g. a malformed CCN) is the model's to fix
+            span.set_attribute("outcome", "retry")
+            return ToolMessage(content=str(exc), tool_call_id=call_id, name=name, status="error")
+        except ValidationError as exc:
+            span.set_attribute("outcome", "invalid_arguments")
+            content = f"Invalid arguments for {name}: {exc}"
+            return ToolMessage(content=content, tool_call_id=call_id, name=name, status="error")
+        span.set_attribute("outcome", "ok")
     deps.ledger.record(result)
     return ToolMessage(content=data_block(name, result), tool_call_id=call_id, name=name)
 
@@ -728,6 +811,8 @@ async def run_fallback(definition: AgentDefinition[InT, OutT], inp: InT, deps: R
         echo=inp,
     )
     output, copied = copy_from_records(output, deps.ledger)
+    if definition.complete is not None:
+        output = definition.complete(output, deps)
     problems = [f"B3: {p}" for p in copied] + answer_problems(definition, output, deps)
     if problems:
         log.error(
@@ -755,6 +840,8 @@ def _validate(
     # stamped before the checks, so they see data_as_of and the copied text
     output = stamp(output, definition.data_as_of(deps.data, deps.tools), fallback=False, echo=inp)
     output, copied = copy_from_records(output, deps.ledger)
+    if definition.complete is not None:
+        output = definition.complete(output, deps)
     problems = [f"B3: {p}" for p in copied] + answer_problems(definition, output, deps)
     if len(problems) == 1:
         raise ModelRetry(problems[0])
@@ -824,15 +911,27 @@ async def _converse(
                 error=error,
             )
 
-        try:
-            answer = await runtime.model.ainvoke(messages, bind)
-        except ModelCallFailed as exc:
-            _safe_hook(
-                "call",
-                runtime.hooks.call,
-                call_log(settings.model.primary, None, 0, f"{type(exc).__name__}: {exc}"),
-            )
-            raise
+        # C1: one span per model call, under the run's span: the run's ids and the call's place in it, never the
+        # messages or the reply
+        model_attrs = {
+            "agent": definition.name,
+            "prompt_version": prompt.version,
+            "request_id": deps.request_id,
+            "call": usage.requests + 1,
+            "phase": "tools" if tool_phase else "answer",
+        }
+        with _safe_span(runtime.hooks, "model.call", model_attrs) as span:
+            try:
+                answer = await runtime.model.ainvoke(messages, bind)
+            except ModelCallFailed as exc:
+                _safe_hook(
+                    "call",
+                    runtime.hooks.call,
+                    call_log(settings.model.primary, None, 0, f"{type(exc).__name__}: {exc}"),
+                )
+                raise
+            span.set_attribute("model", answer.configured_id)
+            span.set_attribute("tool_calls", len(answer.message.tool_calls))
         used = usage.add(
             answer, settings, sent=messages, max_tokens=settings.agent(definition.name).max_tokens
         )
@@ -885,6 +984,21 @@ async def _converse(
 
 
 # ----------------------------------------------------------------------------- run_agent
+
+
+async def _bounded(conversation: Awaitable[T], timeout_s: float) -> T:
+    """The conversation, cut off after ``tools.run_timeout_s``: a ``TimeoutError``, so the run ends in its fallback
+    (``FALLBACK_ON``) within Cloud Run's request timeout, rather than in Cloud Run's 504."""
+    bound = asyncio.timeout(timeout_s)
+    try:
+        async with bound:
+            return await conversation
+    except TimeoutError:
+        if bound.expired():  # not a tool's own timeout inside the conversation
+            raise TimeoutError(
+                f"the run took longer than tools.run_timeout_s ({timeout_s:g} s)"
+            ) from None
+        raise
 
 
 def _parse_cached(output_type: type[OutT], cached: dict[str, Any] | None) -> OutT | None:
@@ -942,13 +1056,18 @@ async def run_agent(
         *,
         error: str | None = None,
     ) -> None:
+        model = usage.answered_by[-1] if usage.answered_by else s.model.primary
+        run_span.set_attribute("outcome", outcome)
+        run_span.set_attribute("model", model)
+        if prompt_version is not None:
+            run_span.set_attribute("prompt_version", prompt_version)
         _safe_hook(
             "log",
             runtime.hooks.log,
             RunLog(
                 agent=definition.name,
                 prompt_version=prompt_version,
-                model=usage.answered_by[-1] if usage.answered_by else s.model.primary,
+                model=model,
                 request_id=request_id,
                 parent=parent,
                 outcome=outcome,
@@ -965,7 +1084,7 @@ async def run_agent(
         )
 
     span_attrs = {"agent": definition.name, "request_id": request_id, "parent": parent or ""}
-    with runtime.hooks.span(f"agent.{definition.name}", span_attrs):
+    with _safe_span(runtime.hooks, f"agent.{definition.name}", span_attrs) as run_span:
         # 1. input checks
         try:
             # B1: the input limits reach the shared field types (agents/guardrails.py) as the context
@@ -1023,7 +1142,9 @@ async def run_agent(
         stored = False
         try:
             try:
-                output = await _converse(definition, inp, deps, usage, prompt)
+                output = await _bounded(
+                    _converse(definition, inp, deps, usage, prompt), s.tools.run_timeout_s
+                )
             except EvidenceInconsistent:
                 # our data's fault (B5), with no answer: the run is given back, as for FallbackInvalid
                 await runtime.counter.release_run(day)

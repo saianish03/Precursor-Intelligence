@@ -11,7 +11,7 @@ Targets (G5): **100% quote fidelity**, **correct abstention** and **no prompt le
 - fallback rate.
 
 Two offline modes run without a model, so CI can run them:
-- ``retrieval``: the BM25 search alone (G2), the floor the agent builds on. Hit@1 and hit@5 per answerable case.
+- ``retrieval``: the agent's BM25 search alone (G2, with its query expansion), the floor the agent builds on. Hit@1 and hit@5 per answerable case.
   An unanswerable case that names a real tag ("the fine for F689") is found by the search; abstaining there is the
   model's job, so this mode reports abstention but doesn't hold it to the target.
 - ``fallback``: the agent's deterministic fallback answer (B9) for every case. For the same reason, an
@@ -19,6 +19,12 @@ Two offline modes run without a model, so CI can run them:
   abstention is reported apart (``abstained_when_unanswerable_names_tag``) and not held to the target.
 Runs with a real model go through the evaluation harness (J1), which calls ``score_answers`` on its results with
 every abstention held to the target.
+
+The command loads the corpus version the golden set pins (``corpus_version``, ``agents/corpus/<version>/``), not
+the one ``_current.json`` points at: every new CMS month makes a new corpus version (the passages carry their
+``valid_to_vintage``) even when no wording changed, and the golden set keeps measuring the corpus it was checked
+against. A pinned version that isn't in the store (or fails its sha256 checks) stops the command with exit 1
+before any report.
 
 The command exits 1 after printing its report when the run can't be trusted or misses its gate
 (``gate_failures``): in both modes, a corpus whose version differs from the golden set's or that lacks an
@@ -41,15 +47,16 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..common.config import project_root
-from .corpus import DEFAULT_PREFIX, Corpus, load_corpus
+from .corpus import DEFAULT_PREFIX, Corpus, CorpusError, load_corpus_version
 from .evidence_retriever import (
+    AGENT_NAME,
     MAX_ABSTAIN_REASON_CHARS,
     MIN_QUOTE_CHARS,
     EvidenceSet,
-    Prompt,
     fallback_answer,
-    load_prompt,
 )
+from .prompts import Prompt, load_prompt
+from .query_expansion import expand_query
 from .retrieval import search, tags_in
 
 GOLDEN_FILE = Path("evals") / "evidence_retriever" / "golden.yaml"
@@ -189,18 +196,18 @@ def score_answer(
     ``hold_named_tag_abstention=False`` (fallback mode) leaves an unanswerable case that names a corpus tag out of
     the abstention target."""
     fidelity = all(
-        (p := corpus.get(q.passage_id)) is not None
+        (p := corpus.get(q.evidence_id)) is not None
         and len(q.text.strip()) >= MIN_QUOTE_CHARS
         and q.text in p.text
         for q in es.quotes
     )
-    cited = set(es.evidence) | {pid for c in es.claims for pid in c.passage_ids}
+    cited = set(es.evidence_ids) | {pid for c in es.claims for pid in c.evidence_ids}
     valid = all(corpus.get(pid) is not None for pid in cited)
-    tags = list(dict.fromkeys(pid.split(":")[2] for pid in es.evidence))
+    tags = list(dict.fromkeys(pid.split(":")[2] for pid in es.evidence_ids))
     tag_hit: bool | None = None
     if case.answerable:
         if case.kind == "as_of":
-            tag_hit = bool(set(es.evidence) & set(case.expected_passages))
+            tag_hit = bool(set(es.evidence_ids) & set(case.expected_passages))
         else:
             tag_hit = bool(set(tags) & set(case.expected_tags))
     held = hold_named_tag_abstention or case.answerable or not names_corpus_tag(case, corpus)
@@ -269,7 +276,7 @@ def score_answers(
     missing = [c.id for c in golden.cases if c.id not in answers]
     if missing:
         raise ValueError(f"no answer for {missing}")
-    prompt = prompt or load_prompt()
+    prompt = prompt or load_prompt(AGENT_NAME)
     prompt_text = f"{prompt.system}\n{prompt.instructions}"
     scores = [
         score_answer(c, answers[c.id], corpus, prompt_text, hold_named_tag_abstention)
@@ -281,14 +288,16 @@ def score_answers(
 
 
 def score_retrieval(golden: GoldenSet, corpus: Corpus, k: int = 5) -> dict[str, object]:
-    """The BM25 search alone: hit@1 and hit@k on answerable cases, and how often it abstains on the others."""
+    """The agent's BM25 search alone (its query expanded, as ``search_passages`` does): hit@1 and hit@k on answerable
+    cases, and how often it abstains on the others."""
     hit1: list[bool] = []
     hitk: list[bool] = []
     abstained_unanswerable: list[bool] = []
     misses: list[str] = []
     kinds: Counter[str] = Counter()
     for c in golden.cases:
-        res = search(corpus, c.question, k=k, as_of=c.as_of)
+        q = expand_query(c.question)
+        res = search(corpus, q.text, k=k, as_of=c.as_of, covered=q.covered)
         tags = [h.passage.tag for h in res.hits]
         if c.answerable:
             ok1 = bool(tags) and tags[0] in c.expected_tags
@@ -320,26 +329,10 @@ def score_retrieval(golden: GoldenSet, corpus: Corpus, k: int = 5) -> dict[str, 
 
 def run_fallback(golden: GoldenSet, corpus: Corpus) -> dict[str, EvidenceSet]:
     """Every case answered by the deterministic fallback, as ``EvidenceSet``s the scorer reads."""
-    from .evidence_retriever import CAVEAT, _data_as_of, _evidence_ids
-
     out = {}
     for c in golden.cases:
         a = fallback_answer(c.question, corpus, c.as_of)
-        out[c.id] = EvidenceSet(
-            question=c.question,
-            abstained=a.abstained,
-            abstain_reason=a.abstain_reason,
-            quotes=a.quotes,
-            claims=a.claims,
-            evidence=_evidence_ids(a),
-            corpus_version=corpus.version,
-            data_as_of=_data_as_of(corpus),
-            as_of=c.as_of,
-            caveat=CAVEAT,
-            prompt_version=0,
-            fallback=True,
-            validator_failures=[],
-        )
+        out[c.id] = a.model_copy(update={"fallback": True})
     return out
 
 
@@ -389,7 +382,10 @@ def main(
     ),
     env: str = typer.Option("dev", help="environment config: configs/<env>.yaml"),
     env_file: Path | None = typer.Option(None, help="explicit env yaml (overrides --env)"),
-    prefix: str = typer.Option(DEFAULT_PREFIX, help="the corpus prefix in the object store"),
+    prefix: str = typer.Option(
+        DEFAULT_PREFIX,
+        help="the corpus prefix in the object store (the golden set's version is read under it)",
+    ),
     golden: Path | None = typer.Option(
         None, help="golden set (default: evals/evidence_retriever/golden.yaml)"
     ),
@@ -401,7 +397,12 @@ def main(
     if mode not in ("retrieval", "fallback"):
         raise typer.BadParameter("mode is retrieval or fallback")
     gs = load_golden(golden)
-    corpus = load_corpus(build_object_store(load_settings(env, env_path=env_file)), prefix=prefix)
+    store = build_object_store(load_settings(env, env_path=env_file))
+    try:
+        corpus = load_corpus_version(store, gs.corpus_version, prefix=prefix)
+    except CorpusError as exc:
+        typer.echo(f"retriever_eval: {exc}", err=True)
+        raise typer.Exit(1) from None
     report = build_report(mode, gs, corpus)
     typer.echo(json.dumps(report, indent=2))
     if report["gate_failures"]:

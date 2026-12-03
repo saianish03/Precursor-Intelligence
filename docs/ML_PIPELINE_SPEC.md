@@ -89,7 +89,7 @@ There is no online model server: CMS publishes once a month and every score chan
 | Reasons per facility | top 5 raising + top 3 lowering | `explain` |
 | Drift flag | PSI > 0.25 on a key feature | `monitor` |
 | Optuna | 30 trials, 3 folds, early stopping, 60 minutes | `tuning` |
-| Unverified gold | allowed and tagged, until the data spec's §11 gate exists | `allow_unverified` |
+| Unverified gold | refused since the data spec's §11 gate exists (2026-12-02); one run can override it, tagged | `allow_unverified` |
 | Output prefix | `""` (bucket root) on the VM; `ml-dev/` for Phase 1 laptop runs | `outputs.root_prefix` |
 
 ### 0.6 Architecture
@@ -131,9 +131,9 @@ There is no online model server: CMS publishes once a month and every score chan
 | M8 | Explain and sensitivity | `evaluate`, `tune` | global SHAP; hyperparameter importance |
 | M9 | Gates, registry, promotion, rollback | `gate`, `promote` | registry version + alias; `ml_runs` row |
 | M10 | Score, reasons, roll-up | `score` | `scores/v=YYYY-MM/…` |
-| M11 | Publish | `publish` | asset `cms_nh_scores`; BigQuery in Phase 2 |
+| M11 | Publish | `publish` | asset `cms_nh_scores` (emitted by `scores_ready` once `monitor` has run); BigQuery in Phase 2 |
 | M12 | Monitor and notify | `monitor`, `notify` | drift report, re-tune request, `status/latest.json`, email |
-| M13 | Tune (a proposal) | `tune` | `tuning_proposal.yaml` + sensitivity plots (the tuned challenger is Phase 2) |
+| M13 | Tune, and the tuned challenger | `tune`, then `train`, `evaluate`, `gate` | `tuning_proposal.yaml` + sensitivity plots; the tuned challenger, gated and registered as a challenger only |
 
 ### 0.8 Deviations from the team skills, documents, data spec and course examples
 | Source says | This spec | Why |
@@ -147,7 +147,7 @@ There is no online model server: CMS publishes once a month and every score chan
 | `CLAUDE.md` (older copies): "star ratings are never features" | `staffing_rating`, `qm_rating` may be features (subject to the 2025-07 check, §1.4); `overall_rating`, `health_inspection_rating` never | ML-17: registry and data spec §8 decide; the wording is fixed (O6) |
 | Data spec §9.5: purge rows "are not used at all"; gold's purge is H | the refit trains on purge and test months; the ML evaluation gap is H + B | the refit is never evaluated on them (§3.3); the production lag is H + B (§3.1) |
 | Data spec §11.5: the dataset is frozen at Checkpoint 5 (`training_dataset_vN`) | every RETRAIN trains on the newest gold; the pinned input of each **registered** model version is kept and tagged as its `training_dataset` | monthly retraining (ML-2) needs each month's data; pinning gives the same reproducibility per version |
-| `GOLD_HANDOFF.md`, `AIRFLOW_PIPELINE.md`: ML must refuse `verified: false` | allowed and tagged until the §11 gate exists (ML-9) | every gold is unverified today |
+| `GOLD_HANDOFF.md`, `AIRFLOW_PIPELINE.md`: ML must refuse `verified: false` | refused since the §11 gate exists (ML-9); one run can override it | gold built before 2026-12-02 is unverified |
 | Course: push to GCP Artifact Registry or a model registry | MLflow Model Registry (artifacts in GCS) | the brief allows "a model registry" |
 | PR #49: probability average, uncalibrated, window chosen on test | log-odds average (ML-16), calibrated (§5), windows fixed in config | exact SHAP; probabilities are the product; no selection on test |
 
@@ -174,7 +174,7 @@ Never read: the per-family partitions (the merged file has them), `gold/spine`, 
 Every later task reads only the pinned copy, so `cms_nh_ml` needs no run lock and can run while `cms_nh_pipeline` builds the next gold. The `input/` of a run that registers a model version is kept for good (that version's training set). Its `train.json` and selected packages are copied by `gate` to the package store, and `score`, `evaluate` and rollback load them only from there (§9.4), so the rest of the folder isn't needed to score. Other run folders may be deleted after 90 days.
 
 ### 1.3 The `verified` flag (ML-9)
-Gold writes `verified: false` until the data spec's §11 gate and Checkpoint 5 exist (`gold/build.py: VERIFIED = False`). With `allow_unverified: true` (the default until then) the pipeline trains and scores; every MLflow run, model version, score row and `status/latest.json` carries `gold_verified = false`. Once the gate exists, prod sets `allow_unverified: false` and an unverified gold is refused (exit 2, alert).
+Gold writes `verified: true` only when the data spec's §11 gate passed on it (`gold/verify.py`, since 2026-12-02); a gold built before then, or published with `--checks report`, says `verified: false`. `ml.yaml` sets `allow_unverified: false`, so an unverified gold is refused (exit 2, alert). One run can override it (`--allow-unverified`, the DAG param); that run trains and scores, and every MLflow run, model version, score row and `status/latest.json` it writes carries `gold_verified = false`.
 
 ### 1.4 Features
 - **The feature list** = every `configs/feature_registry.yaml` entry with `model_use: model` (`common/config.py: load_feature_registry`), in registry order, minus `ml.yaml: features.exclude`. Today 121 features: 90 − 2 = 88, plus 33 of the quality family's 41 columns (W5, #55); 120 if W1 also excludes `d12_turnover_total` (below). For the quality family, `features.exclude` also takes out its two month keys (`qm_age_months_*`), its two definition flags (`qm_def_post_*`) and the values of the four measures whose scale changed with a new definition.
@@ -466,14 +466,16 @@ All four files go to `<prefix>scores/v=YYYY-MM/` with `scores_manifest.json` (mo
 - **The performance trend:** on a run that evaluated, each test month's `pr_auc_lift` against the median of the
   earlier test months recorded by earlier evaluated runs (the latest run counts per month; from one earlier month on),
   flagged `performance:lift_drop:<month>`. A development month (§3.2: the recipe was chosen on it, so its lift is
-  optimistic) never enters the median, and is reported but never flagged.
+  optimistic) never enters the median, and is reported but never flagged. Neither does a tuned challenger's run
+  (decision RETUNE): its lifts are another recipe's, so counted they would raise the champion's baseline and read the
+  next month as a drop.
 - Both join feature drift as re-tune requests (§12.2).
 - **`skew_scope`** says when the skew check ran without the key features (a run that didn't score, #73 B20).
 - **Not yet:** realized performance, since published scores mature 20 months later (the VM's first month, 2026-10,
   in 2028-06), and the Evidently report (not in the pipeline image; the lead's call).
 
 ### 12.2 Re-tune requests (ML-2, ML-19)
-A feature-drift, score-drift or performance flag sets `retune_requested = true` in this run's `ml_runs` row and emails. **Phase 1:** the request is for a human, who triggers `mode=retune`; that run's RETUNE runs `tune` alone (§13: the proposal, the trials and the sensitivity plots) and trains, gates and scores nothing, because `train` doesn't apply a proposal yet. `mode=auto` never re-tunes on its own, so a request can't loop (the same gold keeps the same PSI). **Phase 2:** the next `mode=auto` run re-tunes beside its normal path, `train` fits the proposal, and the tuned model is evaluated through the gates and registered as a **challenger only**, with a report. The tuned parameters become the recipe only through a human PR to `configs/ml.yaml` (CD → new image → new `recipe_hash` → RETRAIN → gates). Drift alone never promotes or demotes a model; the monthly refits already adapt to new data. Training-vs-scoring skew and stale-champion flags alert a human (they are not fixed by re-tuning).
+A feature-drift, score-drift or performance flag sets `retune_requested = true` in this run's `ml_runs` row and emails. **Built in Phase 2 (item 8):** when a `mode=auto` run's monitor requests a re-tune, the DAG starts one follow-up `mode=auto` run (`retune_run`; `max_active_runs=1` queues it behind the first). Its `decide` finds the month's retrain and scoring done and the request open for this gold run, and decides RETUNE. Only an `auto` run's request counts, in the DAG and in `decide`: a manual run's request is emailed, and a later manual `mode=auto` on the same gold still skips. The Airflow Variable `ml_auto_retune` (default `true`) switches the automatic follow-up off: monitor still requests a re-tune (`retune_requested` in its row, `status/latest.json` and the email), so a person sees it, but `retune_run` starts nothing. It lives outside `ml.yaml` on purpose: `ml.yaml` is part of the recipe hash (§14.3), and a scheduling switch must not trigger a retrain. Only that follow-up run re-tunes: `retune_run` sets `retune_followup` in its conf (`ml decide --retune-followup`), and `decide` answers an open request only then, so a manual `mode=auto` never re-tunes (`mode=retune` is the way to ask by hand) and a request left open while the switch was off never fires later. The follow-up run passes only `mode`, so it refuses a gold that one run was allowed to use unverified (`allow_unverified`): an exit 2 and an email, and the re-tune is then started by hand with `mode=retune allow_unverified=true` if wanted. A human can also start one with `mode=retune`. The RETUNE run tunes (§13), then `train` fits the proposal, `evaluate` evaluates it (its own reweighting and shuffled-label fits on the proposal too) and `gate` judges it with no G5 tolerance and registers it as a **challenger only**, with its model card; the tuned version is tagged `tuned=true` and its recipe hash includes the proposal. A re-tune scores and publishes nothing and runs no monitor, so it never asks again, and `decide` re-tunes a gold run at most once (a gate row with decision RETUNE for that `gold_run_id`). The tuned parameters become the recipe only through a human PR to `configs/ml.yaml` (CD → new image → new `recipe_hash` → RETRAIN → gates). Drift alone never promotes or demotes a model; the monthly refits already adapt to new data. Training-vs-scoring skew and stale-champion flags alert a human (they are not fixed by re-tuning).
 
 ### 12.3 Status file and notifications
 - **`<prefix>status/latest.json`** (written last by `monitor`): `{v, v_labels, scored_at, model_name, model_version, candidate, gold_run_id, gold_verified, stale_refresh, decision, gate_outcome, failed_gates, n_facilities, flags, retune_requested, score_drift, performance_trend, skew_scope, ml_run_id, note}`. The API and UI read it (data spec §0.6).
@@ -482,7 +484,7 @@ A feature-drift, score-drift or performance flag sets `retune_requested = true` 
 ---
 
 ## 13. Step M13: tuning (task `tune`; decision RETUNE; ML-19)
-- **When:** `mode=retune` (a human answering a re-tune request, §12.2), and once in Phase 1 to document the search space and sensitivity (course §3, §5). In Phase 1 the run is `tune` alone: no tuned challenger is fitted.
+- **When:** a RETUNE run (§12.2): monitor's re-tune request (the follow-up `mode=auto` run) or `mode=retune` by hand. Phase 1 ran it once by hand, `tune` alone, to document the search space and sensitivity (course §3, §5).
 - **Search:** Optuna TPE, seed 42, `n_trials` 30, timeout 60 minutes, `n_jobs` 1; objective = mean held-out PR-AUC of the ensemble (the log-odds mean of the two members, so the search also chooses LR's `C`) over 3 facility-grouped folds of `eval_train`, with early stopping (100 rounds) on each validation fold; the final `n_estimators` = the median best iteration. Never the test frame. Space (from PR #49 `boost_models.py`):
   | Param | Range | Param | Range |
   |---|---|---|---|
@@ -492,7 +494,7 @@ A feature-drift, score-drift or performance flag sets `retune_requested = true` 
   | min_child_samples | 20–1000 | reg_lambda | 1e-3–30, log |
   | min_split_gain | 0–1 | cat_smooth | 1–100 |
   | LR `C` | {0.03, 0.1, 0.3, 1.0} | | |
-- **Output:** `tuning_proposal.yaml` (the best parameters, ready to paste into `ml.yaml: members`) and one MLflow run `tune` with the trials table and the plots of §8.3. **Phase 2** adds the tuned challenger (gated like any candidate but never promoted automatically; its G5 comparison has no tolerance: it must not be worse than the champion).
+- **Output:** `tuning_proposal.yaml` (the best parameters, ready to paste into `ml.yaml: members`) and one MLflow run `tune` with the trials table and the plots of §8.3. Then the **tuned challenger** (Phase 2, built): `train` and `evaluate` fit the proposal (`training/train.py: run_config`), and `gate` gates it like any candidate but never promotes it; its G5 comparison has no tolerance (`gates.vs_champion` margins at 0, significance still required: it must not be significantly worse than the champion).
 - Runs in the Airflow pool `heavy` (§15.6) with `retries=0` (Optuna has its own timeout).
 
 ---
@@ -525,14 +527,14 @@ sha256 over: the relative paths and bytes of the `*.py` files of `precursorintel
 
 ```
 decide ─► branch ─┬─ SKIP ───────────────────────────────────────────────────────────────► notify
-                  └─► prepare ─► branch ─┬─ RETUNE ─► tune ─────────────────────────────────────► notify
+                  └─► prepare ─► branch ─┬─ RETUNE ─► tune ─► tuned_train ─► tuned_evaluate ─► tuned_gate ─► notify
                                          ├─ RETRAIN ─► train ─► evaluate ─► gate ─┐
                                          ├─ PROMOTE ─► promote ───────────────────┤
                                          └─ SCORE ────────────────────────────────┤
                                                                                   ▼
-                                                     score ─► publish ─► monitor ─► notify
+                                                     score ─► publish ─► monitor ─► re-tune? (retune_run) ─► notify
 ```
-Branches use `@task.branch`; `score` and `monitor` use `trigger_rule="none_failed_min_one_success"`. RETUNE is `tune` alone in Phase 1 (§12.2). `score` skips itself (and so `publish`) when there is no champion; `monitor` and `notify` still run. `monitor` waits for `score` and `publish`, never for the `scored` short-circuit: a False short-circuit skips every task directly after it, whatever its trigger rule (#73 B1).
+Branches use `@task.branch`; `score` and `monitor` use `trigger_rule="none_failed_min_one_success"`. RETUNE runs `tune` and then the tuned challenger's `train`, `evaluate` and `gate` (the same commands, as their own tasks); an `auto` run whose monitor requested a re-tune starts the follow-up run that does it (§12.2). `score` skips itself (and so `publish`) when there is no champion; `monitor` and `notify` still run. `monitor` waits for `score` and `publish`, never for the `scored` short-circuit: a False short-circuit skips every task directly after it, whatever its trigger rule (#73 B1).
 
 ### 15.2 The decide step
 | Condition (first match wins) | Decision |
@@ -540,14 +542,14 @@ Branches use `@task.branch`; `score` and `monitor` use `trigger_rule="none_faile
 | gold not `current` | exit 1 (retried), in every mode: `promote`'s `prepare` needs current gold too |
 | `mode=promote` | PROMOTE: prepare → promote → score → publish → monitor |
 | `V` earlier than the last scored `V`; or unverified with `allow_unverified: false` | REFUSE (exit 2, alert) |
-| `mode=retune` | RETUNE: prepare → tune (Phase 1: nothing trained, gated or scored) |
+| `mode=retune` | RETUNE: prepare → tune → the tuned challenger's train, evaluate, gate (a challenger only; nothing scored) |
 | `mode=retrain`, or no completed RETRAIN in `ml_runs` for (`v_labels`, `recipe_hash`, `gold_config_sha`) | RETRAIN |
 | `mode=score_only`, or a champion exists and no published scores for (`V`, `dataset_version`, champion version) | SCORE |
 | otherwise | SKIP |
 
 - An explicit mode wins over the automatic rows: the "no completed RETRAIN" row applies to `mode=auto` only, so `score_only` never retrains because the recipe changed (`monitoring/decide.py: decision_for`, tested row by row).
 - A RETRAIN that holds still counts as completed, so a no-op gold publish doesn't retrain again (no loop).
-- A drift flag's re-tune request never starts a run on its own in Phase 1 (§12.2), so the same gold, with the same PSI, can't re-tune again and again.
+- A drift flag's re-tune request starts one follow-up run; `decide` re-tunes a gold run at most once and a re-tune runs no monitor (§12.2), so the same gold, with the same PSI, can't re-tune again and again.
 - SKIP, REFUSE and RETUNE runs get their `ml_runs` row from `decide`; the others from `gate`, `promote` and `publish`.
 - After RETRAIN or PROMOTE, the run scores whenever a champion exists, even if scores for (`V`, `dataset_version`, champion version) are already published: `score` and `publish` rewrite the month (the same rows when the champion is unchanged, e.g. after a hold), which is idempotent. Only SKIP and SCORE use the "published" check.
 - With no champion yet, nothing is scored; `status/latest.json` says "awaiting Checkpoint ML-A".
@@ -562,12 +564,14 @@ Branches use `@task.branch`; `score` and `monitor` use `trigger_rule="none_faile
 | `tune` | `ml tune` | RETUNE; pool `heavy`; `retries=0`; timeout 90 min |
 | `train` | `ml train` | pool `heavy`; `retries=0`; timeout 45 min (~10 min measured) |
 | `evaluate` | `ml evaluate` | §6–§8; pool `heavy` (5 reweighting fits, the 10 shuffled-label fits); `retries=0`; timeout 60 min |
-| `gate` | `ml gate` | registers (idempotent), aliases, `ml_runs`; writes `champion.json` |
+| `gate` | `ml gate` | registers (idempotent), aliases, `ml_runs`; writes `champion.json`; last stdout line: JSON (`decision`, `v`, `gate_outcome`, `action`, `version`, ...) |
+| `tuned_train`, `tuned_evaluate`, `tuned_gate` | `ml train`, `ml evaluate`, `ml gate` | RETUNE, after `tune`: the tuned challenger (§13); the train and evaluate ones as `train` and `evaluate`; `tuned_gate` keeps its output for `notify` |
 | `promote` | `ml promote` | the version comes from the param through the environment (`PI_ML_VERSION`, `PI_ML_REASON`), never the command line |
 | `score` | `ml score` | §10; skips without a champion |
-| `publish` | `ml publish` | §11; `outlets=[cms_nh_scores]` |
+| `publish` | `ml publish` | §11; the asset `cms_nh_scores` comes from `scores_ready`, after `monitor` |
 | `monitor` | `ml monitor` | §12; writes `status/latest.json`; last stdout line: the summary JSON |
-| `notify` | Python | emails the summary (XCom from `monitor`, or `decide` on SKIP) |
+| `retune_requested`, `retune_run` | Python; `TriggerDagRunOperator` | an `auto` run whose monitor requested a re-tune starts one `mode=auto` run of this DAG (§12.2); `retries=0`, so never two |
+| `notify` | Python | emails the summary (XCom from `monitor`, `tuned_gate` on a re-tune, or `decide` on SKIP) |
 | `mirror_metadata` | `precursor-pipeline mirror-metadata` | the metadata store's copy in BigQuery (data spec §0.6, §15.3), `ml_runs` included; the teardown of a no-op setup `start` before `decide`, so a failed or skipped run is mirrored too and the mirror never decides the run's state |
 
 ### 15.4 Params and run modes
@@ -584,7 +588,7 @@ Branches use `@task.branch`; `score` and `monitor` use `trigger_rule="none_faile
 | Stale refresh (new features, no new labels) | SCORE | score with the champion, stamped `stale_refresh` |
 | Pipeline rerun, nothing new | SKIP | one `ml_runs` row, a short email |
 | New ML code or config deployed | RETRAIN (next gold, or `mode=auto` by hand) | paired comparison with the champion's eval fit |
-| Drift or performance flag | an email; a human triggers `mode=retune` (Phase 1) | proposal + sensitivity plots for a PR (Phase 2: a tuned challenger, next run) |
+| Drift or performance flag | an email, and a follow-up run that re-tunes (§12.2) | a tuned challenger with its proposal and sensitivity plots, for a PR to `ml.yaml` |
 | A bad model was promoted | PROMOTE (manual) | alias back to an earlier version, rescore |
 
 ### 15.5 Exit codes, retries, alerts
@@ -768,14 +772,14 @@ Before the first promotion (and after any change to the gates or mitigation), a 
 | # | Topic | Decision | Rule in this spec |
 |---|---|---|---|
 | ML-1 | Labels | `y_g12` only in v1; label-generic code | §0.2 |
-| ML-2 | Retraining | every new matured month: retrain with the current parameters, then the gates; re-tune on demand (Phase 1: a drift flag asks a human; automatic in Phase 2) | §12.2, §13, §15.2 |
+| ML-2 | Retraining | every new matured month: retrain with the current parameters, then the gates; re-tune on a drift flag, automatically (Phase 2), or by hand | §12.2, §13, §15.2 |
 | ML-3 | MLflow | a server in the compose stack; Postgres db `mlflow`; UI through the tunnel on the VM | §14.1, §16.1 |
 | ML-4 | Scores | GCS parquet (source of truth) + BigQuery (Phase 2) | §10, §11 |
 | ML-5 | CI | a smoke run of the whole chain on synthetic gold; real training in the DAG | §16.2 |
 | ML-6 | Image | ML tasks in `precursor-pipeline`; a small `mlflow` image for the server | §16.1, §16.2 |
 | ML-7 | Team | 5 people; sequential foundation and integration, parallel middle | §18 |
 | ML-8 | Base model | PR #49's best model (LightGBM + LR); PRs #38/#49 are the baseline for features, transforms and parameters | §4, Appendix A |
-| ML-9 | Unverified gold | allowed and tagged until the data spec's §11 gate exists | §1.3 |
+| ML-9 | Unverified gold | allowed and tagged until the data spec's §11 gate existed; refused since 2026-12-02 (one run can override) | §1.3 |
 | ML-10 | Demo | end to end. **Amended by the lead 2026-11-22** (was "monitoring may be thin"): the demo shows the whole product working end to end at production level, the ML pipeline with its monitoring, drift detection and bias slicing included | §18 |
 | ML-11 | Chain roll-up | yes, as an aggregation | §10.3 |
 | ML-12 | MLflow artifacts | a new bucket `precursor-intel-mlops-mlflow`, proxied | §16.1, §16.3 |
@@ -785,7 +789,7 @@ Before the first promotion (and after any change to the gates or mitigation), a 
 | ML-16 | Ensemble | average the members in log-odds (measured: same scores, exact SHAP) | §4.2, Appendix A |
 | ML-17 | Star sub-ratings | follow the registry (`staffing_rating`, `qm_rating` allowed; overall and health-inspection ratings never) | §1.4 |
 | ML-18 | Quality family | in gold since #55; 33 of its 41 columns are model input, the rest excluded in `ml.yaml` (the two month keys, the two definition flags and the four measures whose scale changed) | §1.4, W5 |
-| ML-19 | Re-tuning | a re-tune produces a parameter proposal (and, in Phase 2, a challenger); parameters change only through a human PR to `ml.yaml` | §12.2, §13 |
+| ML-19 | Re-tuning | a re-tune produces a parameter proposal and a tuned challenger; parameters change only through a human PR to `ml.yaml` | §12.2, §13 |
 | ML-20 | Evaluation gap | the production lag (H + B = 20 months); gold starts in 2022-01 (`spine_start`, data open #10) | §3 |
 | ML-21 | 2025-07 / 2025-10 regimes | `era` and `penalty_regime_2025_10` excluded until training covers both values; the two sub-ratings measured and excluded if their training-vs-scoring PSI > 0.25 | §1.4, §12.1. Measured on the ml-dev gold (V 2026-10): `staffing_rating` 0.044 and `qm_rating` 0.034 stay; `staffing_rating_fn` 0.405, excluded 2026-11-16 (#69), and still measured |
 | ML-22 | Phases and goal | Phase 1 (course-complete, laptop stack + GCS) by Nov 15; production after; a working system with decent performance, no model optimization push | §18 |

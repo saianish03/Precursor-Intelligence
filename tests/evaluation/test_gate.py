@@ -3,14 +3,24 @@
 import json
 
 import pytest
+import yaml
+from make_ml_gold import ml_config
 from ml_eval_fixtures import FakeRegistry, registering_run
 
+from precursorintelligence.evaluation import gates as gates_module
 from precursorintelligence.evaluation.evaluate import run_evaluate
-from precursorintelligence.evaluation.gate import refit_check, run_gate
+from precursorintelligence.evaluation.gate import refit_check, run_gate, tuned_config
+from precursorintelligence.evaluation.gates import Interval
 from precursorintelligence.evaluation.packages import stable_prefix
 from precursorintelligence.evaluation.report import EvaluationReport
 from precursorintelligence.training import MlInputError
-from precursorintelligence.training.contracts import Champion, RunPaths, Selection, TrainResult
+from precursorintelligence.training.contracts import (
+    Champion,
+    Decision,
+    RunPaths,
+    Selection,
+    TrainResult,
+)
 from precursorintelligence.training.data import gold_config_sha, read_input_manifest, read_windows
 
 REFIT_URI = "models:/refit-fixture"
@@ -181,6 +191,52 @@ def test_passing_every_gate_against_a_champion_promotes(trained):
     assert (out.champion_before, out.champion_after) == (1, 2)
     row = gate_rows(trained)[0]
     assert (row["champion_version_before"], row["champion_version_after"]) == (1, 2)
+
+
+def tuned_run(run):
+    """decide's RETUNE and tune's proposal (the configured members as they are): a tuned challenger run (§13)."""
+    store, p = run.store(), paths(run)
+    decision = Decision(decision="RETUNE", proceed=True, reason="drift flag", mode="retune")
+    store.put_bytes(p.decision, decision.model_dump_json().encode(), overwrite=True)
+    members = {"lgbm": run.cfg.members.lgbm.as_dict(), "lr": run.cfg.members.lr.model_dump()}
+    store.put_bytes(
+        p.tuning_proposal, yaml.safe_dump({"members": members}).encode(), overwrite=True
+    )
+
+
+def test_a_tuned_challenger_that_passes_every_gate_is_never_promoted(trained, monkeypatch):
+    """§12.2, §13: gated like any candidate, with no G5 tolerance, and registered as a challenger only."""
+    cfg = loose(trained.cfg)
+    with_logged_models(trained)
+    tuned_run(trained)
+    reg = champion_registry(trained)
+    evaluate(trained, cfg, reg)
+    margins = []
+    real_g5 = gates_module.g5_vs_champion
+    monkeypatch.setattr(
+        gates_module,
+        "g5_vs_champion",
+        lambda **kw: margins.append(kw["cfg"].gates.vs_champion) or real_g5(**kw),
+    )
+    out = gate(trained, cfg, reg)
+    assert out.gates.passed, out.gates.failed
+    assert [(m.pr_auc_worse_max, m.brier_worse_max) for m in margins] == [(0.0, 0.0)]
+    assert (out.action, out.version, out.alias) == ("hold", 2, "challenger")
+    assert (out.champion_before, out.champion_after) == (1, 1)
+    assert reg.by_alias("champion").version == 1
+    assert reg.get(2).tags["tuned"] == "true"
+    (row,) = gate_rows(trained)
+    assert row["decision"] == "RETUNE" and "tuned challenger" in row["reason"]
+
+
+def test_a_tuned_challenger_has_no_g5_tolerance():
+    """A PR-AUC 0.005 lower (significantly) is within the normal tolerance (0.01) but fails a tuned challenger."""
+    cfg = ml_config()
+    worse = Interval(estimate=-0.005, ci_low=-0.008, ci_high=-0.002)
+    same = Interval(estimate=0.0, ci_low=-0.001, ci_high=0.001)
+    assert gates_module.g5_vs_champion(pr_auc_diff=worse, brier_diff=same, cfg=cfg).status == "pass"
+    tuned = gates_module.g5_vs_champion(pr_auc_diff=worse, brier_diff=same, cfg=tuned_config(cfg))
+    assert tuned.status == "fail"
 
 
 def test_a_failed_gate_holds_and_the_champion_stays(trained):

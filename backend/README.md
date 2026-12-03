@@ -13,10 +13,35 @@ backend/
     llm.py         # run_llm(): the shared agents runtime, the daily cap and the log lines (K2)
     evidence.py    # evidence_of(): the month's evidence, opened once per instance (D2); 503 when it can't be read
     frontend.py    # serves frontend/dist when it exists
-    routers/       # endpoints: health.py, data.py (K6: GET /status, /facilities, /facilities/{ccn}, /overview, /ops)
+    routers/       # endpoints: health.py, data.py (K6: GET /status, /facilities, /facilities/{ccn}, /overview, /ops),
+                   # evidence.py (K4: POST /evidence/search)
+                   # ops_report.py (K5: GET /ops/report, Agent 3)
+                   # brief.py (K3: POST /facilities/{ccn}/brief)
     schemas/       # Pydantic request/response models
     services/      # BigQuery reads, calls into precursorintelligence.serving / precursorintelligence.agents
+                   # (evidence.py: Agent 2's corpus and its search through run_llm)
 ```
+
+## Endpoints
+
+| Method and path (under `/api/v1`) | Sign-in | What it does |
+|---|---|---|
+| `GET /health` | no | `{"status": "ok"}` for Cloud Run's health checks (K1) |
+| `GET /status`, `/facilities`, `/facilities/{ccn}`, `/overview`, `/ops` | yes | K6: the dashboard's data from the month's evidence, no LLM (503 `evidence_unavailable` when it can't be read) |
+| `POST /evidence/search` | yes, LLM (429 at the cap, 503 if the shared counter is down or the corpus can't be read) | Agent 2, the Regulatory Evidence Retriever (K4): body `{"question": "...", "as_of": "YYYY-MM" or null}`, the question 1-500 characters; answers an `EvidenceSearchResponse`: Agent 2's `EvidenceSet` (exact quotes, each with its passage ID as `evidence_id`, and the claims they support; or `abstained: true` with the reason, a 200 too), plus `corpus_version` and `prompt_version`. Why the model's answers were refused (`validation_failures`) is only in the run's `agent_run` log line, found by the `X-Request-ID` |
+
+`POST /evidence/search` reads the corpus `agents/corpus/_current.json` points at, in the object store of
+`configs/<PI_API_ENV>.yaml` (`dev` by default), on its first call. It goes through `run_llm` like every LLM
+endpoint (the answer cache, the daily cap, the fallback, the `llm_call` and `agent_run` log lines); an `as_of` with
+no wording in force is a 400 before any model call.
+A corpus that can't be read is a 503 `evidence_unavailable` (the reason is in the log).
+
+**Before K4 answers in prod, the corpus must be published.** The data bucket holds `agents/evidence/` but no
+`agents/corpus/` yet. Run `precursor-pipeline agents build-corpus --env prod` (G1) once, by hand, from a machine
+with write access to the bucket: it writes `agents/corpus/<version>/` and then `_current.json`, last. From then on
+L10's `cms_nh_agents` DAG rebuilds it after each monthly publish when its version changes. A running instance keeps
+the corpus it loaded; a new one is picked up by the next instance.
+
 Tests: `tests/backend/`. Image: `docker/backend.Dockerfile` (`docker/README.md`): it runs
 `uvicorn backend.app.main:app --factory --host 0.0.0.0 --port $PORT` (8080 by default, as on Cloud Run) from `/app`,
 with the built React app at `frontend/dist/` under `PI_PROJECT_ROOT` (`/app`). Only the `agents` and `api` extras are
@@ -49,14 +74,25 @@ so a CI `/api/v1/health` check must set them too (any non-empty values).
   reads a secret exposed as an environment variable when an instance starts. So: add a secret version, then deploy
   a new revision (or restart the instances).
 
+## `/ops` and `/ops/report` answer 503 differently
+
+Both read the month's ops files (`ops_status`, `ops_gates`, `ops_evaluation`).
+
+- `GET /api/v1/ops` (no LLM, the model page) answers **503** `evidence_outdated` when the gates **or** the
+  evaluation file is missing: its page shows both.
+- `GET /api/v1/ops/report` (Agent 3, an AI answer) answers **503** `evidence_outdated` only when **none** of the
+  three files is there. When some are missing it still answers, and the report says which (`missing`) and what
+  that leaves unknown (with no `ops_status`, drift wasn't checked). The 503 comes before the run, so it isn't
+  counted against the daily cap.
+
 ## Adding an endpoint
 
 1. Write an `APIRouter` in `routers/`, with paths relative to `/api/v1` (`@router.get("/status")`).
 2. Add it to one list in `main.py`:
-   - `DATA_ROUTERS`: no LLM call (K5, K6). Sign-in is added for you. Read the month with
+   - `DATA_ROUTERS`: no LLM call (K6). Sign-in is added for you. Read the month with
      `evidence = await evidence_of(request)` (`evidence.tools`, the agents' tools; `evidence.source`, the tables,
      manifest and ops files).
-   - `LLM_ROUTERS`: runs an agent (K3, K4). Sign-in and the 429 are added for you. Run the agent with
+   - `LLM_ROUTERS`: runs an agent (K3, K4, K5). Sign-in and the 429 are added for you. Run the agent with
      `await run_llm(request, definition, body, data=...)`: it uses the shared runtime and the request id, so the
      daily cap and the JSON log lines (one per model call, one per run) come with it.
 3. Raise `errors.ApiError(status, code, message)` for an error the user should see; `message` is shown to them.

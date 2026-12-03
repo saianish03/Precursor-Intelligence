@@ -43,6 +43,15 @@ def test_a_misspelled_key_is_a_config_error(tmp_path):
         load_agents_settings(_write(tmp_path, data))
 
 
+def test_a_subagent_timeout_past_the_run_timeout_is_a_config_error(tmp_path):
+    s = load_agents_settings()
+    assert s.tools.subagent_timeout_s <= s.tools.run_timeout_s
+    data = _repo_data()
+    data["tools"]["subagent_timeout_s"] = data["tools"]["run_timeout_s"] + 1
+    with pytest.raises(ConfigError, match="could never fire"):
+        load_agents_settings(_write(tmp_path, data))
+
+
 def test_an_unknown_top_level_key_is_a_config_error(tmp_path):
     data = _repo_data()
     data["extra"] = 1

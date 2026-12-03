@@ -8,8 +8,9 @@ SILVER_CONTRACT §8, §11).
    bronze); a stale V adds no events (spec §9.2). The spine still runs to V.
 3. Ledger events first published after that vintage are dropped, so an earlier ``--v`` sees only what was
    published by then. (``final_scope_severity`` and ``removed_by_cms`` are still as of the latest silver.)
-4. Everything is built and checked in ``gold/_staging/run=<id>/`` and copied to ``gold/`` only when every check
-   passes; a failure before that leaves ``gold/`` untouched. The copy is two writes, so ``gold/_current.json``
+4. Everything is built and checked in ``gold/_staging/run=<id>/`` (with the spec §11 verification gate, verify.py)
+   and copied to ``gold/`` only when every check passes; a failure before that leaves ``gold/`` untouched. The copy
+   is two writes, so ``gold/_current.json``
    is marked ``promoting`` first and points at the new files (run id, V, sha256 of each) only once both are
    written: readers trust ``gold/`` only through ``read_current_gold``, so a failure in between is never read as
    a valid pair. The staged files stay as the run's record (the object store only deletes under quarantine/
@@ -25,15 +26,17 @@ import logging
 import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
 import polars as pl
 
 from ..common.config import (
     ConfigError,
     FeaturesConfig,
+    GoldChecksConfig,
     LabelsConfig,
     SplitsConfig,
+    load_feature_registry,
     load_features_config,
 )
 from ..common.io.object_store import ObjectStore
@@ -65,15 +68,14 @@ from .splits import (
     label_windows,
     training_gate_failures,
 )
+from .verify import REPORT, report_files, verify_gold
 
 log = logging.getLogger(__name__)
 
 SILVER_INPUTS = ("facility_universe", "facility_presence", "ledger_citations", "ledger_penalties")
 STALE_REFRESH = "stale_refresh"
 CURRENT_KEY = "gold/_current.json"  # which run's spine and labels gold/ holds, written last
-# Spec §11: gold/ holds only validated data. The verification gate is not built yet, so every run marks its
-# outputs unverified; the gate sets this to True only when all its checks pass. ML must refuse verified=false.
-VERIFIED = False
+CheckMode = Literal["enforce", "report"]
 _YYYY_MM = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
 
 
@@ -90,6 +92,11 @@ class GoldResult:
         default_factory=dict
     )  # label -> its split months (spec §9.5)
     manifest_key: str = ""
+    # Spec §11: true only when the verification gate ran and every blocking check passed. ML refuses false.
+    verified: bool = False
+    verification: dict[str, Any] = field(
+        default_factory=dict
+    )  # the gate's summary, in the run manifest
 
     @property
     def exit_code(self) -> int:
@@ -185,12 +192,19 @@ def run_gold(
     v: str | None = None,
     own_lock: bool = True,
     now: datetime | None = None,
+    checks_cfg: GoldChecksConfig | None = None,
+    checks_mode: CheckMode = "enforce",
 ) -> GoldResult:
     """``own_lock=True``: take the run lock for this call (RunLockHeldError if another run holds it).
     ``own_lock=False`` (DAG task): the run must already hold it (RunLockNotHeldError otherwise).
     Data and gate problems are returned (exit 2). A bad ``v``, required label, G+ set, ``features.yaml`` or
     silver config raises ConfigError (exit 3) before the lock is taken, with a run manifest that records exit 3
-    (no run_log row, as in silver: the step never started)."""
+    (no run_log row, as in silver: the step never started).
+
+    ``checks_cfg``: run the verification gate (spec §11, verify.py) on the staged dataset; the CLI always passes
+    one. Without it gold is built and promoted as ``verified: false``. ``checks_mode="enforce"``: a failed
+    blocking check stops the run (exit 2, gold/ untouched); ``"report"`` promotes anyway, as ``verified: false``
+    (the escape hatch for a threshold a live release outgrew). Either way the report is in reports/step10/."""
     now = now or datetime.now(UTC)
     lock = RunLock(ctx.metadata, LOCK_NAME)
     with log_context(run_id=ctx.run_id, env=ctx.settings.env.env):
@@ -226,7 +240,17 @@ def run_gold(
             acquired = False
         try:
             with task_scope(ctx, "gold") as detail:
-                result = _run(ctx, labels_cfg, splits_cfg, features_cfg, silver_cfg, v, now)
+                result = _run(
+                    ctx,
+                    labels_cfg,
+                    splits_cfg,
+                    features_cfg,
+                    silver_cfg,
+                    v,
+                    now,
+                    checks_cfg,
+                    checks_mode,
+                )
                 # run_log marks the step failed when n_failures is non-zero
                 detail.update(rows=result.rows, n_failures=len(result.failures))
                 return result
@@ -256,6 +280,8 @@ def _run(
     silver_cfg: SilverConfig,
     v: str | None,
     now: datetime,
+    checks_cfg: GoldChecksConfig | None,
+    checks_mode: CheckMode,
 ) -> GoldResult:
     result = GoldResult(run_id=ctx.run_id)
     published: list[str] = []
@@ -321,6 +347,8 @@ def _run(
         result.rows |= {f"features_{f}": df.height for f, df in features.items()}
         result.rows[DATASET] = dataset.height
         result.outputs = {n: hashlib.sha256(b).hexdigest() for n, b in staged.items()}
+        if checks_cfg is not None:
+            _verify(ctx, result, dataset, silver, labels_cfg, splits_cfg, checks_cfg, checks_mode)
         manifest = dataset_manifest(
             meta=ctx.metadata,
             v=result.v,
@@ -334,7 +362,7 @@ def _run(
             labels_cfg=labels_cfg,
             splits_cfg=splits_cfg,
             built_at=now,
-            verified=VERIFIED,
+            verified=result.verified,
         )
         _put_json(ctx, f"gold/_staging/run={ctx.run_id}/{MANIFEST_NAME}", manifest)
         _promote(ctx, staged, result, {f"gold/{MANIFEST_NAME}": manifest})
@@ -352,6 +380,47 @@ def _run(
         ctx, result, published, stale, not_current, labels_cfg, splits_cfg, now
     )
     return result
+
+
+def _verify(
+    ctx: Context,
+    result: GoldResult,
+    dataset: pl.DataFrame,
+    silver: dict[str, pl.DataFrame],
+    labels_cfg: LabelsConfig,
+    splits_cfg: SplitsConfig,
+    checks_cfg: GoldChecksConfig,
+    checks_mode: CheckMode,
+) -> None:
+    """The spec §11 gate on the staged dataset: writes reports/step10/run=<id>/ and sets ``result.verified``. In
+    enforce mode a failed blocking check raises GoldCheckError, so nothing is promoted."""
+    if checks_cfg.prior is not None:
+        silver = silver | {"ledger_surveys": _read(ctx, "silver/ledger_surveys/part-0.parquet")}
+    ver = verify_gold(
+        dataset,
+        v_labels=result.v_labels,
+        labels_cfg=labels_cfg,
+        splits_cfg=splits_cfg,
+        registry=load_feature_registry(),
+        silver=silver,
+        cfg=checks_cfg,
+    )
+    folder = f"reports/step10/run={ctx.run_id}"
+    files = report_files(
+        ver, run_id=ctx.run_id, v=result.v, v_labels=result.v_labels, mode=checks_mode
+    )
+    for name, data in files.items():
+        ctx.object_store.put_bytes(
+            f"{folder}/{name}", data, overwrite=True
+        )  # a retry rewrites its report
+    result.verified = ver.passed
+    result.verification = ver.summary() | {"mode": checks_mode, "report": f"{folder}/{REPORT}"}
+    if not ver.passed:
+        log.warning("gold verification failed (%s mode): %s", checks_mode, "; ".join(ver.failures))
+        if checks_mode == "enforce":
+            raise GoldCheckError(
+                f"verification failed, see {folder}/{REPORT}: " + "; ".join(ver.failures)
+            )
 
 
 def _stage(ctx: Context, tables: dict[str, pl.DataFrame]) -> dict[str, bytes]:
@@ -419,7 +488,7 @@ def _promote(
         ctx,
         CURRENT_KEY,
         {"state": "current", "run_id": ctx.run_id, "v": result.v, "v_labels": result.v_labels,
-         "verified": VERIFIED,
+         "verified": result.verified,
          "sha256": result.outputs},
     )  # fmt: skip
 
@@ -486,7 +555,8 @@ def _write_manifest(
         "rows": result.rows,
         "outputs_sha256": result.outputs,
         "promoted": result.promoted,
-        "verified": VERIFIED,
+        "verified": result.verified,
+        "verification": result.verification or None,  # null: the gate did not run
         "error": error,
         "failures": result.failures,
     }

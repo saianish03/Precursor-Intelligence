@@ -9,7 +9,7 @@ import asyncio
 import json
 import re
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from datetime import date
 from typing import Annotated, Any, Literal
@@ -230,7 +230,7 @@ def test_a_validated_answer_is_returned_cached_and_counted(tmp_path):
     assert asyncio.run(rt.counter.usage(DAY)).cost_usd == pytest.approx(out.cost_usd)
     assert [line.outcome for line in hooks.lines] == ["answered"]
     assert hooks.lines[0].prompt_version == 1
-    assert hooks.spans == ["agent.demo"]
+    assert hooks.spans == ["agent.demo", "model.call", "tool.get_score", "model.call"]
 
 
 def test_the_loop_offers_the_answer_as_a_tool_and_ends_when_the_model_calls_it(tmp_path):
@@ -789,6 +789,34 @@ def test_an_unmarked_tool_still_has_the_plain_timeout(tmp_path):
     rt.settings.tools.subagent_timeout_s = 5
     out = run(rt, {"ccn": "015009"}, Backend(), demo_definition(tools=[get_score, slow_plain]))
     assert out.fallback and "TimeoutError" in (hooks.lines[0].error or "")
+    # the tool's own timeout, not the run's
+    assert "run_timeout_s" not in (hooks.lines[0].error or "")
+
+
+def test_the_run_timeout_is_under_cloud_runs_request_timeout():
+    # tools.run_timeout_s must end a slow run in the fallback before the precursor-api service gives up on it
+    import re
+
+    from precursorintelligence.common.config import project_root
+
+    tf = (project_root() / "infra" / "terraform" / "envs" / "prod" / "main.tf").read_text(
+        encoding="utf-8"
+    )
+    [cloud_run_s] = re.findall(r'^\s+timeout\s+=\s+"(\d+)s"', tf, re.M)
+    assert load_agents_settings().tools.run_timeout_s < int(cloud_run_s)
+
+
+def test_a_run_past_its_wall_clock_bound_ends_in_the_fallback(tmp_path):
+    # every tool is within its own timeout, but the conversation as a whole is not (Cloud Run's 120 s)
+    model = scripted(slow_plain=[call_tool("slow_plain", claim="falls")])
+    rt, hooks = runtime(tmp_path, model)
+    rt.settings.tools.timeout_s = 5
+    rt.settings.tools.run_timeout_s = 0.2
+    out = run(rt, {"ccn": "015009"}, Backend(), demo_definition(tools=[get_score, slow_plain]))
+    assert out.fallback
+    [line] = hooks.lines
+    assert line.outcome == "fallback" and "TimeoutError" in (line.error or "")
+    assert "run_timeout_s" in (line.error or "")
 
 
 @tool
@@ -826,6 +854,7 @@ def _key(**change: Any) -> str:
         "evidence_manifest_sha": "a" * 64,
         "corpus_version": "corpus-1",
         "guardrails_sha": "c" * 64,
+        "query_expansion_sha": "e" * 64,
     }
     parts.update(change)
     return CacheKey(**parts).digest()
@@ -842,6 +871,7 @@ def _key(**change: Any) -> str:
         {"evidence_manifest_sha": "b" * 64},
         {"corpus_version": "corpus-2"},
         {"guardrails_sha": "d" * 64},
+        {"query_expansion_sha": "f" * 64},
     ],
 )
 def test_each_named_part_of_the_cache_key_changes_it(change):
@@ -862,6 +892,31 @@ def test_tightening_a_language_rule_misses_the_cache(tmp_path):
     assert after.digest() != before.digest()
     # the rules are per agent, so the digest is too
     assert rules_digest(rules, "model_ops") != rules_digest(rules, "facility_investigation")
+
+
+def test_editing_the_query_expansion_map_misses_the_cache(tmp_path, monkeypatch):
+    # the map decides which passages Agent 2 gets, so an answer found with the old map mustn't be served under a new
+    # one; Agent 1 calls Agent 2, so its key carries the map too, and an agent that doesn't read the corpus doesn't
+    from precursorintelligence.agents import query_expansion as qx
+
+    rt, _ = runtime(tmp_path, scripted(any=[]))
+    before = build_cache_key(rt, parent_definition(), Question(ccn="015009"), DATA)
+    assert before.query_expansion_sha == qx.expansion_digest(qx.load_query_expansion())
+    plain = build_cache_key(rt, demo_definition(), Question(ccn="015009"), DATA)
+    assert plain.query_expansion_sha is None
+
+    edited = qx.load_query_expansion()
+    edited = edited.model_copy(
+        update={"terms": [*edited.terms, qx.ExpansionTerm(when=["wander off"], add="supervision")]}
+    )
+    monkeypatch.setattr(qx, "_default", lambda: edited)
+    after = build_cache_key(rt, parent_definition(), Question(ccn="015009"), DATA)
+    assert after.query_expansion_sha == qx.expansion_digest(edited) != before.query_expansion_sha
+    assert after.digest() != before.digest()
+    assert (
+        build_cache_key(rt, demo_definition(), Question(ccn="015009"), DATA).digest()
+        == plain.digest()
+    )
 
 
 def test_the_cache_key_is_stable():
@@ -991,3 +1046,61 @@ def test_tool_results_reach_the_model_as_json_in_a_labelled_data_block(tmp_path)
         "gold_run_id": "gold-test",
         "p": 0.31,
     }
+
+
+# ----------------------------------------------------------------------------- the span hook never costs an answer
+
+
+class BrokenSpans(Hooks):
+    """A span hook that raises when ``where`` says: opening, closing or setting an attribute."""
+
+    def __init__(self, where: str) -> None:
+        super().__init__()
+        self.where = where
+
+    @contextmanager
+    def span(self, name: str, attributes: dict[str, Any]) -> Iterator[Any]:
+        if self.where == "open":
+            raise RuntimeError("the span hook broke on open")
+        self.spans.append(name)
+        yield self
+        if self.where == "close":
+            raise RuntimeError("the span hook broke on close")
+
+    def set_attribute(self, key: str, value: Any) -> None:
+        if self.where == "attribute":
+            raise RuntimeError("the span hook broke on an attribute")
+
+
+@pytest.mark.parametrize("where", ["open", "close", "attribute"])
+def test_a_span_hook_that_raises_never_costs_the_user_an_answer(tmp_path, where, caplog):
+    rt, _ = runtime(tmp_path, happy())
+    hooks = BrokenSpans(where)
+    rt.hooks = hooks
+    out = run(rt, {"ccn": "015009"}, Backend())
+    assert out.output == Brief(summary="ok", evidence_ids=[score_id("015009")])
+    assert not out.fallback
+    assert [line.outcome for line in hooks.lines] == ["answered"]  # the log hook still ran
+
+
+def test_a_span_hook_that_raises_on_close_never_hides_the_runs_own_error(tmp_path):
+    rt, _ = runtime(tmp_path, happy())
+    rt.hooks = BrokenSpans("close")
+    with pytest.raises(AgentInputError):
+        run(rt, {"ccn": "not-a-ccn"}, Backend())
+
+
+class SwallowingSpans(Hooks):
+    """A span hook that tries to swallow the run's error."""
+
+    @contextmanager
+    def span(self, name: str, attributes: dict[str, Any]) -> Iterator[Any]:
+        with suppress(Exception):
+            yield None
+
+
+def test_a_span_hook_cant_swallow_the_runs_error(tmp_path):
+    rt, _ = runtime(tmp_path, happy())
+    rt.hooks = SwallowingSpans()
+    with pytest.raises(AgentInputError):
+        run(rt, {"ccn": "not-a-ccn"}, Backend())

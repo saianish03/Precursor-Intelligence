@@ -33,7 +33,7 @@ from ..training.data import (
     read_windows,
 )
 from ..training.ensemble import PrecursorModel, read_package
-from ..training.train import read_decision, resolve_features
+from ..training.train import read_decision, resolve_features, run_config
 from . import baselines, metrics, sanity, slices
 from .bootstrap import facility_bootstrap
 from .gates import Interval
@@ -217,6 +217,7 @@ def evaluate_run(
     """Compute everything ``evaluation.json`` holds, without writing it. ``shuffled_label`` None runs the check
     only for a recipe no gate judged yet (§6.4)."""
     paths = RunPaths.of(cfg, ml_run_id)
+    cfg, _ = run_config(store, paths, cfg)  # a tuned challenger's own fits use its recipe (§13)
     manifest = read_input_manifest(store, paths)
     windows = read_windows(store, paths)
     train: TrainResult = _read_json_model(store, paths.train_result, TrainResult)

@@ -55,7 +55,7 @@ scores.
 | Bias slicing | Representation, label-rate disparity, home-level significance tests, inspector (state) effects, missingness, censoring and drift per slice; train-only sample weights | Built (CLI) |
 | Orchestration | One Airflow 3 DAG, one Docker container per task, run lock with teardown, exit-code retries, email alerts | Built |
 | Cloud | Runs against `gs://precursor-intel-mlops-data`, one folder per layer; Terraform for GCP | Built |
-| Reproducibility | DVC test pipeline, deterministic outputs, manifests with sha256s, CI on Python 3.11 and 3.12 | Built |
+| Reproducibility | DVC test pipeline, deterministic outputs, manifests with sha256s, CI on Python 3.12 | Built |
 | Release gate | `check_release`: run only when CMS publishes something new | Done: DAG `cms_nh_release_check`, hourly, paused until production |
 | ML training and selection | LightGBM, logistic regression and their ensemble, Platt-calibrated out of fold; chosen on training data after a bias check | Built (W1) |
 | ML evaluation, bias and gates | Held-out metrics with bootstrap CIs, baselines, Fairlearn slices, the reweighting trade-off, 7 deterministic gates, a model card | Built (W2) |
@@ -87,7 +87,7 @@ the moving dashes show the direction of the data flow.*
 ![ML pipeline architecture](docs/img/ml_pipeline_architecture.svg)
 
 *The ML pipeline, DAG `cms_nh_ml`, built in work packages W0 to W6. Numbered steps: 1 new gold arrives and `decide`
-picks retrain, score or skip (or, by hand, re-tune or promote) and pins that gold run · 2 leakage-safe windows, facility-grouped folds and
+picks retrain, score, skip or re-tune (or, by hand, promote) and pins that gold run · 2 leakage-safe windows, facility-grouped folds and
 frames are cut · 3 LightGBM, logistic regression and their ensemble are trained, Platt-calibrated and one is picked
 after a bias check · 4 held-out metrics, bias slices, SHAP and a model card are logged to MLflow · 5 deterministic
 gates decide `@champion` or `@challenger` · 6 the champion scores every facility with reasons and chain roll-ups ·
@@ -101,13 +101,13 @@ one Airflow DAG, `cms_nh_ml`, triggered when the data pipeline publishes gold (a
 
 | Step | Stage | Built in | What it does |
 |---|---|---|---|
-| 1 | Decide and pin | W6, W0 | Checks what changed: new matured labels or new code → **retrain**; only new features → **score**; nothing new → **skip**. Re-tune (`mode=retune`, `ml tune` alone) and promote (`mode=promote`) are run by hand; `auto` never picks them. Pins the gold run it reads, so a later data run cannot change its input mid-run |
+| 1 | Decide and pin | W6, W0 | Checks what changed: new matured labels or new code → **retrain**; only new features → **score**; nothing new → **skip**. Re-tune when monitor asked for one for this gold run (the follow-up run the DAG starts) or by hand (`mode=retune`): tune, then train, evaluate and gate a tuned challenger, never promoted. Promote (`mode=promote`) is run by hand; `auto` never picks it. Pins the gold run it reads, so a later data run cannot change its input mid-run |
 | 2 | Prepare | W0 | Cuts leakage-safe windows (the evaluation gap equals the production lag: 12-month horizon plus 8-month posting buffer = 20 months), facility-grouped folds (a home is never on both sides of a split) and the training frames |
 | 3 | Train and select | W1 | Trains LightGBM, logistic regression and their ensemble, Platt-calibrates each on out-of-fold predictions, and picks one on training data only, after a bias check |
 | 4 | Evaluate | W2 | Scores the chosen model on the newest matured months it never saw: PR-AUC against the base rate (about 26 %), precision@5 % and @10 %, Brier, ECE and the course metrics; bias slices, SHAP and a model card, all logged to MLflow |
 | 5 | Gate and promote | W2 | Deterministic gates in code (`evaluation/gates.py`), not judgment. All pass and a champion exists → `@champion` in the MLflow registry; otherwise it stays `@challenger`, the current champion keeps scoring and an email goes out. The first version (`gates.first_run: challenger`) and any rollback are promoted by hand with `mode=promote` (Checkpoint ML-A) |
 | 6 | Score and explain | W3 | The champion scores every facility for the newest month, with its top SHAP reasons, and rolls the scores up to chains |
-| 7 | Publish and monitor | W3, W6 | Scores go to GCS, the source of truth (BigQuery in Phase 2). PSI drift monitoring writes `status/latest.json` and emails a run summary; high drift emails a **re-tune request** (the teal wire to Notify), and a person runs `mode=retune` to tune with Optuna |
+| 7 | Publish and monitor | W3, W6 | Scores go to GCS, the source of truth (BigQuery in Phase 2). PSI drift monitoring writes `status/latest.json` and emails a run summary; high drift emails a **re-tune request** (the teal wire to Notify) and starts a follow-up run that tunes with Optuna and gates the tuned model as a challenger, for a person to review |
 
 - **Batch, not online.** CMS publishes once a month, so scores are computed once a month and stored. There is no
   model server; "deploying" a model means moving the `@champion` alias.
@@ -122,7 +122,7 @@ one Airflow DAG, `cms_nh_ml`, triggered when the data pipeline publishes gold (a
 - **The test window is looked at once.** It is used to report and gate, never to choose.
 
 In one line: gold in → decide → prepare → train → evaluate → gate → score → publish and monitor → scores out, with
-MLflow tracking every step and drift asking a person to re-tune.
+MLflow tracking every step and drift starting a re-tune whose tuned challenger a person reviews.
 
 **Shared by both pipelines:**
 
@@ -433,13 +433,13 @@ zips), never the Airflow API or the Docker API.
 
 ## 10. Getting started
 
-**Requirements:** Python 3.11 or 3.12, [`uv`](https://docs.astral.sh/uv/) 0.13 or newer (never pip; `uv.lock` uses the newer lockfile format, so an older uv fails `uv sync --frozen`: `uv self update`), Docker for Airflow, and about 2 GB of
+**Requirements:** Python 3.12 (3.11 may still install but is no longer tested), [`uv`](https://docs.astral.sh/uv/) 0.13 or newer (never pip; `uv.lock` uses the newer lockfile format, so an older uv fails `uv sync --frozen`: `uv self update`), Docker for Airflow, and about 2 GB of
 free disk for the sample runs below (25 GB for a full-archive run). People who need pip can use `requirements.txt`, the same
 pinned versions as `uv.lock` (`pip install -r requirements.txt`); CI fails if the two drift apart.
 
 ```bash
 uv sync --all-extras                   # exact versions from uv.lock, every extra, dev tools
-uv run python --version                # must be 3.11.x or 3.12.x
+uv run python --version                # must be 3.12.x
 ```
 
 > **Start with a sample.** With no filter, ingestion fetches every in-scope zip: 66 monthly archive zips plus the current
@@ -556,7 +556,7 @@ uv run pytest tests/leakage            # the leakage suite
 ```
 
 - **CI (GitHub Actions, `.github/workflows/ci.yml`):** ruff, the offline suite on 4 workers and `dvc repro` of the
-  test pipelines, on Python 3.11 and 3.12, running only the tests a PR needs: none for docs or infra changes, the ML
+  test pipelines, on Python 3.12, running only the tests a PR needs: none for docs or infra changes, the ML
   tests for ML-only changes, everything otherwise (about 7 to 8 minutes). The `toy_ml` stage (on 3.12) trains,
   validates, bias-checks, gates, registers (a SQLite MLflow store), scores and publishes on a synthetic gold on every
   PR; a held gate fails it. The `ci-ok` check is required to merge.
@@ -712,8 +712,8 @@ The course's example structure maps onto this repository as follows:
   streaming fix in `docs/AIRFLOW_PIPELINE.md` §9.1 would bring it back to a smaller machine.
 - **Team decisions in #27:** which slices are fairness groups, whether state effects are risk or bias, whether
   sample weights are used by default.
-- **Snapshots of real gold:** `snapshot-gold` and the pointer exist (section 12.1). The first snapshot is of the sample archive (test data), and every snapshot is of an unverified gold until the spec §11 verification gate is built.
-- **Unverified gold in ML:** `allow_unverified: true` (tagged on every run) until the spec §11 verification gate exists.
+- **Snapshots of real gold:** `snapshot-gold` and the pointer exist (section 12.1). The first snapshot is of the sample archive (test data), taken before the spec §11 verification gate existed, so it is unverified.
+- **Unverified gold in ML:** refused (`allow_unverified: false`): gold is verified by the spec §11 gate in every gold run (`gold/verify.py`, report in `reports/step10/run=<id>/`). One ML run can override it, tagged on the run.
 - **Next (Phase 2):** the ML DAG and MLflow on the GCP VM, BigQuery publish, the tuned challenger and an automatic
   re-tune, per-state calibration shrinkage, MLflow authentication, the agents, the API and the dashboard
   (`docs/ML_PIPELINE.md` section 15).

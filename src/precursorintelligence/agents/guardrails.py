@@ -21,6 +21,8 @@ evidence ID fields at any depth, the fields ``run_agent`` stamps on the top-leve
   default.
 - ``FROM_RECORD``: copied from the record the item cites (``Driver.label``, from its ``Reason``). ``run_agent``
   copies it, and an item that cites no such record is sent back.
+- ``FROM_EVIDENCE``: facts the agent fills in code from the run's evidence (``AgentDefinition.complete``; Agent 3's
+  champion, decision, gates and drift). Only on the top-level answer, with a default; not in the model's schema.
 - ``VERBATIM``: a quote the model copies from a source. B6 (``quote_problems``) checks it instead: it must be an
   exact piece of the text of the record its item cites by ``evidence_id``, so ``AgentDefinition`` refuses a
   ``VERBATIM`` field on an item with no ``evidence_id``.
@@ -207,7 +209,7 @@ isn't one). A trailing full stop is left out."""
 class TextRole:
     """A marker on a text field the model doesn't write itself, so B8 skips it."""
 
-    name: Literal["verbatim", "echoes_input", "from_record"]
+    name: Literal["verbatim", "echoes_input", "from_record", "from_evidence"]
 
 
 @dataclass(frozen=True)
@@ -224,6 +226,9 @@ ECHOES_INPUT = StampedText("echoes_input")
 """The user's input field of the same name, copied in by ``run_agent``."""
 FROM_RECORD = StampedText("from_record")
 """Copied by ``run_agent`` from the record the item cites by its ``evidence_id`` (``Driver.label``)."""
+FROM_EVIDENCE = StampedText("from_evidence")
+"""Filled in code from the run's evidence by the agent's ``AgentDefinition.complete`` (Agent 3's champion, decision,
+gates and drift, I2): never in the model's schema, never written or checked as the model's text."""
 
 ID_FIELDS = frozenset({"evidence_id", "evidence_ids"})
 """Validator 1 checks these; skipped at any depth."""

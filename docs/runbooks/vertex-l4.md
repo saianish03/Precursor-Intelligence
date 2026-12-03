@@ -111,7 +111,8 @@ L9's routine smoke test can't prove it: it asks for a **cached** brief, and a ca
 called (A3). So the proof is one of these, run once:
 - **An uncached request to the deployed service**, once an LLM endpoint exists (K3's brief or K4's
   `POST /api/v1/evidence/search`): a fresh question, so no cache key can match. A 200 with the structured answer, and
-  the service's per-run log line, show the call went to Vertex as `sa-api`.
+  the service's per-run log line, show the call went to Vertex as `sa-api`. K4's Agent 2 gets its passages in code
+  and makes no tool call, so it proves the structured output only; K3's brief (Agent 1's tool loop) proves both.
 - **Before K3/K4, the proof script as a one-off Cloud Run job under `sa-api`.** ADC there is the service account's,
   so the script needs no change, and it imports only `precursorintelligence.agents`, which the API image has. But
   the image doesn't contain `scripts/`, so the job's image must add `scripts/agents_vertex_proof.py` (a one-off

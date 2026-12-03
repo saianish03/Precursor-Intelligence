@@ -182,7 +182,7 @@ months; spec §9.5 recommends training rows from 2022-01 (decision §14 #10).
 ## 12. Commands
 
 ```bash
-uv run python --version                        # 3.11 or 3.12
+uv run python --version                        # 3.12
 uv run precursor-pipeline bronze --verify      # 427 / 427
 uv run precursor-pipeline silver               # stacked tables + ledgers + universe (no-op if nothing changed)
 uv run precursor-pipeline silver --calibrate   # also Checkpoints 3-4 (backfill / on demand)
