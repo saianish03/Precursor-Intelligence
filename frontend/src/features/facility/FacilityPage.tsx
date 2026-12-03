@@ -29,7 +29,7 @@ export function FacilityPage() {
   if (profile.isError) return <ErrorPanel error={profile.error} what="this facility" onRetry={() => profile.refetch()} />
   if (!profile.data) return <ProfileSkeleton />
   return (
-    // keyed by facility: stepping to the next one starts with no mark
+    // keyed by facility: stepping to the next one starts with no mark and no brief asked (a live Agent 1 run)
     <EvidenceProvider key={ccn} records={records}>
       <ExpandAll.Provider value={printing}>
         <Profile p={profile.data} />
