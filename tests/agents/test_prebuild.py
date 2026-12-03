@@ -28,6 +28,7 @@ from precursorintelligence.agents.facility_investigation import (
     brief_request,
 )
 from precursorintelligence.agents.model import ModelPair
+from precursorintelligence.agents.portfolio_briefing import PortfolioTools, get_facility_brief
 from precursorintelligence.agents.prebuild import (
     JobLimit,
     PrebuildPlan,
@@ -38,7 +39,13 @@ from precursorintelligence.agents.prebuild import (
     run_limit,
     select_ccns,
 )
-from precursorintelligence.agents.runner import AgentDefinition, DataVersion, Runtime, run_agent
+from precursorintelligence.agents.runner import (
+    AgentDefinition,
+    DataVersion,
+    RunDeps,
+    Runtime,
+    run_agent,
+)
 from precursorintelligence.agents.settings import AgentsSettings, PriceCfg, load_agents_settings
 from precursorintelligence.agents.testing import ScriptedChatModel, answer
 from precursorintelligence.common.io.object_store import LocalObjectStore
@@ -233,6 +240,33 @@ def test_a_prebuilt_brief_is_what_a_user_request_reads(store):
             assert isinstance(hit.output, InvestigationBrief) and hit.output.ccn == ccn
     assert guard.calls == []
     assert asyncio.run(users.counter.usage(DAY)).runs == 0
+
+
+def test_a_prebuilt_brief_is_what_agent_4_reads(store):
+    # H2: Agent 4's get_facility_brief builds its key on facility_investigation.SERVED; the pre-build runs SERVED
+    # through brief_request, so what L11 cached is the brief a Portfolio run reads, with no model call
+    ev = open_month(store)
+    cache = InMemoryAnswerCache()
+    ccns = [ccn_of(60), ccn_of(59)]
+    out = prebuild(job_runtime(BriefModel(), cache), ev, ccns)
+    assert (out.built, out.failed, len(cache)) == (2, 0, 2), out.failures
+
+    guard = ScriptedChatModel(steps={"*": []})  # any model call fails the test
+    users = user_runtime(guard, cache)
+    for ccn in ccns:
+        deps = RunDeps(
+            runtime=users,
+            agent="portfolio_briefing",
+            data=ev.data,
+            request_id="portfolio",
+            tools=PortfolioTools(evidence=ev.tools),
+        )
+        record = asyncio.run(get_facility_brief(ccn, deps))
+        cached = asyncio.run(cache.get(brief_request(ev.tools, ev.data, ccn).cache_key(users)))
+        assert record is not None and cached is not None
+        assert record.ccn == ccn and record.summary == cached["summary"]
+    assert guard.calls == []
+    assert len(cache) == 2  # read only
 
 
 def _retriever() -> AgentDefinition[Any, Any]:
