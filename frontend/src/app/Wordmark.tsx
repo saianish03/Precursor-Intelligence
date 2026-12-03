@@ -1,8 +1,22 @@
+/** The logo on navy, in one colour (DESIGN.md, Brand): stacked in the 232px rail and sign-in column, side by side in
+ * the phone's top bar. The mark is 26px tall so each unit of its grid is a whole pixel. */
 export function Wordmark() {
   return (
-    <div className="leading-tight">
-      <div className="text-base font-bold text-paper">Precursor Intelligence</div>
-      <div className="text-sm text-rail-text">Nursing-home risk, monthly</div>
+    <div className="flex items-center gap-3 leading-tight md:flex-col md:items-start">
+      <svg viewBox="0 0 45 26" fill="currentColor" aria-hidden className="h-[26px] w-[45px] shrink-0 text-paper">
+        <rect width="3" height="26" />
+        <rect x="7" width="38" height="2" />
+        <rect x="7" y="7" width="13" height="2" />
+        <rect x="23" y="7" width="22" height="2" />
+        <rect x="7" y="14" width="38" height="2" />
+        <rect x="7" y="21" width="38" height="2" />
+      </svg>
+      <div>
+        <div className="text-base text-paper">
+          <span className="font-bold">Precursor</span> <span className="md:block">Intelligence</span>
+        </div>
+        <div className="mt-0.5 text-sm text-rail-text md:mt-1">Nursing-home risk, monthly</div>
+      </div>
     </div>
   )
 }

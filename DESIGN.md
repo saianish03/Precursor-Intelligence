@@ -181,7 +181,7 @@ amber) are each kept to one meaning.
 - **No-Harm Grey** (sev-low): the A to F severity badge.
 
 ### Named Rules
-**The Oxblood Means Risk Rule.** Oxblood is used only for the model's risk and G to L severity. A heading, a button or an error is never oxblood.
+**The Oxblood Means Risk Rule.** Oxblood is used only for the model's risk and G to L severity. A heading, a button or an error is never oxblood. The one exception is the logo mark's short line, and only in the favicon and app icons, outside the UI (see Brand).
 
 **The Blue Is a Link Rule.** Citation blue marks only something you can follow or activate: a link, a chip, a text button, the focus ring. Never decoration.
 
@@ -266,7 +266,7 @@ Plain and few. One filled button per form at most.
 - **Focus:** the global citation-blue ring. Native checkboxes and selects take the navy accent colour.
 
 ### Navigation
-- **Rail:** wordmark (bold paper name, rail-text subtitle) above a vertical list of 500-weight items, 10px by 20px. Hover and active use the raised navy fill with paper type. On mobile the list sits behind a menu toggle and closes on navigation.
+- **Rail:** the logo (see Brand) with its rail-text subtitle, above a vertical list of 500-weight items, 10px by 20px. Hover and active use the raised navy fill with paper type. On mobile the list sits behind a menu toggle and closes on navigation.
 - **Freshness line:** a white strip with a rule beneath. Label-size muted text, with values in 600-weight ink, then flags, then the session on the right.
 
 ### The Citation Rail (signature)
@@ -299,6 +299,21 @@ caveat in every page's bottom margin. A marked record is kept in the URL (`#mark
 - **Decile meter:** ten 6px by 12px cells, 1px apart. The facility's tenth is filled from the decile ramp, the rest are soft rule, and risk grows to the right. The text label is always present (visually from 640px, otherwise for screen readers only).
 - **Bar:** an 8px track in soft rule with a fill on a fixed 0-to-max scale. The value is always shown as text too; a driver's is its signed contribution beside the bar, with a true minus sign.
 - **Citation strip:** a 56px band over an ink baseline, with a fixed 36-month axis and year ticks in soft rule. Harm surveys sit in an upper row as 14px oxblood dots, other surveys in a lower row as 12px survey-grey dots, each with a 2px paper ring and a 24px target around it. Marks scale up on hover or focus. The strip is one tab stop; the arrow keys, Home and End move along it.
+
+## Brand
+
+The logo is a register mark beside or above the name: a vertical rule and four horizontal lines, the second split by a
+short line, like a page with one entry flagged. "Precursor" is bold and "Intelligence" regular, in Public Sans.
+
+- **Mark geometry:** a 45 by 26 unit grid: the rule 3 by 26, the lines 38 by 2 at 7-unit pitch, the second split 13,
+  gap 3, then 22. It is drawn at 26px, so each unit is a whole pixel. At 16 to 48px (the favicon) it switches to a
+  32-unit grid with heavier lines: rule 4 by 28, lines 20 by 4 at 8-unit pitch, the second split 8, gap 2, then 10.
+- **In the UI:** one colour only, paper on navy (`src/app/Wordmark.tsx`): stacked (mark, then the name on two lines)
+  in the 232px rail and sign-in column, side by side in the phone's top bar. The mark is decorative (`aria-hidden`);
+  the name is the text.
+- **Outside the UI:** the favicon (`public/favicon.svg`, navy on light and white on dark tab bars, with
+  `favicon.ico` for older browsers) and the app icons (`apple-touch-icon.png`, `icon-192.png`, `icon-512.png`,
+  `icon-maskable-512.png`, a navy tile with a white mark) keep the short line in oxblood, as the brand sheet draws it.
 
 ## Do's and Don'ts
 
