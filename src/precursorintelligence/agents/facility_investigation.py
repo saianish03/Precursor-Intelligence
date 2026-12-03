@@ -34,7 +34,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .errors import ModelRetry
 from .guardrails import ECHOES_INPUT, Ccn, TextLimits, structure
 from .outputs import AgentOutput, Driver, Section, evidence_ids_of
-from .runner import AgentDefinition, RunDeps, subagent_tool
+from .runner import AgentDefinition, DataVersion, RunDeps, Runtime, request_cache_key, subagent_tool
 from .templates import citations_sentence, drivers_sentence, risk_sentence
 from .tools.evidence import (
     Chain,
@@ -51,6 +51,9 @@ AGENT = "facility_investigation"
 QuestionType = Literal["overview", "citations", "penalties"]
 """What the user asks about the facility. ``overview`` is the brief L11 pre-builds and Agent 4 reads (H2); the others
 ask for the same brief with that section in more depth."""
+
+PREBUILT_QUESTION_TYPE: QuestionType = "overview"
+"""The ``question_type`` L11 pre-builds and Agent 4's ``get_facility_brief`` reads (H2)."""
 
 MAX_RAISES, MAX_LOWERS = 5, 3
 """configs/ml.yaml ``explain`` (``top_raise``, ``top_lower``): the reasons the scorer writes per direction. Kept here
@@ -420,3 +423,44 @@ def facility_investigation(
 SERVED = facility_investigation()
 """Agent 1 as the API serves it (K3), without Agent 2 until it runs on run_agent (F3). The brief endpoint runs this
 definition and Agent 4 reads its cached briefs under it (H2): one definition, so their cache keys can't drift apart."""
+
+
+# ----------------------------------------------------------------------------- one brief request, for every caller
+
+
+@dataclass(frozen=True)
+class BriefRequest:
+    """Everything ``run_agent`` takes for one Agent 1 brief: ``run_agent(runtime, r.definition, r.raw_input,
+    data=r.data, tools=r.tools, request_id=...)``. K3's ``POST /facilities/{ccn}/brief`` and L11's pre-build build it
+    here, on ``SERVED`` (Agent 4's ``get_facility_brief`` reads under ``SERVED`` too), so a pre-built brief sits under
+    the very key a user request and Agent 4 read; ``tests/backend/test_api_brief.py`` serves one through the endpoint
+    as a cache hit, and ``tests/agents/test_prebuild.py`` reads one through ``get_facility_brief``."""
+
+    definition: AgentDefinition[InvestigationInput, InvestigationBrief]
+    raw_input: dict[str, str]
+    tools: InvestigationTools
+    data: DataVersion
+
+    def cache_key(self, runtime: Runtime) -> str:
+        """The answer cache object name ``run_agent`` reads and writes for this request (D1)."""
+        return request_cache_key(runtime, self.definition, self.raw_input, self.data)
+
+
+def brief_request(
+    evidence: EvidenceTools,
+    data: DataVersion,
+    ccn: str,
+    question_type: QuestionType = PREBUILT_QUESTION_TYPE,
+    *,
+    retriever: AgentDefinition[Any, Any] | None = None,
+    regulation: Any = None,
+) -> BriefRequest:
+    """One brief of ``ccn`` over the open month (``evidence``, ``data``: the ``Evidence`` that ``EvidenceHolder``
+    serves). With ``retriever`` (Agent 2) and its ``regulation`` tools, the corpus version in ``data`` joins the key:
+    every caller must then pass them alike."""
+    return BriefRequest(
+        definition=SERVED if retriever is None else facility_investigation(retriever),
+        raw_input={"ccn": ccn, "question_type": question_type},
+        tools=InvestigationTools(evidence, ccn, regulation),
+        data=data,
+    )

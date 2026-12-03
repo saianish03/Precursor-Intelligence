@@ -100,6 +100,17 @@ class CacheCfg(_Strict):
     bucket: str = Field(min_length=1)
 
 
+class PrebuildCfg(_Strict):
+    """L11: the job that caches Agent 1's ``overview`` brief of the month's riskiest facilities and of the demo book's
+    riskiest, so Agent 4 (H2) finds them. Its runs have their own limit, never the users' daily cap (D3)."""
+
+    top: int = Field(ge=0)  # the month's riskiest facilities, by p
+    book: str = Field(min_length=1)  # the demo book's CCNs: a YAML file, relative to the repo root
+    book_top_n: int = Field(ge=0)  # N: the book's riskiest, the ones Agent 4 summarises (H2)
+    concurrency: int = Field(ge=1)  # briefs at a time, within the Vertex quota
+    spend_stop_usd: float = Field(gt=0)  # the job's own spend stop, beside its run limit
+
+
 class TracingCfg(_Strict):
     """C1: where the spans go (agents/tracing.py). none: no tracing (tests and local runs); cloud_trace: Cloud Run;
     mlflow: evaluation runs, whose harness passes its own exporter."""
@@ -130,6 +141,7 @@ class AgentsSettings(_Strict):
     tools: ToolsCfg
     cost_control: CostControlCfg
     cache: CacheCfg
+    prebuild: PrebuildCfg
     tracing: TracingCfg
     prices: dict[str, PriceCfg]
 

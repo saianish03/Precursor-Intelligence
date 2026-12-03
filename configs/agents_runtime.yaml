@@ -85,6 +85,24 @@ cache:
   backend: ${PI_AGENTS_CACHE_BACKEND:-memory}
   bucket: ${PI_AGENTS_CACHE_BUCKET:-precursor-intel-mlops-agents-cache}
 
+# L11's pre-build (precursor-pipeline agents prebuild-briefs, after build-evidence; the cms_nh_agents DAG's
+# prebuild_briefs task on the VM): Agent 1's overview brief of the demo book's `book_top_n` riskiest first (the
+# facilities the demo opens; Agent 4 summarises its top N, H2), then of the month's `top` riskiest, cached under the key
+# a user request builds. Its own limit is (briefs) x (1 + k) runs and `spend_stop_usd`, never the users' daily cap
+# above. `concurrency` briefs at a time stays within the Vertex quota (about 8-12 minutes for 60 briefs).
+prebuild:
+  top: 50
+  book: configs/demo_book.yaml
+  book_top_n: 12                   # the whole demo book (12 facilities), so every one the demo opens is pre-built
+  concurrency: 5
+  # The whole run's estimated cost, never passed (estimated at D4's token limits, checked after each reply): a brief
+  # starts only if it fits at its most (1 + k runs at D4's limits, about $0.11, the safe side) beside the briefs in
+  # flight; the first that can't is skipped with every later one (exit 0). 60 briefs cost about $0.60-1.10
+  # (section 7). Without Agent 2 a brief is one run, at most about $0.037, so 60 are at most about $2.23 and the stop
+  # skips nothing; once Agent 2 joins (1 + k runs, about $6.70 for 60 at D4's ceiling) it skips the tail of the
+  # month's riskiest, never the demo book (12 x $0.11 = $1.34).
+  spend_stop_usd: 3.0
+
 # The traces (C1, agents/tracing.py). none (the default: tests and local runs) sends nothing; Cloud Run sets
 # PI_AGENTS_TRACE_EXPORTER=cloud_trace; mlflow is for evaluation runs, whose harness passes its own exporter.
 # sample_ratio is the share of traces kept: all of them while traffic is low.

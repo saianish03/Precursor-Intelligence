@@ -23,16 +23,17 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 # Dependencies first, so a code change does not reinstall them. `pipeline` (ingestion → gold), `ml` (training,
-# scoring) and `bias` (the bias report); not `ml-extra`.
+# scoring), `bias` (the bias report) and `agents` (the agents' batch steps: L11's pre-build calls Vertex AI); not
+# `ml-extra`.
 COPY pyproject.toml uv.lock README.md ./
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-dev --extra pipeline --extra ml --extra bias --no-install-project
+    uv sync --frozen --no-dev --extra pipeline --extra ml --extra bias --extra agents --no-install-project
 
 # The package, plus configs/ (sources, env yamls, column maps): read at runtime from PI_PROJECT_ROOT.
 COPY src ./src
 COPY configs ./configs
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-dev --extra pipeline --extra ml --extra bias --no-editable
+    uv sync --frozen --no-dev --extra pipeline --extra ml --extra bias --extra agents --no-editable
 
 # Non-root. /app/data is the local object store root (`--env dev`, bind-mounted from the host) and
 # /app/logs the per-process JSON logs; on GCP (`--env prod`) data goes to GCS and neither needs a mount.

@@ -70,6 +70,15 @@ so a CI `/api/v1/health` check must set them too (any non-empty values).
   don't bound a day's spend. With `gcs`, both are shared in `precursor-intel-mlops-agents-cache` (D1, D3), which L2
   creates and `sa-api` writes. If the shared counter can't be reached, an LLM endpoint answers 503 rather than run
   uncounted.
+- **The month's briefs are pre-built on the VM (L11).** Agent 4 summarises only briefs already in the cache (H2), so
+  the `cms_nh_agents` DAG's `prebuild_briefs` task runs `precursor-pipeline agents prebuild-briefs --env prod` (with
+  `PI_AGENTS_CACHE_BACKEND=gcs`, as `sa-pipeline`) after each month's evidence. It caches Agent 1's `overview` brief
+  of the demo book (`configs/demo_book.yaml`, first) and of the month's 50 riskiest under the key a
+  `POST /facilities/{ccn}/brief` reads, on its own run limit and its own $3 spend stop, never the users' daily cap.
+  By hand: `docs/runbooks/vm.md` section 15. A rerun skips what is cached; `--top`, `--book`, `--book-top-n` and
+  `--concurrency` override `prebuild` in `configs/agents_runtime.yaml`. Both this endpoint and the pre-build build
+  their request with `facility_investigation.brief_request`; when Agent 2 joins (`retriever=`, `regulation=`), pass
+  it to both, or the keys stop matching (`tests/backend/test_api_brief.py` serves a pre-built brief as a cache hit).
 - **Adding a user to the allowlist needs a new revision.** The allowlist is read when the app starts, and Cloud Run
   reads a secret exposed as an environment variable when an instance starts. So: add a secret version, then deploy
   a new revision (or restart the instances).
