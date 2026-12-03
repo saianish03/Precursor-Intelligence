@@ -19,6 +19,7 @@ previous month's scores in the build (E2) first.
 from __future__ import annotations
 
 import asyncio
+import logging
 from dataclasses import dataclass
 from typing import Annotated, Any
 
@@ -41,6 +42,8 @@ from .tools.evidence import (
 from .tools.source import EvidenceError
 
 AGENT = "portfolio_briefing"
+
+log = logging.getLogger(__name__)
 
 BRIEF_QUESTION = "overview"
 """The Agent 1 brief a Portfolio brief reads: the one L11 pre-builds and a user's facility request defaults to."""
@@ -94,9 +97,15 @@ async def get_facility_brief(ccn: str, deps: RunDeps) -> BriefRecord | None:
         return None
     try:
         brief = InvestigationBrief.model_validate(cached)
-    except (
-        ValidationError
-    ):  # an entry that no longer fits the brief: Agent 1 writes a fresh one on its next run
+    except ValidationError as exc:
+        # an entry that no longer fits the brief (its output model changed without a prompt bump): Agent 1 writes a
+        # fresh one on its next run; until then the facility shows as not briefed yet
+        log.warning(
+            "cached %s brief for %s doesn't fit InvestigationBrief: %s",
+            BRIEF_QUESTION,
+            inp.ccn,
+            exc,
+        )
         return None
     v = t.evidence.v  # the month of the evidence the brief's key was built on (its manifest sha)
     return BriefRecord(

@@ -93,7 +93,10 @@ def cached_brief(ccn: str = "015009", **update: Any) -> InvestigationBrief:
         "drivers": [
             Driver(label="Complaints", direction="raises", evidence_id=f"reason:{ccn}:{V}:raises:1")
         ],
-        "sections": [],
+        "sections": [
+            Section(title=t, body=f"{t}: from the records.", evidence_ids=[f"score:{ccn}:{V}"])
+            for t in ("Recent citations", "Penalties", "What to look at")
+        ],
         "evidence_ids": [f"score:{ccn}:{V}", f"reason:{ccn}:{V}:raises:1"],
         "data_as_of": V,
     }
