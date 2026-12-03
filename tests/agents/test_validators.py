@@ -1098,8 +1098,8 @@ def test_a_changed_value_or_a_lost_sign_fails(summary, found):
         ),  # signs in words
         ("a drop of 0.79 nurse hours", [-0.79]),
         (
-            "853 days from due, 3 citations overdue for correction",
-            [853.0, 3.0],
+            "853 days from due, 3 citations overdue for correction, 2 overdue citations",
+            [853.0, 3.0, 2.0],
         ),  # no sign words: plain values
         ("The survey on January 29 found 3 citations.", [3.0]),  # a date without a year
         (

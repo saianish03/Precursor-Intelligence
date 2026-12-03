@@ -784,7 +784,7 @@ character, one for one, so positions in the text don't move. Not the en dash: "2
 NEGATIVE_BEFORE = re.compile(
     r"\b(?:(?:drop|fall|decline|decrease)\s+of|overdue\s+by)\s+$", re.IGNORECASE
 )
-NEGATIVE_AFTER = re.compile(r"[\s-]*(?:days?\s+)?overdue\b", re.IGNORECASE)
+NEGATIVE_AFTER = re.compile(r"[\s-]*days?\s+overdue\b", re.IGNORECASE)
 """A sign written in words, for a number written with no sign: "a drop of 0.79", "overdue by 58 days" before it;
 "58 days overdue", "the 104-day overdue survey" after it. Only these: a word list can't read every sentence, and a
 number with no sign and none of these words keeps its plain value, so a lost sign still fails."""
