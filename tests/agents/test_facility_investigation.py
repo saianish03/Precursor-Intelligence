@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import get_args
 
 import pytest
@@ -192,6 +193,28 @@ def test_a_repeated_driver_or_too_many_in_one_direction_goes_back_to_the_model(d
 
 def test_the_brief_built_from_the_records_passes_the_language_check():
     check_language(brief(), load_language_rules(), AGENT)
+
+
+def _objects(schema: object):
+    if isinstance(schema, dict):
+        if "properties" in schema:
+            yield schema
+        for key, value in schema.items():
+            yield from _objects(list(value.values()) if key == "properties" else value)
+    elif isinstance(schema, list):
+        for value in schema:
+            yield from _objects(value)
+
+
+def test_the_model_must_write_every_field_and_no_id_pattern_lets_it_stop_short():
+    # live on gpt-oss (llm-eval run 47013475607): with only `risk` and `summary` required, the constrained answer
+    # left out `sections`, and `^score:` let it stop at "score:"
+    schema = _output_schema(InvestigationBrief)
+    objects = list(_objects(schema))
+    assert len(objects) == 4  # the brief, its risk, a driver, a section
+    for obj in objects:
+        assert sorted(obj["required"]) == sorted(obj["properties"])
+    assert "pattern" not in json.dumps(schema)
 
 
 def test_the_model_never_sees_the_stamped_or_copied_fields():

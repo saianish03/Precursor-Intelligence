@@ -518,11 +518,9 @@ def test_under_json_schema_a_prose_reply_ends_the_tool_phase_and_the_answer_is_a
     assert "tools" not in sent  # the answer call offers no tools
     response_format = sent["extra_body"]["response_format"]
     assert response_format["type"] == "json_schema"
-    assert set(response_format["json_schema"]["schema"]["properties"]) == {
-        "summary",
-        "evidence_ids",
-        "fallback",
-    }
+    answer_schema = response_format["json_schema"]["schema"]
+    assert set(answer_schema["properties"]) == {"summary", "evidence_ids", "fallback"}
+    assert sorted(answer_schema["required"]) == sorted(answer_schema["properties"])
     assert isinstance(messages[-1], HumanMessage) and messages[-1].content == ANSWER_NOW
 
 

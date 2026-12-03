@@ -597,9 +597,30 @@ def _data_json(value: Any) -> str:
 
 
 def _output_schema(output_type: type[BaseModel]) -> dict[str, Any]:
-    """The output model's JSON schema as LangChain sends it (fields marked ``SkipJsonSchema`` left out)."""
-    parameters: dict[str, Any] = convert_to_openai_tool(output_type)["function"]["parameters"]
-    return parameters
+    """The output model's JSON schema as the model sees it (fields marked ``SkipJsonSchema`` left out), with every
+    field required and no ``pattern``. Vertex constrains gpt-oss's answer to this schema, and the model takes the
+    shortest path it allows: live (llm-eval run 47013475607) Agent 1 left out every optional field (its sections)
+    and stopped ``^score:`` at "score:". A field that may be empty stays nullable or an empty list; the output
+    model still checks each pattern, and validator 1 every cited ID."""
+    strict: dict[str, Any] = _strict(convert_to_openai_tool(output_type)["function"]["parameters"])
+    return strict
+
+
+def _strict(schema: Any) -> Any:
+    if isinstance(schema, list):
+        return [_strict(s) for s in schema]
+    if not isinstance(schema, dict):
+        return schema
+    out = {
+        key: {name: _strict(s) for name, s in value.items()}
+        if key in ("properties", "$defs")
+        else _strict(value)
+        for key, value in schema.items()
+        if key != "pattern"
+    }
+    if "properties" in out:
+        out["required"] = list(out["properties"])
+    return out
 
 
 def _field_names(schema: Any) -> set[str]:
