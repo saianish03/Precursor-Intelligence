@@ -765,6 +765,15 @@ NOT_NUMBERS = (
     re.compile(r"(?<!\$)\b(?=[0-9A-Z]*\d)[0-9A-Z]{6}\b"),  # a CCN: 015009, 01A193
     # a chain, named by its CMS id, which is a number ("chain 88", "chain ID 373"): a name, not a count
     re.compile(r"\bchain\s+(?:ID\s+)?#?\d+\b", re.IGNORECASE),
+    # a metric's cut, named by its share ("precision at the top 10 %", "lift@10%", "the top 10 % precision": the ops
+    # records' precision_at_10 and lift_at_10), and a confidence level ("a 95 % CI"): names, not values. Only next to
+    # the metric's name, so a rate of "10 %" and a facility "in the top 10 %" (Agents 1 and 4) are still read
+    re.compile(
+        r"\b(?:precision|lift)(?:\s*@\s*|\s+(?:at|in)\s+(?:the\s+)?(?:top\s+)?)10\s?(?:%|percent\b)",
+        re.IGNORECASE,
+    ),
+    re.compile(r"\btop\s+10\s?(?:%|percent)\s+(?:precision|lift)\b", re.IGNORECASE),
+    re.compile(r"\b95\s?(?:%|percent)\s+(?:CIs?|confidence)\b", re.IGNORECASE),
     # a range of years, "2023-2025" or "2023–2025": the bare-year rule below won't take a year after a hyphen
     re.compile(r"\b(?:19|20)\d{2}[-–](?:19|20)\d{2}\b"),
     # a bare year, but not a count of days or beds that happens to fall in 1900-2099 ("2041 days")

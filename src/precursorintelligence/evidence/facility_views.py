@@ -98,15 +98,20 @@ def list_facilities(
     return Page(items=df.slice(offset, limit).to_dicts(), total=df.height, missing_ccns=missing)
 
 
+def decile_counts(rows: pl.DataFrame) -> list[dict[str, Any]]:
+    """Facilities and mean p per risk decile, 1 (the riskiest tenth) first."""
+    return (
+        rows.group_by("risk_decile")
+        .agg(pl.len().alias("n"), pl.col("p").mean().alias("mean_p"))
+        .sort("risk_decile")
+        .to_dicts()
+    )
+
+
 def overview(rows: pl.DataFrame, chains: pl.DataFrame, chain_names: pl.DataFrame) -> dict[str, Any]:
     """The month at a glance: facilities and mean p per decile and per state (with how many are in the riskiest
     tenth), the riskiest facilities, and the chains with the most expected facilities with a serious citation.
     ``chain_names`` maps ``chain_id`` to ``chain_name`` (the facility rows); a chain without one has null."""
-    deciles = (
-        rows.group_by("risk_decile")
-        .agg(pl.len().alias("n"), pl.col("p").mean().alias("mean_p"))
-        .sort("risk_decile")
-    )
     states = (
         rows.group_by("state")
         .agg(
@@ -127,7 +132,7 @@ def overview(rows: pl.DataFrame, chains: pl.DataFrame, chain_names: pl.DataFrame
         .join(names, on="chain_id", how="left")
     )
     return {
-        "deciles": deciles.to_dicts(),
+        "deciles": decile_counts(rows),
         "states": states.to_dicts(),
         "riskiest": rows.sort(["p", "ccn"], descending=[True, False]).head(RISKIEST).to_dicts(),
         "chains": top_chains.to_dicts(),

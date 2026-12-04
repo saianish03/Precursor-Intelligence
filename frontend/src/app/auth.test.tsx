@@ -30,9 +30,10 @@ afterEach(() => {
 })
 
 describe("sign-in", () => {
-  it("shows a signed-out user only the sign-in screen", async () => {
+  it("shows a signed-out user only the landing page and its sign-in", async () => {
     const screen = await renderGate({})
-    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument()
+    expect(await screen.findByRole("heading", { name: "See this month's scores" })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument()
     expect(screen.getByRole("alert")).toHaveTextContent("no client ID is configured")
     expect(screen.queryByText("the app")).not.toBeInTheDocument()
   })
@@ -40,25 +41,28 @@ describe("sign-in", () => {
   it("shows its own screen when the API refuses the account (403)", async () => {
     const body = { error: { code: "forbidden", message: "This account isn't on the allowlist.", request_id: "r1", retry_after_s: null } }
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), { status: 403, headers: { "Content-Type": "application/json" } })))
+    const renderButton = vi.fn()
     let signedIn: (r: { credential: string }) => void = () => {}
     window.google = {
       accounts: {
         id: {
           initialize: (o) => (signedIn = o.callback),
-          renderButton: () => {},
+          renderButton,
           prompt: () => {},
           disableAutoSelect: () => {},
         },
       },
     }
     const screen = await renderGate({ VITE_GOOGLE_CLIENT_ID: "test-client" })
-    await screen.findByRole("heading", { name: "Sign in" })
+    await screen.findByRole("heading", { name: "See this month's scores" })
     const { act } = await import("@testing-library/react")
     const payload = btoa(JSON.stringify({ email: "someone@example.com" }))
     await act(async () => {
       document.head.querySelector("script")!.dispatchEvent(new Event("load"))
-      signedIn({ credential: `h.${payload}.s` })
     })
+    // Google's button, in the landing page's first screen and at its close
+    expect(renderButton).toHaveBeenCalledTimes(2)
+    await act(async () => signedIn({ credential: `h.${payload}.s` }))
     expect(await screen.findByRole("heading", { name: "This account doesn't have access" })).toBeInTheDocument()
     expect(screen.getByText(/This account isn't on the allowlist\./)).toBeInTheDocument()
     expect(screen.queryByText("the app")).not.toBeInTheDocument()
@@ -80,7 +84,7 @@ describe("sign-in", () => {
       },
     }
     const screen = await renderGate({ VITE_GOOGLE_CLIENT_ID: "test-client" })
-    await screen.findByRole("heading", { name: "Sign in" })
+    await screen.findByRole("heading", { name: "See this month's scores" })
     const { act } = await import("@testing-library/react")
     const payload = btoa(JSON.stringify({ email: "someone@example.com" }))
     await act(async () => {

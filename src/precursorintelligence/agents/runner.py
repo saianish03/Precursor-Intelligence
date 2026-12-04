@@ -721,7 +721,10 @@ def _binder(definition: AgentDefinition[Any, Any], settings: AgentsSettings) -> 
     def bind_answer_format(model: BaseChatModel) -> Runnable[Any, BaseMessage]:
         # no tools here, and the format sent as a plain request field (extra_body): passing response_format to
         # LangChain switches it to the OpenAI client's parse(), which refuses tools that aren't strict
-        return model.bind(extra_body={"response_format": response_format}, **sampling)
+        return model.bind(
+            extra_body={"response_format": response_format},
+            **{**sampling, "max_tokens": cfg.answer_cap},
+        )
 
     def bind_tool_phase(model: BaseChatModel) -> Runnable[Any, BaseMessage]:
         return model.bind_tools(tool_specs, tool_choice="auto").bind(**sampling)
@@ -998,9 +1001,10 @@ async def _converse(
                 raise
             span.set_attribute("model", answer.configured_id)
             span.set_attribute("tool_calls", len(answer.message.tool_calls))
-        used = usage.add(
-            answer, settings, sent=messages, max_tokens=settings.agent(definition.name).max_tokens
-        )
+        cfg = settings.agent(definition.name)
+        # json_schema's answer call (the format call, with no tools) has its own cap (#203)
+        cap = cfg.answer_cap if method == "json_schema" and not tool_phase else cfg.max_tokens
+        used = usage.add(answer, settings, sent=messages, max_tokens=cap)
         _safe_hook(
             "call",
             runtime.hooks.call,

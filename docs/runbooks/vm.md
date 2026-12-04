@@ -464,13 +464,13 @@ next release is due 2026-12-02.
   as a Cloud Run job (decision 7, 2026-12-02: cheaper), and calls Vertex AI's gpt-oss there (`roles/aiplatform.user`
   and the cache bucket's `objectUser` on `answers/` only, in Terraform). It never touches the users' daily counter (D3).
 - **Its own $3 stop** (`prebuild.spend_stop_usd` in `configs/agents_runtime.yaml`): a brief starts only if the run's
-  estimated cost plus every brief in flight at its most (about $0.11 each) still fits under $3. The first that
+  estimated cost plus every brief in flight at its most (about $0.12 each) still fits under $3. The first that
   doesn't fit is skipped with every later one; the run still exits 0 and lists them. Expected: 60 briefs at about
-  $0.01–0.02 each (`AGENTS_PLAN.md` §7), so $0.60–1.10 and no skips. The $0.11 reserved per brief is 1 + k runs at
+  $0.01–0.02 each (`AGENTS_PLAN.md` §7), so $0.60–1.10 and no skips. The $0.12 reserved per brief is 1 + k runs at
   D4's token limits (checked after each reply, so it is an estimate), the safe side: without Agent 2 a brief is one
-  run, at most about $0.037, so even at D4's ceiling 60 briefs are about $2.23 and the stop skips nothing. Once
-  Agent 2 joins (1 + k runs a brief, about $6.70 for 60 at the ceiling), the stop skips only the tail of the month's
-  riskiest, never the demo book (12 × $0.11 ≈ $1.34). The stop is per process: the DAG task has no retries, and
+  run, at most about $0.040, so even at D4's ceiling 60 briefs are about $2.38 and the stop skips nothing. Once
+  Agent 2 joins (1 + k runs a brief, about $7.13 for 60 at the ceiling), the stop skips only the tail of the month's
+  riskiest, never the demo book (12 × $0.12 ≈ $1.43). The stop is per process: the DAG task has no retries, and
   every rerun has its own $3, so rerun by hand only after reading the summary.
 - **In the DAG:** `cms_nh_agents`' `prebuild_briefs`, after `build_evidence` (its failure skips it; not after
   `build_corpus`, since Agent 1 runs without Agent 2 and no brief reads the corpus yet). 45 minutes at most; about 8–12 minutes for 60 briefs, 5 at a time. `pi-busy` counts the run,

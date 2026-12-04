@@ -1143,6 +1143,15 @@ def test_a_changed_value_or_a_lost_sign_fails(summary, found):
             "It has 2041 days since its survey, cited in 2024.",
             [2041.0],
         ),  # days aren't a year; 2024 is
+        # a metric's cut is a name, not a value (llm-eval 47255674750: B4 rejected "10 %" 15 times in Agent 3's answers)
+        ("precision at the top 10 % was 0.71 and lift@10% 2.6", [0.71, 2.6]),
+        ("precision at 10 percent: 0.71", [0.71]),
+        ("precision in the top 10% of 0.57, lift in the top 10 % is 2.2", [0.57, 2.2]),
+        ("the top 10 % precision was 0.71", [0.71]),
+        ("The facility is in the top 10% of nursing homes for risk.", [10.0]),  # not a metric: read
+        ("PR-AUC 0.47 (95 % CI 0.45 to 0.49)", [0.47, 0.45, 0.49]),  # a confidence level
+        ("a fallback rate of 10 %, over the 5 % target", [10.0, 5.0]),  # a rate is still read
+        ("the top 10 facilities", [10.0]),  # a count, not a cut
     ],
 )
 def test_signs_ranges_and_dates_are_read_right(text, values):

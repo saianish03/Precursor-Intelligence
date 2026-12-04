@@ -16,7 +16,7 @@
 variable "agents_llm_calls_view" {
   description = "Create the llm_calls view. Set to true only once the sink has written its first line (the table run_googleapis_com_stdout exists); infra/README.md."
   type        = bool
-  default     = false
+  default     = true # the table exists since 2026-12-04 00:59Z (the first live calls)
 }
 
 variable "agents_logs_retention_days" {

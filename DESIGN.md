@@ -58,6 +58,18 @@ typography:
   prose:
     fontFamily: "Merriweather, Georgia, serif"
     fontWeight: 400
+  landing-claim:
+    fontFamily: "Public Sans Variable, Public Sans, system-ui, sans-serif"
+    fontSize: "clamp(1.875rem, 3.2vw, 2.875rem)"
+    fontWeight: 700
+    lineHeight: 1.15
+    letterSpacing: "-0.022em"
+    fontFeature: "\"tnum\""
+  landing-lead:
+    fontFamily: "Public Sans Variable, Public Sans, system-ui, sans-serif"
+    fontSize: "1.0625rem"
+    fontWeight: 400
+    lineHeight: 1.625
 rounded:
   sm: "3px"
   md: "4px"
@@ -122,6 +134,24 @@ components:
   nav-item-active:
     backgroundColor: "{colors.navy-2}"
     textColor: "{colors.paper}"
+  masthead:
+    backgroundColor: "{colors.navy}"
+    textColor: "{colors.paper}"
+    padding: "16px 0"
+  tenth-chip:
+    backgroundColor: "{colors.link-tint}"
+    textColor: "{colors.link}"
+    rounded: "{rounded.sm}"
+    padding: "2px 8px"
+  tenth-chip-marked:
+    backgroundColor: "{colors.mark}"
+    textColor: "{colors.ink}"
+  field-label:
+    backgroundColor: "{colors.paper}"
+    textColor: "{colors.muted}"
+    typography: "{typography.label}"
+    rounded: "{rounded.sm}"
+    padding: "0 6px"
 ---
 
 # Design System: Precursor Intelligence
@@ -206,7 +236,9 @@ sections) and, when they ship, quoted regulation text.
 - **Identifier** (400 or 500, Roboto Mono, 0.75rem in chips and ID columns, 0.92em inline): CCNs, evidence IDs, gold run IDs and request IDs.
 
 ### Named Rules
-**The Three Sizes Rule.** The app runs on 0.8125rem, 0.875rem and 1.5rem. Rank comes from weight (400/600/700), colour (ink or muted) and a rule. The display figure is the only exception.
+**The Three Sizes Rule.** The app runs on 0.8125rem, 0.875rem and 1.5rem. Rank comes from weight (400/600/700), colour (ink or muted) and a rule. The display figure is the only exception inside the app.
+
+**The Persuade Exception.** The signed-out landing page (`src/features/landing/Landing.tsx`) is a Persuade surface, and only it may step outside the three sizes: its claim is set at clamp(1.875rem, 3.2vw, 2.875rem), Public Sans 700, line-height 1.15, -0.022em tracking, balanced; its lead at 1.0625rem with relaxed leading (1.625); its tenth chips at 1rem; the masthead name at 1.125rem. Its section titles and its three facts use the 1.5rem headline size, and everything else on it keeps the app's sizes. No signed-in screen inherits these sizes.
 
 **The Tabular Figures Rule.** `font-variant-numeric: tabular-nums` is set on the body and never turned off, so columns of numbers line up.
 
@@ -224,7 +256,12 @@ The facility profile is a header (name block on the left, probability block on t
 build ships 400px. Sections stack with 32px gaps, page headers sit 24px above content, and table cells use 6px by 8px
 padding. Spacing follows Tailwind's 4px step.
 
-Breakpoints: 640px (decile labels shown), 768px (rail appears), 1024px (multi-column pages), 1280px (evidence-ID column in tables).
+The signed-out landing page has no rail. It sits in a page column up to 1312px wide with 16px side padding (64px from
+768px): a navy masthead, then from 1024px a 7/5 first viewport (claim, lead, sign-in and facts on the left; the
+register on the right, 64px apart; stacked 40px apart below 1024px), then parts at 24px top and 56px bottom, two of
+them split 5/7 (prose, then the exhibit). Anchored targets keep a 24px scroll margin.
+
+Breakpoints: 640px (decile labels shown; the landing's facts go three across), 768px (rail appears), 1024px (multi-column pages), 1280px (evidence-ID column in tables).
 
 ## Elevation & Depth
 
@@ -235,7 +272,7 @@ shadow, and only on the two elements that float above the page: the mark bar and
 - **Overlay** (`box-shadow: 0 6px 24px -6px rgb(20 40 75 / 0.25)`): the fixed mark bar and a chip's preview. Nothing at rest gets a shadow.
 
 ### Named Rules
-**The Rules, Not Cards Rule.** Sections are separated by an ink rule under their title and by whitespace, not by bordered or shadowed containers. Borders are kept for controls, panels for error and empty states, and the mark.
+**The Rules, Not Cards Rule.** Sections are separated by an ink rule under their title and by whitespace, not by bordered or shadowed containers. Borders are kept for controls, panels for error and empty states, and the mark. The landing page's register is the one exhibit set as a white work surface on the ground (paper, rule border, 4px radius, 20px padding); it is a figure, not a section container.
 
 ## Shapes
 
@@ -251,12 +288,17 @@ Plain and few. One filled button per form at most.
 - **Primary:** navy fill, paper icon or text, navy border. Used today on the search submit, joined to its input.
 - **Secondary:** paper fill, rule border, 600-weight label, 6px by 12px. Hover fills with the ground colour. Used for "Try again".
 - **Text button:** citation-blue 600-weight text that underlines on hover (Sign out, Clear).
+- **Sign in on navy:** on the landing masthead, a 600-weight paper link in a 1px paper border at 40% (full on hover), 4px radius, 6px by 14px. It jumps to the first viewport's sign-in.
+- **Google sign-in:** Google's own outline button (large, 280px), rendered twice on the landing page, in the first viewport and at the close, each in a 44px-tall slot so the page doesn't shift while it loads.
 - **Focus:** a 2px citation-blue outline, offset 2px, on every interactive element.
 
 ### Chips
 - **Evidence chip:** mono 0.75rem in citation blue on the pale blue ground, 3px radius, 1px by 6px. It underlines on hover. Activating it marks the record: the chip turns mark yellow with a gold outline, and the record scrolls into view.
 - **Severity badge:** a bold letter on a 3px tile at least 24px wide, oxblood with paper type for G to L and no-harm grey with ink type for A to F. Its title states the class, so colour is never the only signal.
 - **Data flag:** 600-weight amber type on the amber wash, 3px radius, linking to the evidence behind it. On a driver it names what the pipeline flagged ("Differs from the training data") and links to the model page's data flags.
+
+- **Tenth chip (landing):** a citation chip for one tenth of the month, set inline in the claim: Public Sans 600 at 1rem with tabular figures ("tenth 1"), citation blue on the pale blue ground, 3px radius, 2px by 8px, raised 0.3em. It underlines on hover. Activating it marks that tenth's row in the register (mark yellow, 2px inset gold outline), turns the chip mark yellow with a 1px gold outline (`aria-pressed`), scrolls the row into view on phones, and writes a readout under the register ("Marked: …, average …, across … homes", a live region). The mark holds until Escape or another chip; the riskiest tenth is marked on arrival.
+- **Field-name label (landing):** the name of a field a facility page shows, 600-weight muted label type in a 1px rule outline, 3px radius, 0 by 6px, 6px apart. Each label carries its own outline, so a wrapped line never starts with a stray divider. Names only, never values.
 
 ### Cards / Containers
 - None for structure. Error and empty states are paper panels with a 4px radius, a rule border and 16px padding. Empty states use a dashed border and centred text.
@@ -266,6 +308,7 @@ Plain and few. One filled button per form at most.
 - **Focus:** the global citation-blue ring. Native checkboxes and selects take the navy accent colour.
 
 ### Navigation
+- **Masthead (landing):** the signed-out page's top bar: navy with paper type, 16px tall padding, the logo mark beside the name (a link to the top), then "What a score shows" and "How it's tested" in rail type (paper on hover, hidden below 768px) and Sign in.
 - **Rail:** the logo (see Brand) with its rail-text subtitle, above a vertical list of 500-weight items, 10px by 20px. Hover and active use the raised navy fill with paper type. On mobile the list sits behind a menu toggle and closes on navigation.
 - **Freshness line:** a white strip with a rule beneath. Label-size muted text, with values in 600-weight ink, then flags, then the session on the right.
 
@@ -306,9 +349,21 @@ and the controls, keeps the colour that carries meaning (severity tiles, bars, t
 mono IDs, keeps a table row or a driver whole on one page, and writes the facility, CCN, data month, model version and
 caveat in every page's bottom margin. A marked record is kept in the URL (`#mark=<id>`), so a link opens with it marked.
 
+### The Landing Page (Persuade)
+The signed-out page pitches with the month's real aggregates only (no facility, chain or CCN), read from the public
+summary.
+- **The claim:** one sentence about the riskiest and least risky tenths, the riskiest tenth's average in oxblood, each tenth followed by its tenth chip.
+- **Followed figures:** a figure that rests on a record links to it in ink, with a citation-blue underline at 60% (1px, offset 4px) that goes full blue and 2px on hover. The three facts under the sign-in (precision at the riskiest tenth, lift over the base rate, homes scored) sit in a ruled row (ink rule above) as 1.5rem bold figures over muted label-size captions, each linked to its record on the page.
+- **The register:** "Average probability by tenth", ten rows (tenth, homes, an 8px bar on a fixed 0-to-1 scale in the decile ramp, the value as text), the held-out base rate drawn as a dashed ink line through every bar, then a note naming the base rate, model version, scored date and the estimate caveat.
+- **The term list:** a definition list under an ink rule, rows on soft rules, the term bold in a 15rem column from 768px, the description muted, then its field-name labels.
+- **The severity grid:** the CMS scope and severity grid as a table of 48px letter tiles (3px radius, 4px apart), G to L in oxblood with paper type and A to F in no-harm grey, with column heads in 600 muted and each cell's class stated for screen readers.
+- **The PR-AUC comparison:** the model against the simple rules on the held-out month, one row each, a 10px bar on a fixed 0-to-1 scale (the model in ink and bold, the rules in survey grey), the base rate dashed as random, the value as text, then the model's 95% interval and a calibration line under a soft rule.
+- **The close:** a last part, "See this month's scores", with the access line and Google's button again. The footer, over a rule, states the data source and caveat and the data month, model and scored date.
+- **Degrade:** while the summary loads, the heading stays for screen readers over three skeleton lines and a skeleton register. If the summary can't be read, the claim becomes a static headline with no figures, the facts, register and test part are left out, and both sign-ins stay.
+
 ### Fixed-Scale Marks
 - **Decile meter:** ten 6px by 12px cells, 1px apart. The facility's tenth is filled from the decile ramp, the rest are soft rule, and risk grows to the right. The text label is always present (visually from 640px, otherwise for screen readers only).
-- **Bar:** an 8px track in soft rule with a fill on a fixed 0-to-max scale. The value is always shown as text too; a driver's is its signed contribution beside the bar, with a true minus sign.
+- **Bar:** an 8px track in soft rule with a fill on a fixed 0-to-max scale (10px in the landing's PR-AUC comparison). A reference rate is a dashed ink line that overhangs the track by 4px. The value is always shown as text too; a driver's is its signed contribution beside the bar, with a true minus sign.
 - **Citation strip:** a 56px band over an ink baseline, with a fixed 36-month axis and year ticks in soft rule. Harm surveys sit in an upper row as 14px oxblood dots, other surveys in a lower row as 12px survey-grey dots, each with a 2px paper ring and a 24px target around it. Marks scale up on hover or focus. The strip is one tab stop; the arrow keys, Home and End move along it.
 
 ## Brand
@@ -319,9 +374,11 @@ short line, like a page with one entry flagged. "Precursor" is bold and "Intelli
 - **Mark geometry:** a 45 by 26 unit grid: the rule 3 by 26, the lines 38 by 2 at 7-unit pitch, the second split 13,
   gap 3, then 22. It is drawn at 26px, so each unit is a whole pixel. At 16 to 48px (the favicon) it switches to a
   32-unit grid with heavier lines: rule 4 by 28, lines 20 by 4 at 8-unit pitch, the second split 8, gap 2, then 10.
-- **In the UI:** one colour only, paper on navy (`src/app/Wordmark.tsx`): stacked (mark, then the name on two lines)
-  in the 232px rail and sign-in column, side by side in the phone's top bar. The mark is decorative (`aria-hidden`);
-  the name is the text.
+- **In the UI:** one colour only, paper on navy (`src/app/Wordmark.tsx`): stacked (mark, then the name on two lines,
+  then the rail-text subtitle "Nursing-home risk, monthly") in the 232px rail and the signed-out status screens'
+  navy column, side by side in the phone's top bar. The landing masthead uses the mark alone (`LogoMark`, drawn in the
+  current colour) beside the name on one line at 1.125rem, without the subtitle. The mark is decorative
+  (`aria-hidden`); the name is the text.
 - **Outside the UI:** the favicon (`public/favicon.svg`, navy on light and white on dark tab bars, with
   `favicon.ico` for older browsers) and the app icons (`apple-touch-icon.png`, `icon-192.png`, `icon-512.png`,
   `icon-maskable-512.png`, a navy tile with a white mark) keep the short line in oxblood, as the brand sheet draws it.
@@ -339,7 +396,7 @@ short line, like a page with one entry flagged. "Precursor" is bold and "Intelli
 ### Don't:
 - **Don't** use oxblood for anything but model risk and G to L severity.
 - **Don't** build pages from KPI cards or shadowed containers. Rules and whitespace carry the structure.
-- **Don't** add a fourth UI type size. Rank comes from weight, colour and rule.
+- **Don't** add a fourth UI type size. Rank comes from weight, colour and rule. The signed-out landing page is the one sanctioned exception (see The Persuade Exception).
 - **Don't** let a mark clear on blur or hover-out. It holds until the reader dismisses it.
 - **Don't** set agent prose or regulation quotes in Public Sans once they ship. Merriweather is reserved for them, and only for them.
 - **Don't** use amber for decoration. It is only for states that need attention.

@@ -3,14 +3,7 @@
 export function Wordmark() {
   return (
     <div className="flex items-center gap-3 leading-tight md:flex-col md:items-start">
-      <svg viewBox="0 0 45 26" fill="currentColor" aria-hidden className="h-[26px] w-[45px] shrink-0 text-paper">
-        <rect width="3" height="26" />
-        <rect x="7" width="38" height="2" />
-        <rect x="7" y="7" width="13" height="2" />
-        <rect x="23" y="7" width="22" height="2" />
-        <rect x="7" y="14" width="38" height="2" />
-        <rect x="7" y="21" width="38" height="2" />
-      </svg>
+      <LogoMark className="text-paper" />
       <div>
         <div className="text-base text-paper">
           <span className="font-bold">Precursor</span> <span className="md:block">Intelligence</span>
@@ -18,5 +11,19 @@ export function Wordmark() {
         <div className="mt-0.5 text-sm text-rail-text md:mt-1">Nursing-home risk, monthly</div>
       </div>
     </div>
+  )
+}
+
+/** The register mark alone, in the current colour (decorative: the name beside it is the text). */
+export function LogoMark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 45 26" fill="currentColor" aria-hidden className={`h-[26px] w-[45px] shrink-0 ${className ?? ""}`}>
+      <rect width="3" height="26" />
+      <rect x="7" width="38" height="2" />
+      <rect x="7" y="7" width="13" height="2" />
+      <rect x="23" y="7" width="22" height="2" />
+      <rect x="7" y="14" width="38" height="2" />
+      <rect x="7" y="21" width="38" height="2" />
+    </svg>
   )
 }

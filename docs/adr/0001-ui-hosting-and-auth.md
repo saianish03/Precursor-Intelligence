@@ -2,7 +2,8 @@
 
 **Status:** accepted, 2026-12-01: #128 built the API as decided here (the paths under `/api/v1/`, Google sign-in
 with an allowlist, one origin, `/api/v1/health` the only open path). Proposed 2026-11-21 (Nishanth, frontend owner).
-Part M1 of `docs/AGENTS_PLAN.md`.
+Part M1 of `docs/AGENTS_PLAN.md`. Amended 2026-12-03: a second open path, `/api/v1/public/summary`, for the
+signed-out landing page (decision 2).
 
 ## Context
 The React app (`frontend/`) and the API (`backend/`, FastAPI with the agents) both run on GCP. The agents plan
@@ -18,6 +19,11 @@ before the app could be built: where it is served, how users sign in, and where 
      reaches users on their next load.
 2. **The API lives under `/api/v1/`.** The plan's paths (`/facilities/{ccn}`, `/status`) would collide with the
    app's routes on one origin. `/api/v1/health` stays open; every other path needs a signed-in user.
+   - **Amended 2026-12-03 (Nishanth):** `/api/v1/public/summary` is open too, so the signed-out landing page can show
+     the live month: the month and model, the count scored, each decile's count and mean probability, and the
+     held-out test's headline figures. Aggregates only: no facility, CCN, chain or state, and no model call, so an
+     open request costs only an evidence read (cached for 5 minutes). Baking the numbers into the page was the
+     alternative; it goes stale with every monthly release.
 3. **Google sign-in, checked in FastAPI.** The app loads Google Identity Services, gets an ID token, keeps it in
    memory only (never in `localStorage`), and sends it as `Authorization: Bearer` on every call. FastAPI verifies it
    (`google.oauth2.id_token`) against the OAuth client ID and an email allowlist in Secret Manager; the allowlist

@@ -187,8 +187,9 @@ Both rules are enforced in gold and tested in `tests/leakage`.
 | Context | 6 | The state's G+ rate and median staffing, the home relative to its state, rating era |
 | Labels, status, splits | 9 | `y_*`, `status_*` (positive / negative / immature / censored), `split_*` |
 
-95 registered features (`configs/feature_registry.yaml`): 90 `model`, 4 `ablation_only` (star ratings, never
-features), 1 `product_only` (`chain_id`). Splits for `y_g12` at V = 2026-08: train 90,419 · calib 44,959 ·
+95 registered features (`configs/feature_registry.yaml`): 90 `model`, 4 `ablation_only` (the overall and
+health-inspection star ratings and their footnotes, never features), 1 `product_only` (`chain_id`). Splits for
+`y_g12` at V = 2026-08: train 90,419 · calib 44,959 ·
 purge 163,584 · test 29,621 · score 250,392 rows; a purge gap of H months separates train from test because the
 label windows overlap.
 
