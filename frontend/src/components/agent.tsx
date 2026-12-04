@@ -103,9 +103,17 @@ export function Cites({ ids, label = shortId }: { ids: string[]; label?: (id: st
   )
 }
 
-/** gpt-oss puts a narrow no-break space (U+202F) between a number and its word ("24 months", "scope G"); at this
- * size it reads as no space at all, so the answer shows a normal one. */
-export const readable = (text: string) => text.replace(/\u202F/g, " ")
+// One evidence ID, of the kinds the agents' tools give (score:145584:2026-11, ops:drift:2026-11, chain:311:2026-11...)
+const ID = String.raw`(?:brief|chain|citation|ops|passage|penalty|portfolio|reason|score):[^\s,;()]+`
+// Brackets that hold only evidence IDs: the model sometimes writes them into its prose, and the chips show them already
+const CITED_IDS = new RegExp(String.raw`\s*\(\s*${ID}(?:\s*[,;]\s*${ID})*\s*\)`, "g")
+
+/**
+ * The answer as it is shown, never as it is stored or checked. gpt-oss puts a narrow no-break space (U+202F) between
+ * a number and its word ("24 months", "scope G"), which at this size reads as no space at all, so it shows a normal
+ * one; and it drops bracketed evidence IDs, which the answer's chips already show.
+ */
+export const readable = (text: string) => text.replace(/\u202F/g, " ").replace(CITED_IDS, "")
 
 /** One paragraph of an agent's prose, its own line breaks kept: an answer can be a list of "- " lines. */
 export function AnswerText({ text, className }: { text: string; className?: string }) {
