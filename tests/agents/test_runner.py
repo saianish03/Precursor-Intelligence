@@ -918,6 +918,31 @@ def test_editing_the_query_expansion_map_misses_the_cache(tmp_path, monkeypatch)
     )
 
 
+def test_an_agent_that_reads_another_agents_answers_has_that_agents_prompt_and_rules_in_its_key(
+    tmp_path,
+):
+    # Agent 4 summarises cached Agent 1 briefs: a new Agent 1 prompt or rule must miss Agent 4's cached answers too
+    import dataclasses
+
+    from precursorintelligence.agents.runner import answer_key_parts
+
+    rt, _ = runtime(tmp_path, scripted(any=[]))
+    reader = dataclasses.replace(
+        demo_definition(), cache_extra=lambda r: {"child": answer_key_parts(r, "child")}
+    )
+    before = build_cache_key(rt, reader, Question(ccn="015009"), DATA)
+    assert before.extra is not None and before.extra["child"]["prompt_version"] == 1
+    (tmp_path / "child.yaml").write_text(
+        PROMPT.replace("version: 1", "version: 2"), encoding="utf-8"
+    )
+    rt._prompts.clear()
+    after = build_cache_key(rt, reader, Question(ccn="015009"), DATA)
+    assert after.extra["child"]["prompt_version"] == 2 and after.digest() != before.digest()
+    # an agent with no extra parts keeps the key it had: its cached answers stay valid
+    plain = build_cache_key(rt, demo_definition(), Question(ccn="015009"), DATA)
+    assert plain.extra is None and "extra" not in plain.parts()
+
+
 def test_the_cache_key_is_stable():
     assert _key() == _key()
     assert re.fullmatch(r"[0-9a-f]{64}", _key())

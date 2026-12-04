@@ -27,15 +27,30 @@ from typing import Annotated, Any
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .errors import ModelRetry
-from .facility_investigation import SERVED, InvestigationBrief, InvestigationInput, Risk
-from .guardrails import FROM_EVIDENCE, CcnBook, TextLimits, model_written_text, structure
+from .facility_investigation import (
+    PREBUILT_QUESTION_TYPE,
+    SERVED,
+    InvestigationBrief,
+    InvestigationInput,
+    Risk,
+    brief_request,
+)
+from .guardrails import (
+    FROM_EVIDENCE,
+    CcnBook,
+    TextLimits,
+    model_written_text,
+    structure,
+    text_direction_problems,
+)
 from .ledger import EvidenceLedger, prose_evidence_ids
 from .outputs import AgentOutput, Driver, Section
-from .runner import AgentDefinition, RunDeps, build_cache_key
+from .runner import AgentDefinition, RunDeps, Runtime, answer_key_parts
 from .tools.evidence import (
     Chain,
     EvidenceTools,
     FacilityScore,
+    Mover,
     PortfolioStats,
     Record,
     ToolInputError,
@@ -46,7 +61,7 @@ AGENT = "portfolio_briefing"
 
 log = logging.getLogger(__name__)
 
-BRIEF_QUESTION = "overview"
+BRIEF_QUESTION = PREBUILT_QUESTION_TYPE
 """The Agent 1 brief a Portfolio brief reads: the one L11 pre-builds and a user's facility request defaults to."""
 
 MAX_CHAINS = 3
@@ -81,11 +96,15 @@ class BriefRecord(Record):
 
 @dataclass(frozen=True)
 class PortfolioTools:
-    """What a Portfolio run reads. ``investigation`` is Agent 1's definition as the API serves it
-    (``facility_investigation.SERVED``), so the cache key is the one a user's facility request (and L11) writes."""
+    """What a Portfolio run reads: the month's evidence tools, and through them the cached Agent 1 briefs, under the
+    key ``facility_investigation.brief_request`` builds for K3's endpoint and L11's pre-build alike."""
 
     evidence: EvidenceTools
-    investigation: AgentDefinition[Any, Any] = SERVED
+
+    async def brief(self, ccn: str, deps: RunDeps) -> BriefRecord | None:
+        """The facility's cached Agent 1 brief (``get_facility_brief``). A method, so the evaluation can replay a
+        case's recorded briefs (agents/eval/suites/portfolio_briefing.py) without a filled cache."""
+        return await get_facility_brief(ccn, deps)
 
 
 def brief_id(ccn: str, v: str) -> str:
@@ -97,8 +116,9 @@ async def get_facility_brief(ccn: str, deps: RunDeps) -> BriefRecord | None:
     briefed yet). Read-only: it never runs Agent 1, and a fallback answer is never in the cache."""
     t = _tools(deps)
     inp = InvestigationInput.model_validate({"ccn": ccn, "question_type": BRIEF_QUESTION})
-    key = build_cache_key(deps.runtime, t.investigation, inp, deps.data)
-    cached = await deps.runtime.cache.get(key.digest())
+    # the key K3's endpoint and L11's pre-build write: built by the one request builder they use
+    key = brief_request(t.evidence, deps.data, inp.ccn, BRIEF_QUESTION).cache_key(deps.runtime)
+    cached = await deps.runtime.cache.get(key)
     if cached is None:
         return None
     try:
@@ -159,6 +179,9 @@ class BookFacts(_Fact):
     )
     mean_p: float | None
     expected_facilities_with_event: float
+    prev_v: (
+        str | None
+    )  # the month the movers are measured from; None when the evidence has no earlier month
     evidence_id: str
 
 
@@ -192,6 +215,8 @@ class ExecutiveBrief(AgentOutput):
     book: Annotated[BookFacts | None, FROM_EVIDENCE] = None
     chains: Annotated[list[ChainFact], FROM_EVIDENCE] = []
     top: Annotated[list[TopFacility], FROM_EVIDENCE] = []
+    # the book's largest rises in estimated probability since prev_v (H1's top movers), from portfolio_stats
+    movers: Annotated[list[Mover], FROM_EVIDENCE] = []
     summary: str
     # exactly the three, as the schema the model fills states: required isn't non-empty (#175), and B7 still checks
     # each title appears once and its length
@@ -206,7 +231,7 @@ def brief_facts(
     """The ``FROM_EVIDENCE`` fields of an ``ExecutiveBrief``: copied from ``stats`` (none when the run has none), with
     each top facility's cached brief and each named chain's roll-up."""
     if stats is None:
-        return {"book": None, "chains": [], "top": []}
+        return {"book": None, "chains": [], "top": [], "movers": []}
     return {
         "book": BookFacts(
             n_requested=stats.n_requested,
@@ -216,6 +241,7 @@ def brief_facts(
             decile_counts=dict(stats.decile_counts),
             mean_p=stats.mean_p,
             expected_facilities_with_event=stats.expected_facilities_with_event,
+            prev_v=stats.prev_v,
             evidence_id=stats.evidence_id,
         ),
         "chains": [
@@ -230,6 +256,7 @@ def brief_facts(
             for chain_id, n in list(stats.chain_counts.items())[:MAX_CHAINS]
         ],
         "top": [_top(s, briefs.get(s.ccn)) for s in stats.top],
+        "movers": list(stats.movers),
     }
 
 
@@ -246,19 +273,20 @@ def _top(score: FacilityScore, brief: BriefRecord | None) -> TopFacility:
     )
 
 
-def facts_from_ledger(ledger: EvidenceLedger, v: str) -> dict[str, object]:
-    """``brief_facts`` for the records the run's ledger holds: its portfolio record of month ``v``, and the briefs and
-    chain roll-ups of the facilities and chains it names. ``EvidenceError`` unless there is exactly one portfolio
-    record: the gather step always fetches one, so none (or two) is a bug, never "no facts"."""
+def _held(
+    ledger: EvidenceLedger, v: str
+) -> tuple[PortfolioStats, dict[str, BriefRecord], dict[str, Chain]] | None:
+    """The portfolio record of month ``v`` the run's ledger holds, with the briefs and chain roll-ups of the
+    facilities and chains it names; None when it holds none. ``EvidenceError`` when it holds two."""
     found = [
         r
         for i in sorted(ledger.ids)
         if isinstance(r := ledger.record_of(i), PortfolioStats) and r.v == v
     ]
-    if len(found) != 1:
-        raise EvidenceError(
-            f"the run holds {len(found)} portfolio records of {v}; it needs exactly one"
-        )
+    if len(found) > 1:
+        raise EvidenceError(f"the run holds {len(found)} portfolio records of {v}; it needs one")
+    if not found:
+        return None
     stats = found[0]
     briefs = {
         s.ccn: b
@@ -270,7 +298,16 @@ def facts_from_ledger(ledger: EvidenceLedger, v: str) -> dict[str, object]:
         for c in stats.chain_counts
         if isinstance(r := ledger.record_of(f"chain:{c}:{stats.v}"), Chain)
     }
-    return brief_facts(stats, briefs, chains)
+    return stats, briefs, chains
+
+
+def facts_from_ledger(ledger: EvidenceLedger, v: str) -> dict[str, object]:
+    """``brief_facts`` for the records the run's ledger holds (``_held``). ``EvidenceError`` unless there is exactly
+    one portfolio record: the gather step always fetches one, so none is a bug, never "no facts"."""
+    held = _held(ledger, v)
+    if held is None:
+        raise EvidenceError(f"the run holds 0 portfolio records of {v}; it needs exactly one")
+    return brief_facts(*held)
 
 
 # ----------------------------------------------------------------------------- H1: the checks
@@ -300,8 +337,9 @@ def check_cites(output: ExecutiveBrief, deps: RunDeps) -> None:
 
     if nested := [i for i in cited if i in deps.ledger and deps.ledger.record_of(i) is None]:
         problems.append(
-            f"{nested} are inside a facility's cached brief, not records of this run: cite the brief "
-            "(brief:<ccn>:<v>) instead"
+            f"{nested} are only listed inside another record (a facility's cached brief, or the portfolio's "
+            "movers), not records of this run: cite the record that holds them (brief:<ccn>:<v>, or the portfolio "
+            "record) instead"
         )
     # B4 never reads "chain 88" as a number (it is a name), so a chain the text names must be one of the book's
     stats = [r for i in cited if isinstance(r := deps.ledger.record_of(i), PortfolioStats)]
@@ -316,6 +354,48 @@ def check_cites(output: ExecutiveBrief, deps: RunDeps) -> None:
         raise ModelRetry("Cite the records the text rests on: " + "; ".join(problems) + ".")
 
 
+def check_brief_directions(output: ExecutiveBrief, deps: RunDeps) -> None:
+    """B5 for what a cited brief says drives its facility's risk. A brief's reasons are inside it, so the answer can't
+    cite them and B5 finds none; this applies B5's free-text rule to the drivers of the briefs each text cites (their
+    direction is the one Agent 1's B5 checked against the reason's SHAP sign).
+
+    Each text is checked against its own briefs only: the summary against the answer's ``evidence_ids``, a section
+    against its own. Agent 1's labels repeat across facilities ("Certified beds"), so a label is checked when every
+    brief the text cites that has it gives it one direction, and left alone when they disagree: the sentence alone
+    can't say which facility it means."""
+    texts: list[tuple[str, str, list[str]]] = [("summary", output.summary, output.evidence_ids)]
+    texts += [(f"sections[{n}]", s.body, s.evidence_ids) for n, s in enumerate(output.sections)]
+    problems = []
+    for name, body, ids in texts:
+        briefs = [
+            b
+            for i in dict.fromkeys([*ids, *prose_evidence_ids(Section(title="-", body=body))])
+            if isinstance(b := deps.ledger.record_of(i), BriefRecord)
+        ]
+        by_label: dict[str, dict[str, set[str]]] = {}
+        for b in briefs:
+            for d in b.drivers:
+                if d.label:
+                    by_label.setdefault(d.label, {}).setdefault(d.direction, set()).add(
+                        b.evidence_id
+                    )
+        drivers = {
+            f"{', '.join(sorted(next(iter(dirs.values()))))}, driver {label!r}": (direction, label)
+            for label, dirs in by_label.items()
+            if len(dirs) == 1
+            for direction in dirs
+        }
+        found = text_direction_problems(
+            Section(title="-", body=body),
+            drivers,  # type: ignore[arg-type]
+            deps.runtime.language.directions,
+            source="the brief says it",
+        )
+        problems += [p.replace("body says", f"{name} says", 1) for p in found]
+    if problems:
+        raise ModelRetry("A driver's direction is wrong: " + "; ".join(problems) + ".")
+
+
 # ----------------------------------------------------------------------------- H2: the evidence, gathered in code
 
 
@@ -324,7 +404,7 @@ async def gather_portfolio(inp: PortfolioInput, deps: RunDeps) -> dict[str, Any]
     the model is asked (A3: Agents 2-4 gather). The top N is ``portfolio.top_n`` in configs/agents_runtime.yaml."""
     t = _tools(deps)
     stats = await t.evidence.portfolio_stats(inp.ccns, top_n=deps.runtime.settings.portfolio.top_n)
-    briefs = await asyncio.gather(*(get_facility_brief(s.ccn, deps) for s in stats.top))
+    briefs = await asyncio.gather(*(t.brief(s.ccn, deps) for s in stats.top))
     if None in briefs:
         # an answer that says "not briefed yet" turns false when the brief lands (L11, or a user's request): it is
         # answered again rather than served from the cache for the rest of the month
@@ -355,6 +435,8 @@ MAX_LISTED = 8
 """Unscored CCNs the fallback names; the rest are counted."""
 MAX_RISKIEST = 5
 """Top facilities the fallback names in its text (all of them are in the ``top`` facts)."""
+MAX_MOVERS_NAMED = 3
+"""Top movers the fallback names (all of them are in the ``movers`` facts)."""
 
 
 def _join(names: list[str]) -> str:
@@ -402,7 +484,18 @@ def _mix(s: PortfolioStats) -> str:
         else:
             among = "among them" if s.n_unscored > MAX_LISTED else "they are"
             mix += f" {s.n_unscored} have no score this month; {among} {listed}."
+    if s.movers and s.prev_v:
+        rises = [_rise(m) for m in s.movers[:MAX_MOVERS_NAMED]]
+        mix += f" Since {s.prev_v}, the estimated probability rose most at {'; '.join(rises)}."
     return mix
+
+
+def _rise(m: Mover) -> str:
+    # one decimal: to whole percents, 30.4% -> 31.6% read "from 30% to 32%, up 1". The rise stays the record's own
+    # (B4), since a difference of rounded percents is a number no record holds
+    points = f"{m.p_change * 100:.1f}"
+    unit = "percentage point" if points == "1.0" else "percentage points"
+    return f"{m.ccn}, from {m.p_prev:.1%} to {m.p:.1%}, up {points} {unit}"
 
 
 def _riskiest(s: PortfolioStats, briefed: set[str]) -> str:
@@ -431,12 +524,19 @@ def _chains(s: PortfolioStats, chains: dict[str, Chain]) -> str:
 async def fallback_brief(inp: PortfolioInput, deps: RunDeps) -> ExecutiveBrief:
     """The brief from the run's records alone (B9), in fixed plain sentences. The cached summaries aren't repeated:
     they are in the facts (``top``)."""
-    gathered = deps.use(await gather_portfolio(inp, deps))
-    s: PortfolioStats = gathered["portfolio"]
-    briefed = {b.ccn for b in gathered["briefs"]}
-    chains = {c.chain_id: c for c in gathered["chains"]}
+    # what the run gathered, when its gather step finished; gathered again only when it didn't (a timeout)
+    held = _held(deps.ledger, deps.data.v)
+    if held is None:
+        gathered = deps.use(await gather_portfolio(inp, deps))
+        held = (
+            gathered["portfolio"],
+            {b.ccn: b for b in gathered["briefs"]},
+            {c.chain_id: c for c in gathered["chains"]},
+        )
+    s, briefs, chains = held
+    briefed = set(briefs)
     top_ids = [f.evidence_id for f in s.top[:MAX_RISKIEST]]
-    chain_ids = [c.evidence_id for c in gathered["chains"]]
+    chain_ids = [c.evidence_id for c in chains.values()]
     return ExecutiveBrief(
         summary=_book_summary(s),
         sections=[
@@ -457,6 +557,15 @@ async def fallback_brief(inp: PortfolioInput, deps: RunDeps) -> ExecutiveBrief:
 # ----------------------------------------------------------------------------- H3: the agent
 
 
+def cache_extra(runtime: Runtime) -> dict[str, Any]:
+    """What Agent 4's answer depends on beyond its book and the month, in its cache key: the cached Agent 1 briefs it
+    summarises (a new Agent 1 prompt or language rule misses them, so it must miss this answer too) and ``top_n``."""
+    return {
+        SERVED.name: answer_key_parts(runtime, SERVED.name),
+        "portfolio_top_n": runtime.settings.portfolio.top_n,
+    }
+
+
 def portfolio_briefing() -> AgentDefinition[PortfolioInput, ExecutiveBrief]:
     """Agent 4: the book's records gathered in code (its cached Agent 1 briefs included), one structured model call,
     the facts filled in code. It never runs Agent 1, so one Portfolio brief is one run."""
@@ -466,6 +575,7 @@ def portfolio_briefing() -> AgentDefinition[PortfolioInput, ExecutiveBrief]:
         output_type=ExecutiveBrief,
         fallback=fallback_brief,
         gather=gather_portfolio,
-        validators=[check_structure, check_cites],
+        validators=[check_structure, check_cites, check_brief_directions],
         complete=complete,
+        cache_extra=cache_extra,
     )

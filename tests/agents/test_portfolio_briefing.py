@@ -141,6 +141,7 @@ def test_the_facts_are_copied_from_portfolio_stats_over_anything_the_model_wrote
             "n_requested": 99,
             "n_scored": 99,
             "n_unscored": 0,
+            "prev_v": None,
             "unscored_ccns": [],
             "decile_counts": {},
             "mean_p": 0.9,
@@ -410,7 +411,7 @@ def test_a_cached_briefs_own_ids_are_cited_through_the_brief(store):
         Section(title=t, body="From the records.", evidence_ids=[f"reason:015009:{V}:raises:1"])
         for t in SECTIONS
     ]
-    with pytest.raises(ModelRetry, match="inside a facility's cached brief"):
+    with pytest.raises(ModelRetry, match="only listed inside another record"):
         check_cites(answer(evidence_ids=[portfolio], sections=nested), d)
 
 
@@ -421,3 +422,122 @@ def test_an_answer_that_cites_no_portfolio_record_or_a_section_that_cites_nothin
     bare = [Section(title=t, body="Plain text.") for t in SECTIONS]
     with pytest.raises(ModelRetry, match="cites no record"):
         check_cites(answer(sections=bare), d)
+
+
+# ----------------------------------------------------------------------------- B5 on a cited brief's drivers
+
+
+def _staffing_brief() -> InvestigationBrief:
+    return cached_brief(
+        drivers=[
+            Driver(
+                label="Complaints in 12 months",
+                direction="raises",
+                evidence_id=f"reason:015009:{V}:raises:1",
+            ),
+            Driver(
+                label="RN hours per resident day",
+                direction="lowers",
+                evidence_id=f"reason:015009:{V}:lowers:1",
+            ),
+        ],
+        evidence_ids=[
+            f"score:015009:{V}",
+            f"reason:015009:{V}:raises:1",
+            f"reason:015009:{V}:lowers:1",
+        ],
+    )
+
+
+@pytest.mark.parametrize(
+    ("body", "fails"),
+    [
+        (
+            "015009's complaints in 12 months raise its risk, and its RN hours per resident day lower it.",
+            False,
+        ),
+        ("At 015009, RN hours per resident day raise its risk.", True),
+        ("At 015009, complaints in 12 months lower its risk.", True),
+    ],
+)
+def test_what_a_cited_brief_says_drives_a_facility_is_checked_against_its_drivers(
+    store, body, fails
+):
+    from precursorintelligence.agents.portfolio_briefing import check_brief_directions
+
+    rt = runtime()
+    cache_brief(rt, _staffing_brief())
+    d, gathered = gather(rt, evidence(store))
+    pid = gathered["portfolio"].evidence_id
+    sections = [
+        Section(
+            title=t,
+            body=body if t == "Riskiest facilities" else "From the records.",
+            evidence_ids=[pid],
+        )
+        for t in SECTIONS
+    ]
+    sections[1] = Section(
+        title="Riskiest facilities", body=body, evidence_ids=[f"brief:015009:{V}"]
+    )
+    out = answer(evidence_ids=[pid, f"brief:015009:{V}"], sections=sections)
+    if fails:
+        with pytest.raises(ModelRetry, match="but the brief says it"):
+            check_brief_directions(out, d)
+    else:
+        check_brief_directions(out, d)
+
+
+def test_agent_4s_cache_key_holds_agent_1s_prompt_and_rules_and_its_top_n(store):
+    from precursorintelligence.agents.portfolio_briefing import portfolio_briefing
+
+    rt = runtime()
+    key = build_cache_key(rt, portfolio_briefing(), PortfolioInput(ccns=BOOK), DATA)
+    assert key.extra is not None
+    assert (
+        key.extra["facility_investigation"]["prompt_version"]
+        == rt.prompt("facility_investigation").version
+    )
+    assert key.extra["portfolio_top_n"] == rt.settings.portfolio.top_n
+    rt.settings.portfolio.top_n = 3  # a different top N is a different answer
+    assert (
+        build_cache_key(rt, portfolio_briefing(), PortfolioInput(ccns=BOOK), DATA).digest()
+        != key.digest()
+    )
+
+
+@pytest.mark.parametrize(("other", "fails"), [("raises", True), ("lowers", False)])
+def test_a_label_two_cited_briefs_share_is_checked_when_they_agree(store, other, fails):
+    # Agent 1's labels repeat across facilities: both briefs say complaints raise their risk (checked), or they
+    # disagree (the sentence can't say which facility it means, so it isn't)
+    from precursorintelligence.agents.portfolio_briefing import check_brief_directions
+
+    label = "Complaint surveys with citations in the last 24 months"
+    rt = runtime()
+    for ccn, direction in (("015009", "raises"), ("450123", other)):
+        rid = f"reason:{ccn}:{V}:{direction}:1"
+        cache_brief(
+            rt,
+            cached_brief(
+                ccn,
+                drivers=[Driver(label=label, direction=direction, evidence_id=rid)],  # type: ignore[arg-type]
+                evidence_ids=[f"score:{ccn}:{V}", rid],
+            ),
+        )
+    d, gathered = gather(rt, evidence(store))
+    pid = gathered["portfolio"].evidence_id
+    both = [f"brief:015009:{V}", f"brief:450123:{V}"]
+    sections = [Section(title=t, body="From the records.", evidence_ids=[pid]) for t in SECTIONS]
+    sections[1] = Section(
+        title="Riskiest facilities",
+        body="At 015009 and 450123, complaint surveys with citations in the last 24 months lower the risk.",
+        evidence_ids=both,
+    )
+    out = answer(evidence_ids=[pid, *both], sections=sections)
+    if fails:
+        with pytest.raises(
+            ModelRetry, match=r"sections\[1\] says .*brief:015009:2026-10, brief:450123:2026-10"
+        ):
+            check_brief_directions(out, d)
+    else:
+        check_brief_directions(out, d)

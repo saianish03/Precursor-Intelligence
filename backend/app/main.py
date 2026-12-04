@@ -46,7 +46,7 @@ DATA_ROUTERS: list[APIRouter] = [
 # JSON line per model call and per run (C2).
 LLM_ROUTERS: list[APIRouter] = [
     ops_report.router,  # K5: GET /ops/report (Agent 3)
-    brief.router,  # K3: POST /facilities/{ccn}/brief (POST /portfolio/brief comes with Agent 4)
+    brief.router,  # K3: POST /facilities/{ccn}/brief, POST /portfolio/brief (Agent 4)
     evidence.router,  # K4 (Aakash): POST /evidence/search
 ]
 

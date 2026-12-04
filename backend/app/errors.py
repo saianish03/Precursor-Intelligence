@@ -80,12 +80,20 @@ def seconds_until_utc_midnight(now: datetime | None = None) -> int:
     return max(1, int((midnight - now).total_seconds() + 0.999))
 
 
+MAX_FIELDS = 10
+"""The failing fields a 400 names; the rest are counted."""
+
+
 def _fields(errors: list[Any]) -> str:
     """'body.ccn: String should match pattern ...; ...', from Pydantic's errors, without the input values."""
     parts = []
-    for e in errors:
+    for e in errors[:MAX_FIELDS]:
         where = ".".join(str(p) for p in e.get("loc", ())) or "request"
         parts.append(f"{where}: {e.get('msg', 'is invalid')}")
+    if (
+        len(errors) > MAX_FIELDS
+    ):  # a long list (a book of bad CCNs) doesn't make the 400 as long as the request
+        parts.append(f"and {len(errors) - MAX_FIELDS} more")
     return "; ".join(parts)
 
 
