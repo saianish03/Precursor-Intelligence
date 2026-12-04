@@ -53,8 +53,8 @@ not a chatbot.
   builds them from citations, which the model reads directly. The staffing and quality-measure star ratings are
   inputs, and appear as drivers under their own names.
 - Every score and brief shows its data month (`data_as_of`), the model version and the caveat.
-- Only one month is scored so far (2026-10), so there is no score history; history means the facility's last 36 months
-  of citations and penalties.
+- Two months are scored (2026-10 and 2026-11), so the only score history is last month's probability (the portfolio's
+  movers); history otherwise means the facility's last 36 months of citations and penalties.
 - Risk bands are undecided: no band rule table exists yet, so the UI shows decile and percentile until one does.
 - Agent answers can be a fallback (a fixed write-up from the tool data alone, marked as such); the daily call cap
   returns 429. Both are normal states, not errors.
@@ -68,10 +68,10 @@ regular, in GPO navy, white on navy, or navy with oxblood. DESIGN.md's Brand sec
 
 ## Evidence on Hand
 
-- Real scores for 2026-10: `gs://precursor-intel-mlops-data/ml-dev/scores/v=2026-10/` (facility scores, reasons, SHAP,
-  chain roll-ups; 14,686 facilities, model v1, `gold_verified: false`).
+- Real scores for 2026-11: `gs://precursor-intel-mlops-data/scores/v=2026-11/` (facility scores, reasons, SHAP, chain
+  roll-ups; 14,681 facilities, model v3, `gold_verified: true`).
 - Facility names and addresses: silver `provider_identity_by_vintage` of the month (in the evidence build's
-  `facilities` table). Citations and penalties: silver, vintage 2026-10.
+  `facilities` table). Citations and penalties: silver, vintage 2026-11.
 - Model results: README section 8 (champion PR-AUC 0.470, 95% CI 0.454-0.486; base rate 25.6%; ECE 0.028).
 - No customers, testimonials, pricing or insurer logos exist; never invent them. UI fixtures are recorded from this
   real data, and agent fixtures come from the deterministic fallback templates.

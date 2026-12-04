@@ -1,380 +1,380 @@
 {
  "data_as_of": {
-  "v": "2026-10",
-  "score_month": "2026-10-01",
-  "model_version": 2,
-  "gold_run_id": "t25-gold-2"
+  "v": "2026-11",
+  "score_month": "2026-11-01",
+  "model_version": 3,
+  "gold_run_id": "asset_triggered__2026-12-03T22:08:58.760424+00:00_EJ0ShxQW"
  },
  "deciles": [
   {
    "risk_decile": 1,
    "n": 1469,
-   "mean_p": 0.594229671203
+   "mean_p": 0.593567027316
   },
   {
    "risk_decile": 2,
-   "n": 1469,
-   "mean_p": 0.406374740311
+   "n": 1468,
+   "mean_p": 0.403004461516
   },
   {
    "risk_decile": 3,
    "n": 1468,
-   "mean_p": 0.327482030141
+   "mean_p": 0.32395740685
   },
   {
    "risk_decile": 4,
-   "n": 1469,
-   "mean_p": 0.270263457081
+   "n": 1468,
+   "mean_p": 0.267184150583
   },
   {
    "risk_decile": 5,
    "n": 1468,
-   "mean_p": 0.225624228749
+   "mean_p": 0.222524876715
   },
   {
    "risk_decile": 6,
-   "n": 1469,
-   "mean_p": 0.191559240559
+   "n": 1468,
+   "mean_p": 0.189118976888
   },
   {
    "risk_decile": 7,
-   "n": 1469,
-   "mean_p": 0.160477181769
+   "n": 1468,
+   "mean_p": 0.158958937041
   },
   {
    "risk_decile": 8,
    "n": 1468,
-   "mean_p": 0.131869036183
+   "mean_p": 0.130462992032
   },
   {
    "risk_decile": 9,
-   "n": 1469,
-   "mean_p": 0.103135494022
+   "n": 1468,
+   "mean_p": 0.101393916543
   },
   {
    "risk_decile": 10,
    "n": 1468,
-   "mean_p": 0.06745486784
+   "mean_p": 0.065408002997
   }
  ],
  "states": [
   {
    "state": "IL",
-   "n": 664,
-   "n_top_decile": 455,
-   "mean_p": 0.575489211878
+   "n": 663,
+   "n_top_decile": 449,
+   "mean_p": 0.577885354701
   },
   {
    "state": "TX",
    "n": 1177,
-   "n_top_decile": 304,
-   "mean_p": 0.376124210544
+   "n_top_decile": 284,
+   "mean_p": 0.368161805084
   },
   {
    "state": "WI",
    "n": 323,
-   "n_top_decile": 78,
-   "mean_p": 0.358978950158
-  },
-  {
-   "state": "SD",
-   "n": 96,
-   "n_top_decile": 62,
-   "mean_p": 0.514702703639
+   "n_top_decile": 81,
+   "mean_p": 0.357388988387
   },
   {
    "state": "PA",
    "n": 656,
-   "n_top_decile": 58,
-   "mean_p": 0.261667692543
+   "n_top_decile": 66,
+   "mean_p": 0.263654563508
   },
   {
    "state": "CA",
-   "n": 1165,
-   "n_top_decile": 57,
-   "mean_p": 0.218913410535
-  },
-  {
-   "state": "MO",
-   "n": 486,
-   "n_top_decile": 57,
-   "mean_p": 0.290846438331
+   "n": 1164,
+   "n_top_decile": 62,
+   "mean_p": 0.218620007208
   },
   {
    "state": "MI",
    "n": 422,
-   "n_top_decile": 56,
-   "mean_p": 0.314706733564
+   "n_top_decile": 62,
+   "mean_p": 0.318747389274
+  },
+  {
+   "state": "SD",
+   "n": 96,
+   "n_top_decile": 60,
+   "mean_p": 0.502203652264
   },
   {
    "state": "MN",
-   "n": 337,
-   "n_top_decile": 45,
-   "mean_p": 0.333237498534
+   "n": 336,
+   "n_top_decile": 52,
+   "mean_p": 0.331576786333
+  },
+  {
+   "state": "MO",
+   "n": 486,
+   "n_top_decile": 52,
+   "mean_p": 0.285949365724
   },
   {
    "state": "CT",
-   "n": 191,
-   "n_top_decile": 35,
-   "mean_p": 0.357251559305
+   "n": 190,
+   "n_top_decile": 39,
+   "mean_p": 0.362772421954
   },
   {
    "state": "DE",
    "n": 44,
-   "n_top_decile": 32,
-   "mean_p": 0.506303266096
-  },
-  {
-   "state": "WA",
-   "n": 193,
-   "n_top_decile": 28,
-   "mean_p": 0.318994243751
+   "n_top_decile": 30,
+   "mean_p": 0.489971382867
   },
   {
    "state": "MS",
    "n": 202,
-   "n_top_decile": 26,
-   "mean_p": 0.316327225389
+   "n_top_decile": 30,
+   "mean_p": 0.317891618933
+  },
+  {
+   "state": "WA",
+   "n": 193,
+   "n_top_decile": 27,
+   "mean_p": 0.305625901161
   },
   {
    "state": "RI",
-   "n": 72,
-   "n_top_decile": 24,
-   "mean_p": 0.402710768771
+   "n": 71,
+   "n_top_decile": 26,
+   "mean_p": 0.402261387885
   },
   {
    "state": "MT",
-   "n": 61,
+   "n": 62,
    "n_top_decile": 20,
-   "mean_p": 0.419141529485
+   "mean_p": 0.415394161554
   },
   {
    "state": "IA",
    "n": 387,
-   "n_top_decile": 16,
-   "mean_p": 0.24127554466
-  },
-  {
-   "state": "OH",
-   "n": 924,
-   "n_top_decile": 16,
-   "mean_p": 0.212144673048
-  },
-  {
-   "state": "ND",
-   "n": 72,
-   "n_top_decile": 15,
-   "mean_p": 0.369632525887
+   "n_top_decile": 18,
+   "mean_p": 0.231843773726
   },
   {
    "state": "CO",
    "n": 210,
+   "n_top_decile": 15,
+   "mean_p": 0.286305689051
+  },
+  {
+   "state": "OH",
+   "n": 924,
    "n_top_decile": 14,
-   "mean_p": 0.292750407144
+   "mean_p": 0.208646221237
+  },
+  {
+   "state": "ND",
+   "n": 72,
+   "n_top_decile": 12,
+   "mean_p": 0.349700379957
   },
   {
    "state": "DC",
    "n": 16,
    "n_top_decile": 10,
-   "mean_p": 0.48621486595
+   "mean_p": 0.475461614401
+  },
+  {
+   "state": "KS",
+   "n": 297,
+   "n_top_decile": 10,
+   "mean_p": 0.247377983809
   },
   {
    "state": "OK",
-   "n": 283,
+   "n": 285,
    "n_top_decile": 9,
-   "mean_p": 0.267979438411
+   "mean_p": 0.267515588552
   },
   {
    "state": "WY",
    "n": 36,
    "n_top_decile": 9,
-   "mean_p": 0.353267437524
-  },
-  {
-   "state": "KS",
-   "n": 296,
-   "n_top_decile": 8,
-   "mean_p": 0.252978308651
-  },
-  {
-   "state": "NM",
-   "n": 68,
-   "n_top_decile": 8,
-   "mean_p": 0.333189702302
-  },
-  {
-   "state": "LA",
-   "n": 265,
-   "n_top_decile": 4,
-   "mean_p": 0.207318309859
+   "mean_p": 0.363329954906
   },
   {
    "state": "VT",
    "n": 33,
-   "n_top_decile": 4,
-   "mean_p": 0.288698587592
+   "n_top_decile": 6,
+   "mean_p": 0.306305538169
   },
   {
-   "state": "NE",
-   "n": 180,
-   "n_top_decile": 3,
-   "mean_p": 0.181215444657
+   "state": "NM",
+   "n": 68,
+   "n_top_decile": 5,
+   "mean_p": 0.32562992909
   },
   {
    "state": "NY",
    "n": 592,
+   "n_top_decile": 4,
+   "mean_p": 0.168139427629
+  },
+  {
+   "state": "LA",
+   "n": 265,
    "n_top_decile": 3,
-   "mean_p": 0.167415822809
+   "mean_p": 0.194818634473
+  },
+  {
+   "state": "NC",
+   "n": 418,
+   "n_top_decile": 3,
+   "mean_p": 0.211070928732
   },
   {
    "state": "AK",
    "n": 20,
    "n_top_decile": 2,
-   "mean_p": 0.149025525678
+   "mean_p": 0.171488697406
   },
   {
    "state": "AZ",
    "n": 140,
    "n_top_decile": 2,
-   "mean_p": 0.16805960964
+   "mean_p": 0.168254625999
   },
   {
-   "state": "NC",
-   "n": 419,
+   "state": "NE",
+   "n": 180,
    "n_top_decile": 2,
-   "mean_p": 0.209436169662
-  },
-  {
-   "state": "NJ",
-   "n": 348,
-   "n_top_decile": 2,
-   "mean_p": 0.190098490995
-  },
-  {
-   "state": "VA",
-   "n": 289,
-   "n_top_decile": 2,
-   "mean_p": 0.14150298073
-  },
-  {
-   "state": "HI",
-   "n": 43,
-   "n_top_decile": 1,
-   "mean_p": 0.207739908819
+   "mean_p": 0.174485753172
   },
   {
    "state": "MD",
    "n": 221,
    "n_top_decile": 1,
-   "mean_p": 0.189921694364
+   "mean_p": 0.192575978523
+  },
+  {
+   "state": "NJ",
+   "n": 348,
+   "n_top_decile": 1,
+   "mean_p": 0.186740827328
+  },
+  {
+   "state": "SC",
+   "n": 187,
+   "n_top_decile": 1,
+   "mean_p": 0.200737447193
+  },
+  {
+   "state": "VA",
+   "n": 289,
+   "n_top_decile": 1,
+   "mean_p": 0.14329249309
   },
   {
    "state": "WV",
    "n": 123,
    "n_top_decile": 1,
-   "mean_p": 0.215516270011
+   "mean_p": 0.200498798434
   },
   {
    "state": "AL",
    "n": 224,
    "n_top_decile": 0,
-   "mean_p": 0.087517573573
+   "mean_p": 0.081398550945
   },
   {
    "state": "AR",
-   "n": 222,
+   "n": 221,
    "n_top_decile": 0,
-   "mean_p": 0.117682229589
+   "mean_p": 0.117521150822
   },
   {
    "state": "FL",
    "n": 694,
    "n_top_decile": 0,
-   "mean_p": 0.143041191908
+   "mean_p": 0.141734842141
   },
   {
    "state": "GA",
-   "n": 356,
+   "n": 355,
    "n_top_decile": 0,
-   "mean_p": 0.123522692385
+   "mean_p": 0.121768211481
   },
   {
    "state": "GU",
    "n": 1,
    "n_top_decile": 0,
-   "mean_p": 0.102470269756
+   "mean_p": 0.116845793095
+  },
+  {
+   "state": "HI",
+   "n": 43,
+   "n_top_decile": 0,
+   "mean_p": 0.185482555245
   },
   {
    "state": "ID",
    "n": 80,
    "n_top_decile": 0,
-   "mean_p": 0.224415393654
+   "mean_p": 0.209885302565
   },
   {
    "state": "IN",
    "n": 507,
    "n_top_decile": 0,
-   "mean_p": 0.138293685048
+   "mean_p": 0.140098621418
   },
   {
    "state": "KY",
    "n": 266,
    "n_top_decile": 0,
-   "mean_p": 0.100123889665
+   "mean_p": 0.09198115012
   },
   {
    "state": "MA",
    "n": 341,
    "n_top_decile": 0,
-   "mean_p": 0.1568303644
+   "mean_p": 0.154518432298
   },
   {
    "state": "ME",
    "n": 78,
    "n_top_decile": 0,
-   "mean_p": 0.191793492207
+   "mean_p": 0.192221980628
   },
   {
    "state": "NH",
    "n": 73,
    "n_top_decile": 0,
-   "mean_p": 0.078728307805
+   "mean_p": 0.073903988605
   },
   {
    "state": "NV",
-   "n": 66,
+   "n": 65,
    "n_top_decile": 0,
-   "mean_p": 0.129264856444
+   "mean_p": 0.131516899177
   },
   {
    "state": "OR",
    "n": 128,
    "n_top_decile": 0,
-   "mean_p": 0.184921185899
+   "mean_p": 0.190335104226
   },
   {
    "state": "PR",
    "n": 9,
    "n_top_decile": 0,
-   "mean_p": 0.057881010715
-  },
-  {
-   "state": "SC",
-   "n": 187,
-   "n_top_decile": 0,
-   "mean_p": 0.190847518941
+   "mean_p": 0.053196597638
   },
   {
    "state": "TN",
    "n": 303,
    "n_top_decile": 0,
-   "mean_p": 0.102056882008
+   "mean_p": 0.100108070794
   },
   {
    "state": "UT",
    "n": 97,
    "n_top_decile": 0,
-   "mean_p": 0.233717713345
+   "mean_p": 0.232589952786
   }
  ],
  "riskiest": [
@@ -386,7 +386,7 @@
    "chain_id": "776",
    "chain_name": "POINTE MANAGEMENT",
    "beds": 178.0,
-   "p": 0.9100457203063014,
+   "p": 0.9208843372768023,
    "risk_percentile": 100.0,
    "risk_decile": 1
   },
@@ -398,152 +398,8 @@
    "chain_id": null,
    "chain_name": null,
    "beds": 181.0,
-   "p": 0.9089427882894373,
-   "risk_percentile": 99.99319079395343,
-   "risk_decile": 1
-  },
-  {
-   "ccn": "145938",
-   "name": "Landmark of Hyde Park Rehabilitation and Nursing C",
-   "city": "CHICAGO",
-   "state": "IL",
-   "chain_id": "763",
-   "chain_name": "INFINITY HEALTHCARE CONSULTING",
-   "beds": 318.0,
-   "p": 0.9053953249184578,
-   "risk_percentile": 99.98638158790685,
-   "risk_decile": 1
-  },
-  {
-   "ccn": "145419",
-   "name": "Nexus at Elmwood",
-   "city": "ELMWOOD PARK",
-   "state": "IL",
-   "chain_id": "88",
-   "chain_name": "BRIA HEALTH SERVICES",
-   "beds": 245.0,
-   "p": 0.9017664381707834,
-   "risk_percentile": 99.97957238186028,
-   "risk_decile": 1
-  },
-  {
-   "ccn": "145424",
-   "name": "LANDMARK OF RICHTON PARK REHAB & NSG CTR",
-   "city": "RICHTON PARK",
-   "state": "IL",
-   "chain_id": "763",
-   "chain_name": "INFINITY HEALTHCARE CONSULTING",
-   "beds": 294.0,
-   "p": 0.9007985704964601,
-   "risk_percentile": 99.9727631758137,
-   "risk_decile": 1
-  },
-  {
-   "ccn": "145881",
-   "name": "Complete Care at Margate Park",
-   "city": "CHICAGO",
-   "state": "IL",
-   "chain_id": "157",
-   "chain_name": "COMPLETE CARE",
-   "beds": 310.0,
-   "p": 0.8982919287340461,
-   "risk_percentile": 99.96595396976713,
-   "risk_decile": 1
-  },
-  {
-   "ccn": "145549",
-   "name": "Belhaven Nursing & Rehab Center",
-   "city": "CHICAGO",
-   "state": "IL",
-   "chain_id": "763",
-   "chain_name": "INFINITY HEALTHCARE CONSULTING",
-   "beds": 221.0,
-   "p": 0.8910079988460353,
-   "risk_percentile": 99.95914476372054,
-   "risk_decile": 1
-  },
-  {
-   "ccn": "145834",
-   "name": "AUSTIN OASIS, THE",
-   "city": "CHICAGO",
-   "state": "IL",
-   "chain_id": "762",
-   "chain_name": "ICARE CONSULTING SERVICES",
-   "beds": 216.0,
-   "p": 0.8887565623262732,
-   "risk_percentile": 99.95233555767398,
-   "risk_decile": 1
-  },
-  {
-   "ccn": "145914",
-   "name": "Landmark at 95th Rehabilitation and Nursing Center",
-   "city": "CHICAGO",
-   "state": "IL",
-   "chain_id": "763",
-   "chain_name": "INFINITY HEALTHCARE CONSULTING",
-   "beds": 228.0,
-   "p": 0.8877348550326971,
-   "risk_percentile": 99.94552635162741,
-   "risk_decile": 1
-  },
-  {
-   "ccn": "145290",
-   "name": "Nexus Pavilion at Belleville",
-   "city": "BELLEVILLE",
-   "state": "IL",
-   "chain_id": null,
-   "chain_name": null,
-   "beds": 180.0,
-   "p": 0.8844163136098093,
-   "risk_percentile": 99.93871714558082,
-   "risk_decile": 1
-  },
-  {
-   "ccn": "145484",
-   "name": "ELEVATE CARE CHICAGO NORTH",
-   "city": "CHICAGO",
-   "state": "IL",
-   "chain_id": "197",
-   "chain_name": "ELEVATE CARE",
-   "beds": 312.0,
-   "p": 0.8831740101883204,
-   "risk_percentile": 99.93190793953426,
-   "risk_decile": 1
-  },
-  {
-   "ccn": "145222",
-   "name": "La Bella of Woodstock",
-   "city": "WOODSTOCK",
-   "state": "IL",
-   "chain_id": null,
-   "chain_name": null,
-   "beds": 115.0,
-   "p": 0.8824103000325506,
-   "risk_percentile": 99.92509873348767,
-   "risk_decile": 1
-  },
-  {
-   "ccn": "145450",
-   "name": "ALDEN LAKELAND REHAB & HCC",
-   "city": "CHICAGO",
-   "state": "IL",
-   "chain_id": "504",
-   "chain_name": "THE ALDEN NETWORK",
-   "beds": 300.0,
-   "p": 0.8823720614410727,
-   "risk_percentile": 99.9182895274411,
-   "risk_decile": 1
-  },
-  {
-   "ccn": "145244",
-   "name": "APERION CARE LAKESHORE",
-   "city": "CHICAGO",
-   "state": "IL",
-   "chain_id": "38",
-   "chain_name": "APERION CARE",
-   "beds": 313.0,
-   "p": 0.8820076268726158,
-   "risk_percentile": 99.91148032139452,
+   "p": 0.9090031445278737,
+   "risk_percentile": 99.99318847489953,
    "risk_decile": 1
   },
   {
@@ -554,44 +410,68 @@
    "chain_id": null,
    "chain_name": null,
    "beds": 302.0,
-   "p": 0.8799300449145163,
-   "risk_percentile": 99.90467111534795,
+   "p": 0.9087497333811851,
+   "risk_percentile": 99.98637694979907,
    "risk_decile": 1
   },
   {
-   "ccn": "145581",
-   "name": "La Bella of Cahokia",
-   "city": "CAHOKIA",
+   "ccn": "145938",
+   "name": "Landmark of Hyde Park Rehabilitation and Nursing C",
+   "city": "CHICAGO",
    "state": "IL",
-   "chain_id": "875",
-   "chain_name": "JENMAX GROUP",
-   "beds": 150.0,
-   "p": 0.8787677008638829,
-   "risk_percentile": 99.89786190930137,
+   "chain_id": "763",
+   "chain_name": "INFINITY HEALTHCARE CONSULTING",
+   "beds": 318.0,
+   "p": 0.9038621755750182,
+   "risk_percentile": 99.97956542469859,
    "risk_decile": 1
   },
   {
-   "ccn": "145753",
-   "name": "LA BELLA OF DANVILLE",
-   "city": "DANVILLE",
+   "ccn": "145450",
+   "name": "ALDEN LAKELAND REHAB & HCC",
+   "city": "CHICAGO",
    "state": "IL",
-   "chain_id": "875",
-   "chain_name": "JENMAX GROUP",
-   "beds": 200.0,
-   "p": 0.8786487374345152,
-   "risk_percentile": 99.8910527032548,
+   "chain_id": "504",
+   "chain_name": "THE ALDEN NETWORK",
+   "beds": 300.0,
+   "p": 0.9028853446501067,
+   "risk_percentile": 99.97275389959812,
    "risk_decile": 1
   },
   {
-   "ccn": "146028",
-   "name": "SERENITY ESTATES OF LINCOLNSHIRE",
-   "city": "LINCOLNSHIRE",
+   "ccn": "145881",
+   "name": "Complete Care at Margate Park",
+   "city": "CHICAGO",
    "state": "IL",
-   "chain_id": "882",
-   "chain_name": "SERENITY ESTATES",
-   "beds": 144.0,
-   "p": 0.8783397858852722,
-   "risk_percentile": 99.88424349720823,
+   "chain_id": "157",
+   "chain_name": "COMPLETE CARE",
+   "beds": 310.0,
+   "p": 0.9024013342011281,
+   "risk_percentile": 99.96594237449764,
+   "risk_decile": 1
+  },
+  {
+   "ccn": "145222",
+   "name": "La Bella of Woodstock",
+   "city": "WOODSTOCK",
+   "state": "IL",
+   "chain_id": null,
+   "chain_name": null,
+   "beds": 115.0,
+   "p": 0.8961577981160949,
+   "risk_percentile": 99.95913084939718,
+   "risk_decile": 1
+  },
+  {
+   "ccn": "145244",
+   "name": "APERION CARE LAKESHORE",
+   "city": "CHICAGO",
+   "state": "IL",
+   "chain_id": "38",
+   "chain_name": "APERION CARE",
+   "beds": 313.0,
+   "p": 0.8951278971017327,
+   "risk_percentile": 99.95231932429671,
    "risk_decile": 1
   },
   {
@@ -602,20 +482,56 @@
    "chain_id": null,
    "chain_name": null,
    "beds": 172.0,
-   "p": 0.8781337879208461,
-   "risk_percentile": 99.87743429116165,
+   "p": 0.8949070384447031,
+   "risk_percentile": 99.94550779919624,
    "risk_decile": 1
   },
   {
-   "ccn": "145275",
-   "name": "Timbercreek Rehab and Health Care Center",
-   "city": "PEKIN",
+   "ccn": "145419",
+   "name": "Nexus at Elmwood",
+   "city": "ELMWOOD PARK",
    "state": "IL",
-   "chain_id": null,
-   "chain_name": null,
-   "beds": 202.0,
-   "p": 0.8778675022259972,
-   "risk_percentile": 99.87062508511508,
+   "chain_id": "88",
+   "chain_name": "BRIA HEALTH SERVICES",
+   "beds": 245.0,
+   "p": 0.8933773944345783,
+   "risk_percentile": 99.93869627409578,
+   "risk_decile": 1
+  },
+  {
+   "ccn": "146028",
+   "name": "SERENITY ESTATES OF LINCOLNSHIRE",
+   "city": "LINCOLNSHIRE",
+   "state": "IL",
+   "chain_id": "882",
+   "chain_name": "SERENITY ESTATES",
+   "beds": 144.0,
+   "p": 0.8912319983029933,
+   "risk_percentile": 99.9318847489953,
+   "risk_decile": 1
+  },
+  {
+   "ccn": "145424",
+   "name": "LANDMARK OF RICHTON PARK REHAB & NSG CTR",
+   "city": "RICHTON PARK",
+   "state": "IL",
+   "chain_id": "763",
+   "chain_name": "INFINITY HEALTHCARE CONSULTING",
+   "beds": 294.0,
+   "p": 0.8909906889428342,
+   "risk_percentile": 99.92507322389483,
+   "risk_decile": 1
+  },
+  {
+   "ccn": "145834",
+   "name": "AUSTIN OASIS, THE",
+   "city": "CHICAGO",
+   "state": "IL",
+   "chain_id": "762",
+   "chain_name": "ICARE CONSULTING SERVICES",
+   "beds": 216.0,
+   "p": 0.889759579206986,
+   "risk_percentile": 99.91826169879435,
    "risk_decile": 1
   },
   {
@@ -626,32 +542,20 @@
    "chain_id": "322",
    "chain_name": "THE LOFT REHABILITATION AND NURSING",
    "beds": 150.0,
-   "p": 0.8773608385503248,
-   "risk_percentile": 99.8638158790685,
+   "p": 0.8867403457099994,
+   "risk_percentile": 99.9114501736939,
    "risk_decile": 1
   },
   {
-   "ccn": "145764",
-   "name": "MORGAN PARK HEALTHCARE",
-   "city": "CHICAGO",
+   "ccn": "145290",
+   "name": "Nexus Pavilion at Belleville",
+   "city": "BELLEVILLE",
    "state": "IL",
-   "chain_id": "777",
-   "chain_name": "SABA HEALTHCARE",
-   "beds": 294.0,
-   "p": 0.8754849358632528,
-   "risk_percentile": 99.85700667302193,
-   "risk_decile": 1
-  },
-  {
-   "ccn": "146076",
-   "name": "GOLDWATER CARE CLINTON",
-   "city": "CLINTON",
-   "state": "IL",
-   "chain_id": "699",
-   "chain_name": "GOLDWATER CARE",
-   "beds": 134.0,
-   "p": 0.8749868163462989,
-   "risk_percentile": 99.85019746697535,
+   "chain_id": null,
+   "chain_name": null,
+   "beds": 180.0,
+   "p": 0.8854248831879831,
+   "risk_percentile": 99.90463864859342,
    "risk_decile": 1
   },
   {
@@ -662,142 +566,238 @@
    "chain_id": "870",
    "chain_name": "GENERATIONS HEALTHCARE NETWORK",
    "beds": 126.0,
-   "p": 0.873959080273933,
-   "risk_percentile": 99.84338826092878,
+   "p": 0.8826111449617605,
+   "risk_percentile": 99.89782712349295,
    "risk_decile": 1
   },
   {
-   "ccn": "145730",
-   "name": "CONTINENTAL NURSING & REHAB CENTER",
+   "ccn": "145549",
+   "name": "Belhaven Nursing & Rehab Center",
    "city": "CHICAGO",
    "state": "IL",
    "chain_id": "763",
    "chain_name": "INFINITY HEALTHCARE CONSULTING",
-   "beds": 208.0,
-   "p": 0.8728560567266082,
-   "risk_percentile": 99.83657905488221,
+   "beds": 221.0,
+   "p": 0.881627701714224,
+   "risk_percentile": 99.89101559839249,
+   "risk_decile": 1
+  },
+  {
+   "ccn": "146132",
+   "name": "RYZE AT HOMEWOOD",
+   "city": "HOMEWOOD",
+   "state": "IL",
+   "chain_id": null,
+   "chain_name": null,
+   "beds": 259.0,
+   "p": 0.88131923523057,
+   "risk_percentile": 99.88420407329201,
+   "risk_decile": 1
+  },
+  {
+   "ccn": "145781",
+   "name": "Generations at Applewood",
+   "city": "MATTESON",
+   "state": "IL",
+   "chain_id": "870",
+   "chain_name": "GENERATIONS HEALTHCARE NETWORK",
+   "beds": 154.0,
+   "p": 0.8809719264735006,
+   "risk_percentile": 99.87739254819154,
+   "risk_decile": 1
+  },
+  {
+   "ccn": "145753",
+   "name": "LA BELLA OF DANVILLE",
+   "city": "DANVILLE",
+   "state": "IL",
+   "chain_id": "875",
+   "chain_name": "JENMAX GROUP",
+   "beds": 200.0,
+   "p": 0.879920873967078,
+   "risk_percentile": 99.87058102309108,
+   "risk_decile": 1
+  },
+  {
+   "ccn": "145484",
+   "name": "ELEVATE CARE CHICAGO NORTH",
+   "city": "CHICAGO",
+   "state": "IL",
+   "chain_id": "197",
+   "chain_name": "ELEVATE CARE",
+   "beds": 312.0,
+   "p": 0.879889338211565,
+   "risk_percentile": 99.8637694979906,
+   "risk_decile": 1
+  },
+  {
+   "ccn": "145275",
+   "name": "Timbercreek Rehab and Health Care Center",
+   "city": "PEKIN",
+   "state": "IL",
+   "chain_id": null,
+   "chain_name": null,
+   "beds": 202.0,
+   "p": 0.8798423192877484,
+   "risk_percentile": 99.85695797289013,
+   "risk_decile": 1
+  },
+  {
+   "ccn": "146076",
+   "name": "GOLDWATER CARE CLINTON",
+   "city": "CLINTON",
+   "state": "IL",
+   "chain_id": "699",
+   "chain_name": "GOLDWATER CARE",
+   "beds": 134.0,
+   "p": 0.8797274977787579,
+   "risk_percentile": 99.85014644778965,
+   "risk_decile": 1
+  },
+  {
+   "ccn": "145764",
+   "name": "MORGAN PARK HEALTHCARE",
+   "city": "CHICAGO",
+   "state": "IL",
+   "chain_id": "777",
+   "chain_name": "SABA HEALTHCARE",
+   "beds": 294.0,
+   "p": 0.8797250591157137,
+   "risk_percentile": 99.8433349226892,
+   "risk_decile": 1
+  },
+  {
+   "ccn": "145434",
+   "name": "CLARIDGE HEALTHCARE CENTER",
+   "city": "LAKE BLUFF",
+   "state": "IL",
+   "chain_id": null,
+   "chain_name": null,
+   "beds": 231.0,
+   "p": 0.8761795694517391,
+   "risk_percentile": 99.83652339758872,
    "risk_decile": 1
   }
  ],
  "chains": [
   {
    "chain_id": "507",
-   "n_facilities": 347,
-   "beds": 38069.0,
-   "expected_facilities_with_event": 90.59682523110675,
+   "n_facilities": 350,
+   "beds": 38448.0,
+   "expected_facilities_with_event": 89.0527699217055,
    "p_any_event": 1.0,
-   "bed_weighted_mean_p": 0.2734611302322258,
-   "max_p": 0.6425153517137278,
-   "worst_ccn": "455727",
-   "share_top_decile": 0.069164265129683,
+   "bed_weighted_mean_p": 0.2669966382281702,
+   "max_p": 0.5981495218311321,
+   "worst_ccn": "676409",
+   "share_top_decile": 0.05714285714285714,
    "chain_name": "THE ENSIGN GROUP"
   },
   {
    "chain_id": "690",
-   "n_facilities": 277,
-   "beds": 31535.0,
-   "expected_facilities_with_event": 68.59519069889332,
+   "n_facilities": 279,
+   "beds": 31863.0,
+   "expected_facilities_with_event": 68.54227251268858,
    "p_any_event": 1.0,
-   "bed_weighted_mean_p": 0.2718114405735811,
-   "max_p": 0.6626316487928918,
+   "bed_weighted_mean_p": 0.2697475407542621,
+   "max_p": 0.6385122263227226,
    "worst_ccn": "056039",
-   "share_top_decile": 0.08303249097472924,
+   "share_top_decile": 0.07885304659498207,
    "chain_name": "PACS GROUP"
   },
   {
    "chain_id": "169",
-   "n_facilities": 150,
-   "beds": 17731.0,
-   "expected_facilities_with_event": 61.18061136072672,
+   "n_facilities": 148,
+   "beds": 17589.0,
+   "expected_facilities_with_event": 59.35418535440074,
    "p_any_event": 1.0,
-   "bed_weighted_mean_p": 0.43684733035798745,
-   "max_p": 0.7838747516120814,
-   "worst_ccn": "675823",
-   "share_top_decile": 0.3333333333333333,
+   "bed_weighted_mean_p": 0.42853553193963834,
+   "max_p": 0.7592302504068213,
+   "worst_ccn": "455855",
+   "share_top_decile": 0.31756756756756754,
    "chain_name": "CREATIVE SOLUTIONS IN HEALTHCARE"
+  },
+  {
+   "chain_id": "719",
+   "n_facilities": 134,
+   "beds": 14570.0,
+   "expected_facilities_with_event": 53.890702117763546,
+   "p_any_event": 1.0,
+   "bed_weighted_mean_p": 0.41999996875179973,
+   "max_p": 0.718642599235256,
+   "worst_ccn": "455429",
+   "share_top_decile": 0.3358208955223881,
+   "chain_name": "AVIR HEALTH GROUP"
   },
   {
    "chain_id": "237",
    "n_facilities": 183,
    "beds": 21423.0,
-   "expected_facilities_with_event": 49.89351121535201,
+   "expected_facilities_with_event": 49.35436874325741,
    "p_any_event": 1.0,
-   "bed_weighted_mean_p": 0.291307619276644,
-   "max_p": 0.6617567598790489,
-   "worst_ccn": "056487",
+   "bed_weighted_mean_p": 0.2891085884552768,
+   "max_p": 0.6427374976574509,
+   "worst_ccn": "505485",
    "share_top_decile": 0.09836065573770492,
    "chain_name": "GENESIS HEALTHCARE"
   },
   {
-   "chain_id": "719",
-   "n_facilities": 118,
-   "beds": 12935.0,
-   "expected_facilities_with_event": 49.31840917089309,
-   "p_any_event": 1.0,
-   "bed_weighted_mean_p": 0.43442948511006974,
-   "max_p": 0.7056236492503427,
-   "worst_ccn": "455429",
-   "share_top_decile": 0.4067796610169492,
-   "chain_name": "AVIR HEALTH GROUP"
-  },
-  {
    "chain_id": "306",
-   "n_facilities": 96,
-   "beds": 12079.0,
-   "expected_facilities_with_event": 41.308002536106756,
+   "n_facilities": 97,
+   "beds": 12203.0,
+   "expected_facilities_with_event": 40.781051798019284,
    "p_any_event": 1.0,
-   "bed_weighted_mean_p": 0.49247620331640346,
-   "max_p": 0.8547695833979203,
+   "bed_weighted_mean_p": 0.4801343775127498,
+   "max_p": 0.8706534259937563,
    "worst_ccn": "145324",
-   "share_top_decile": 0.4479166666666667,
+   "share_top_decile": 0.41237113402061853,
    "chain_name": "LEGACY HEALTHCARE"
   },
   {
    "chain_id": "311",
    "n_facilities": 194,
    "beds": 25336.0,
-   "expected_facilities_with_event": 40.29754789088771,
+   "expected_facilities_with_event": 39.09334487932288,
    "p_any_event": 1.0,
-   "bed_weighted_mean_p": 0.21149653886393568,
-   "max_p": 0.5675877074086795,
-   "worst_ccn": "175158",
+   "bed_weighted_mean_p": 0.20552654026801542,
+   "max_p": 0.527924928919292,
+   "worst_ccn": "505272",
    "share_top_decile": 0.02577319587628866,
    "chain_name": "LIFE CARE CENTERS OF AMERICA"
   },
   {
    "chain_id": "726",
    "n_facilities": 92,
-   "beds": 5883.0,
-   "expected_facilities_with_event": 28.78449171450914,
-   "p_any_event": 1.0,
-   "bed_weighted_mean_p": 0.329332620157405,
-   "max_p": 0.7621161888423635,
+   "beds": 5878.0,
+   "expected_facilities_with_event": 28.009905505431707,
+   "p_any_event": 0.9999999999999999,
+   "bed_weighted_mean_p": 0.32139081667386393,
+   "max_p": 0.7798534835918264,
    "worst_ccn": "355065",
-   "share_top_decile": 0.18478260869565216,
+   "share_top_decile": 0.17391304347826086,
    "chain_name": "GOOD SAMARITAN SOCIETY"
   },
   {
    "chain_id": "461",
    "n_facilities": 126,
    "beds": 13568.0,
-   "expected_facilities_with_event": 26.62368574457024,
-   "p_any_event": 0.999999999999977,
-   "bed_weighted_mean_p": 0.228961575809306,
-   "max_p": 0.5726459473709855,
+   "expected_facilities_with_event": 26.642709398413768,
+   "p_any_event": 0.9999999999999767,
+   "bed_weighted_mean_p": 0.22975117406557644,
+   "max_p": 0.5897812852131079,
    "worst_ccn": "395828",
    "share_top_decile": 0.03968253968253968,
    "chain_name": "SABER HEALTHCARE GROUP"
   },
   {
    "chain_id": "670",
-   "n_facilities": 67,
-   "beds": 8695.0,
-   "expected_facilities_with_event": 26.24136783372328,
-   "p_any_event": 0.9999999999999989,
-   "bed_weighted_mean_p": 0.4082248062101946,
-   "max_p": 0.6352476682725725,
+   "n_facilities": 68,
+   "beds": 8785.0,
+   "expected_facilities_with_event": 26.300222055415123,
+   "p_any_event": 0.999999999999999,
+   "bed_weighted_mean_p": 0.4047166776433876,
+   "max_p": 0.6272745819812031,
    "worst_ccn": "675162",
-   "share_top_decile": 0.2537313432835821,
+   "share_top_decile": 0.25,
    "chain_name": "WELLSENTIAL HEALTH"
   }
  ]

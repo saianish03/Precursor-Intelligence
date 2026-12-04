@@ -5,9 +5,11 @@ import { renderAt } from "@/test/render"
 describe("pages on recorded data", () => {
   it("this month lists the riskiest facilities and the month and model they come from", async () => {
     renderAt("/")
-    expect(await screen.findByRole("heading", { level: 1, name: "October 2026" })).toBeInTheDocument()
+    expect(await screen.findByRole("heading", { level: 1, name: "November 2026" })).toBeInTheDocument()
     expect(await screen.findByRole("link", { name: "Palm Garden of Mattoon" })).toBeInTheDocument()
-    expect(screen.getByText("Gold data not verified")).toBeInTheDocument()
+    // gold is verified this month, so the freshness line flags only the two skewed features
+    expect(screen.queryByText("Gold data not verified")).not.toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "2 data flags" })).toBeInTheDocument()
   })
 
   it("facilities search shows an empty state when nothing matches", async () => {
@@ -22,8 +24,8 @@ describe("pages on recorded data", () => {
     expect(await screen.findByText(/^0\.470 \(95% CI 0\.454 to 0\.486\)$/)).toBeInTheDocument()
     const gates = screen.getByRole("table", { name: "Promotion gates of the run that registered this model" })
     expect(within(gates).getAllByText("Passed")).toHaveLength(7)
-    expect(within(gates).getByText(/34 slice values compared, 68 tests, 0 rejected by BH/)).toBeInTheDocument()
-    expect(screen.getByText((_, el) => el?.tagName === "P" && el.textContent === "Run vm-retrain-2 promoted model v2: every gate passed.")).toBeInTheDocument()
+    expect(within(gates).getByText(/38 slice values compared, 76 tests, 14 rejected by BH/)).toBeInTheDocument()
+    expect(screen.getByText((_, el) => el?.tagName === "P" && el.textContent === "Run asset_triggered__2026-12-03T22:27:00.777235+00:00_ysmUp1iM promoted model v3: every gate passed.")).toBeInTheDocument()
     expect(screen.getByText("staffing_rating_fn", { exact: false })).toBeInTheDocument()
     expect(screen.getByText(/chance level, as expected when nothing leaks the label/)).toBeInTheDocument()
   })
@@ -32,9 +34,9 @@ describe("pages on recorded data", () => {
     renderAt("/model")
     const states = await screen.findByRole("table", { name: "States with the largest shrunk observed minus expected rate" })
     const first = within(states).getAllByRole("row")[1]!
-    expect(within(first).getByText("OR")).toBeInTheDocument()
-    expect(within(first).getByText("−0.137")).toBeInTheDocument()
-    expect(within(first).getByText("−0.185")).toBeInTheDocument()
-    expect(screen.getByText(/16 of 49 states are more than 0\.05 off after shrinkage/)).toBeInTheDocument()
+    expect(within(first).getByText("LA")).toBeInTheDocument()
+    expect(within(first).getByText("−0.145")).toBeInTheDocument()
+    expect(within(first).getByText("−0.165")).toBeInTheDocument()
+    expect(screen.getByText(/19 of 49 states are more than 0\.05 off after shrinkage/)).toBeInTheDocument()
   })
 })

@@ -33,14 +33,14 @@ describe("Landing", () => {
     const claim = await screen.findByRole("heading", { level: 1, name: /riskiest tenth of U.S. nursing homes/ })
     expect(claim).toHaveTextContent("averages a 59% chance tenth 1 of a serious CMS citation within a year")
     expect(claim).toHaveTextContent("The least risky tenth averages 7% tenth 10")
-    expect(screen.getByText(/From the October 2026 scores, model version 2\./)).toBeInTheDocument()
+    expect(screen.getByText(/From the November 2026 scores, model version 3\./)).toBeInTheDocument()
     expect(chip(1)).toHaveAttribute("aria-pressed", "true")
 
     await user.click(chip(10))
     expect(chip(10)).toHaveAttribute("aria-pressed", "true")
     expect(chip(1)).toHaveAttribute("aria-pressed", "false")
     expect(document.getElementById("tenth-10")).toHaveClass("bg-mark")
-    expect(screen.getByText("Marked: least risky tenth, average 0.067 across 1,468 homes.")).toBeInTheDocument()
+    expect(screen.getByText("Marked: least risky tenth, average 0.065 across 1,468 homes.")).toBeInTheDocument()
 
     await user.keyboard("{Escape}")
     expect(chip(10)).toHaveAttribute("aria-pressed", "false")
@@ -49,22 +49,22 @@ describe("Landing", () => {
 
   it("shows the held-out test's figures and ranks the model against the simple rules", async () => {
     renderLanding()
-    await screen.findByText("homes scored for October 2026")
-    expect(screen.getByText("14,686")).toBeInTheDocument()
-    expect(screen.getByText("57%")).toBeInTheDocument()
+    await screen.findByText("homes scored for November 2026")
+    expect(screen.getByText("14,681")).toBeInTheDocument()
+    expect(screen.getByText("56%")).toBeInTheDocument()
     expect(screen.getByText("2.2×")).toBeInTheDocument()
     const tested = screen.getByRole("region", { name: "How it's tested" })
     const rows = within(tested).getAllByRole("row").slice(1)
     expect(rows.map((r) => r.textContent)).toEqual([
       "Precursor's model0.470",
-      "Severity of the last 24 months' citations0.395",
-      "CMS star rating0.330",
-      "Any G to L citation before0.311",
+      "Severity of the last 24 months' citations0.390",
+      "CMS star rating0.329",
+      "Any G to L citation before0.308",
     ])
     expect(within(tested).getByText(/95% interval: 0\.454 to 0\.486/)).toBeInTheDocument()
     // every figure opens the record it rests on
-    expect(screen.getByRole("link", { name: "57%" })).toHaveAttribute("href", "#tested")
-    expect(screen.getByRole("link", { name: "14,686" })).toHaveAttribute("href", "#register")
+    expect(screen.getByRole("link", { name: "56%" })).toHaveAttribute("href", "#tested")
+    expect(screen.getByRole("link", { name: "14,681" })).toHaveAttribute("href", "#register")
     expect(screen.getByRole("link", { name: "2.8 percentage points" })).toHaveAttribute("href", "#calibration")
     expect(document.getElementById("calibration")).toHaveTextContent("expected calibration error 0.028")
   })

@@ -1,9 +1,9 @@
 {
  "data_as_of": {
-  "v": "2026-10",
-  "score_month": "2026-10-01",
-  "model_version": 2,
-  "gold_run_id": "t25-gold-2"
+  "v": "2026-11",
+  "score_month": "2026-11-01",
+  "model_version": 3,
+  "gold_run_id": "asset_triggered__2026-12-03T22:08:58.760424+00:00_EJ0ShxQW"
  },
  "facility": {
   "ccn": "145584",
@@ -13,90 +13,90 @@
   "chain_id": "776",
   "chain_name": "POINTE MANAGEMENT",
   "beds": 178.0,
-  "p": 0.9100457203063014,
+  "p": 0.9208843372768023,
   "risk_percentile": 100.0,
   "risk_decile": 1,
   "address": "1000 PALM",
   "zip": "61938"
  },
  "score": {
-  "evidence_id": "score:145584:2026-10",
-  "p": 0.9100457203063014,
+  "evidence_id": "score:145584:2026-11",
+  "p": 0.9208843372768023,
   "risk_percentile": 100.0,
   "risk_decile": 1
  },
  "reasons": [
   {
-   "evidence_id": "reason:145584:2026-10:raises:1",
+   "evidence_id": "reason:145584:2026-11:raises:1",
    "direction": "raises",
    "rank": 1,
    "feature": "state",
    "label": "state",
    "feature_value": "IL",
-   "contribution_logodds": 0.7001599190412391
+   "contribution_logodds": 0.723887645876316
   },
   {
-   "evidence_id": "reason:145584:2026-10:raises:2",
+   "evidence_id": "reason:145584:2026-11:raises:2",
    "direction": "raises",
    "rank": 2,
    "feature": "n_complaint_surveys_cited_24m",
    "label": "complaint surveys with citations in the last 24 months",
    "feature_value": "19",
-   "contribution_logodds": 0.4311426591973838
+   "contribution_logodds": 0.4204210091117566
   },
   {
-   "evidence_id": "reason:145584:2026-10:raises:3",
+   "evidence_id": "reason:145584:2026-11:raises:3",
    "direction": "raises",
    "rank": 3,
    "feature": "n_gplus_surveys_36m",
    "label": "surveys with harm-level (G–L) citations in the last 36 months",
    "feature_value": "8",
-   "contribution_logodds": 0.31413501733419347
+   "contribution_logodds": 0.3484081984862787
   },
   {
-   "evidence_id": "reason:145584:2026-10:raises:4",
+   "evidence_id": "reason:145584:2026-11:raises:4",
    "direction": "raises",
    "rank": 4,
    "feature": "certified_beds",
    "label": "certified beds",
    "feature_value": "178",
-   "contribution_logodds": 0.3050852698358607
+   "contribution_logodds": 0.30994074319752857
   },
   {
-   "evidence_id": "reason:145584:2026-10:raises:5",
+   "evidence_id": "reason:145584:2026-11:raises:5",
    "direction": "raises",
    "rank": 5,
    "feature": "state_gplus_rate_12m",
    "label": "share of the state's facilities with harm-level citations in the last 12 months",
-   "feature_value": "55%",
-   "contribution_logodds": 0.19410846713817206
+   "feature_value": "57%",
+   "contribution_logodds": 0.2755094612737063
   },
   {
-   "evidence_id": "reason:145584:2026-10:lowers:1",
+   "evidence_id": "reason:145584:2026-11:lowers:1",
    "direction": "lowers",
    "rank": 1,
    "feature": "qm_ls_falls_major_injury",
    "label": "long-stay residents with falls causing major injury (%)",
    "feature_value": "7.8%",
-   "contribution_logodds": -0.023958607830405567
+   "contribution_logodds": -0.036202993477236725
   },
   {
-   "evidence_id": "reason:145584:2026-10:lowers:2",
+   "evidence_id": "reason:145584:2026-11:lowers:2",
    "direction": "lowers",
    "rank": 2,
-   "feature": "sev_points_per_bed_24m",
-   "label": "citation severity points per certified bed in the last 24 months",
-   "feature_value": "3.81",
-   "contribution_logodds": -0.02135123743292051
-  },
-  {
-   "evidence_id": "reason:145584:2026-10:lowers:3",
-   "direction": "lowers",
-   "rank": 3,
    "feature": "max_fine_24m",
    "label": "largest single fine in the last 24 months ($)",
    "feature_value": "$150,385",
-   "contribution_logodds": -0.01893874729105014
+   "contribution_logodds": -0.025567940141573143
+  },
+  {
+   "evidence_id": "reason:145584:2026-11:lowers:3",
+   "direction": "lowers",
+   "rank": 3,
+   "feature": "n_cit_JL_24m",
+   "label": "immediate-jeopardy (J–L) citations in the last 24 months",
+   "feature_value": "1",
+   "contribution_logodds": -0.021729382300504415
   }
  ],
  "citations": [
@@ -1263,6 +1263,14 @@
  ],
  "penalties": [
   {
+   "evidence_id": "penalty:145584:2026-08-20:fine:1",
+   "penalty_date": "2026-08-20",
+   "penalty_type": "Fine",
+   "fine_amount": 27240.0,
+   "payment_denial_start_date": null,
+   "payment_denial_length_days": null
+  },
+  {
    "evidence_id": "penalty:145584:2026-01-29:fine:1",
    "penalty_date": "2026-01-29",
    "penalty_type": "Fine",
@@ -1320,14 +1328,14 @@
   }
  ],
  "chain": {
-  "evidence_id": "chain:776:2026-10",
+  "evidence_id": "chain:776:2026-11",
   "chain_id": "776",
   "n_facilities": 12,
   "beds": 1196.0,
-  "expected_facilities_with_event": 6.950121213993876,
-  "p_any_event": 0.9999953358139646,
-  "bed_weighted_mean_p": 0.5999593779390369,
-  "max_p": 0.9100457203063014,
+  "expected_facilities_with_event": 7.118515034388285,
+  "p_any_event": 0.9999973955729703,
+  "bed_weighted_mean_p": 0.6150086281371892,
+  "max_p": 0.9208843372768023,
   "worst_ccn": "145584",
   "share_top_decile": 0.75
  }

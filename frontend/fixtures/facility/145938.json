@@ -1,9 +1,9 @@
 {
  "data_as_of": {
-  "v": "2026-10",
-  "score_month": "2026-10-01",
-  "model_version": 2,
-  "gold_run_id": "t25-gold-2"
+  "v": "2026-11",
+  "score_month": "2026-11-01",
+  "model_version": 3,
+  "gold_run_id": "asset_triggered__2026-12-03T22:08:58.760424+00:00_EJ0ShxQW"
  },
  "facility": {
   "ccn": "145938",
@@ -13,93 +13,103 @@
   "chain_id": "763",
   "chain_name": "INFINITY HEALTHCARE CONSULTING",
   "beds": 318.0,
-  "p": 0.9053953249184578,
-  "risk_percentile": 99.98638158790685,
+  "p": 0.9038621755750182,
+  "risk_percentile": 99.97956542469859,
   "risk_decile": 1,
   "address": "6125 SOUTH KENWOOD",
   "zip": "60637"
  },
  "score": {
-  "evidence_id": "score:145938:2026-10",
-  "p": 0.9053953249184578,
-  "risk_percentile": 99.98638158790685,
+  "evidence_id": "score:145938:2026-11",
+  "p": 0.9038621755750182,
+  "risk_percentile": 99.97956542469859,
   "risk_decile": 1
  },
  "reasons": [
   {
-   "evidence_id": "reason:145938:2026-10:raises:1",
+   "evidence_id": "reason:145938:2026-11:raises:1",
    "direction": "raises",
    "rank": 1,
    "feature": "state",
    "label": "state",
    "feature_value": "IL",
-   "contribution_logodds": 0.6616751043883597
+   "contribution_logodds": 0.6618312742561654
   },
   {
-   "evidence_id": "reason:145938:2026-10:raises:2",
+   "evidence_id": "reason:145938:2026-11:raises:2",
    "direction": "raises",
    "rank": 2,
    "feature": "certified_beds",
    "label": "certified beds",
    "feature_value": "318",
-   "contribution_logodds": 0.4458926888211909
+   "contribution_logodds": 0.4811839091030022
   },
   {
-   "evidence_id": "reason:145938:2026-10:raises:3",
+   "evidence_id": "reason:145938:2026-11:raises:3",
    "direction": "raises",
    "rank": 3,
    "feature": "n_complaint_surveys_cited_24m",
    "label": "complaint surveys with citations in the last 24 months",
    "feature_value": "16",
-   "contribution_logodds": 0.4328851713094431
+   "contribution_logodds": 0.4311317204762031
   },
   {
-   "evidence_id": "reason:145938:2026-10:raises:4",
+   "evidence_id": "reason:145938:2026-11:raises:4",
    "direction": "raises",
    "rank": 4,
    "feature": "n_gplus_surveys_36m",
    "label": "surveys with harm-level (G–L) citations in the last 36 months",
    "feature_value": "5",
-   "contribution_logodds": 0.3246260524513846
+   "contribution_logodds": 0.3510632988324691
   },
   {
-   "evidence_id": "reason:145938:2026-10:raises:5",
+   "evidence_id": "reason:145938:2026-11:raises:5",
    "direction": "raises",
    "rank": 5,
    "feature": "state_gplus_rate_12m",
    "label": "share of the state's facilities with harm-level citations in the last 12 months",
-   "feature_value": "55%",
-   "contribution_logodds": 0.18721157979933792
+   "feature_value": "57%",
+   "contribution_logodds": 0.2689102055213948
   },
   {
-   "evidence_id": "reason:145938:2026-10:lowers:1",
+   "evidence_id": "reason:145938:2026-11:lowers:1",
    "direction": "lowers",
    "rank": 1,
    "feature": "turnover_total",
    "label": "annual nursing staff turnover (%)",
    "feature_value": "35%",
-   "contribution_logodds": -0.08222831799111284
+   "contribution_logodds": -0.09595408305767832
   },
   {
-   "evidence_id": "reason:145938:2026-10:lowers:2",
+   "evidence_id": "reason:145938:2026-11:lowers:2",
    "direction": "lowers",
    "rank": 2,
    "feature": "qm_ls_depressive",
    "label": "long-stay residents with depressive symptoms (%)",
    "feature_value": "66.6%",
-   "contribution_logodds": -0.02610471464176915
+   "contribution_logodds": -0.023153178420818092
   },
   {
-   "evidence_id": "reason:145938:2026-10:lowers:3",
+   "evidence_id": "reason:145938:2026-11:lowers:3",
    "direction": "lowers",
    "rank": 3,
    "feature": "max_fine_24m",
    "label": "largest single fine in the last 24 months ($)",
    "feature_value": "$189,000",
-   "contribution_logodds": -0.02428686897281437
+   "contribution_logodds": -0.02261357590023485
   }
  ],
  "citations": [
+  {
+   "evidence_id": "citation:145938:2026-09-11:F0600",
+   "survey_date": "2026-09-11",
+   "ftag": "F0600",
+   "deficiency_category": "Freedom from Abuse, Neglect, and Exploitation Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2026-09-25"
+  },
   {
    "evidence_id": "citation:145938:2026-08-02:F0609",
    "survey_date": "2026-08-02",
@@ -719,46 +729,6 @@
    "is_standard": false,
    "is_complaint": true,
    "correction_date": "2023-12-11"
-  },
-  {
-   "evidence_id": "citation:145938:2023-10-25:F0684",
-   "survey_date": "2023-10-25",
-   "ftag": "F0684",
-   "deficiency_category": "Quality of Life and Care Deficiencies",
-   "scope_severity": "D",
-   "is_standard": false,
-   "is_complaint": true,
-   "correction_date": "2023-11-16"
-  },
-  {
-   "evidence_id": "citation:145938:2023-10-25:F0697",
-   "survey_date": "2023-10-25",
-   "ftag": "F0697",
-   "deficiency_category": "Quality of Life and Care Deficiencies",
-   "scope_severity": "D",
-   "is_standard": false,
-   "is_complaint": true,
-   "correction_date": "2023-11-16"
-  },
-  {
-   "evidence_id": "citation:145938:2023-10-25:F0800",
-   "survey_date": "2023-10-25",
-   "ftag": "F0800",
-   "deficiency_category": "Nutrition and Dietary Deficiencies",
-   "scope_severity": "F",
-   "is_standard": false,
-   "is_complaint": true,
-   "correction_date": "2023-11-16"
-  },
-  {
-   "evidence_id": "citation:145938:2023-10-25:F0919",
-   "survey_date": "2023-10-25",
-   "ftag": "F0919",
-   "deficiency_category": "Environmental Deficiencies",
-   "scope_severity": "D",
-   "is_standard": false,
-   "is_complaint": true,
-   "correction_date": "2023-11-16"
   }
  ],
  "penalties": [
@@ -804,15 +774,15 @@
   }
  ],
  "chain": {
-  "evidence_id": "chain:763:2026-10",
+  "evidence_id": "chain:763:2026-11",
   "chain_id": "763",
   "n_facilities": 70,
   "beds": 8723.0,
-  "expected_facilities_with_event": 20.108423326482413,
-  "p_any_event": 0.9999999999999989,
-  "bed_weighted_mean_p": 0.43062696498762343,
-  "max_p": 0.9053953249184578,
+  "expected_facilities_with_event": 20.437847159789506,
+  "p_any_event": 0.9999999999999994,
+  "bed_weighted_mean_p": 0.438646637814124,
+  "max_p": 0.9038621755750182,
   "worst_ccn": "145938",
-  "share_top_decile": 0.21428571428571427
+  "share_top_decile": 0.22857142857142856
  }
 }

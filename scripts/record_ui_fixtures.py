@@ -1,7 +1,7 @@
 """Record the frontend's fixtures from real data: the API responses the React app reads (frontend/src/api/openapi.yaml),
 built from one scored month in GCS. Run on a laptop with read access to the data bucket:
 
-    uv run --extra pipeline --extra agents python scripts/record_ui_fixtures.py --root precursor-intel-mlops-data --v 2026-10
+    uv run --extra pipeline --extra agents python scripts/record_ui_fixtures.py --root precursor-intel-mlops-data --v 2026-11
 
 It only reads GCS and writes frontend/fixtures/, and calls no model. The model page's data (status, evaluation, gates) comes from the
 agents' current evidence build (agents/evidence/_current.json, written by build-evidence), the files the API serves. The ids follow the evidence tools (agents/tools/evidence.py) so a
@@ -38,6 +38,8 @@ from precursorintelligence.evidence.ops_view import ops_view
 
 OUT = Path(__file__).resolve().parents[1] / "frontend" / "fixtures"
 LIST_ROWS = 500  # the facility list fixture keeps the riskiest rows only; the README says so
+# the frontend's tests read these facilities by CCN, so every recording keeps them (the README says so)
+TEST_CCNS = ("145938", "445331", "555806")
 MONTHS = (
     36  # dated in (cutoff - 36 months, cutoff], as build-evidence (configs/agents.yaml evidence)
 )
@@ -187,7 +189,9 @@ def main() -> None:
     median = rows.filter(pl.col("risk_decile") == 5).row(0, named=True)["ccn"]
     low = rows.filter(pl.col("risk_decile") == 10).row(0, named=True)["ccn"]
     no_chain = rows.filter(pl.col("chain_id").is_null()).row(0, named=True)["ccn"]
-    profiled = list(dict.fromkeys([*rows["ccn"].head(3).to_list(), median, low, no_chain, *a.ccn]))
+    profiled = list(
+        dict.fromkeys([*rows["ccn"].head(3).to_list(), median, low, no_chain, *TEST_CCNS, *a.ccn])
+    )
     for ccn in profiled:
         r = rows.filter(pl.col("ccn") == ccn).row(0, named=True)
         write(

@@ -1,0 +1,103 @@
+{
+ "evidence_ids": [
+  "score:366382:2026-11",
+  "reason:366382:2026-11:raises:1",
+  "reason:366382:2026-11:raises:2",
+  "reason:366382:2026-11:raises:3",
+  "reason:366382:2026-11:raises:4",
+  "reason:366382:2026-11:raises:5",
+  "reason:366382:2026-11:lowers:1",
+  "reason:366382:2026-11:lowers:2",
+  "reason:366382:2026-11:lowers:3",
+  "citation:366382:2024-07-25:F0756",
+  "citation:366382:2024-07-25:F0851",
+  "citation:366382:2024-07-25:F0868",
+  "citation:366382:2023-11-13:F0689"
+ ],
+ "caveat": "Regulatory risk, not a claims prediction.",
+ "fallback": true,
+ "ccn": "366382",
+ "question_type": "penalties",
+ "risk": {
+  "p": 0.08623055155409952,
+  "risk_decile": 10,
+  "risk_percentile": 9.999318847489953,
+  "evidence_id": "score:366382:2026-11"
+ },
+ "summary": "In decile 10 of 10 this month, at the 10th percentile of facilities, with a 9% chance of a serious health citation within 12 months. Raises the risk: licensed practical nurse hours per resident per day (0.91), immediate-jeopardy (J–L) citations in the last 24 months (0), citation severity points per certified bed in the last 24 months (0.00).",
+ "drivers": [
+  {
+   "label": "licensed practical nurse hours per resident per day",
+   "direction": "raises",
+   "evidence_id": "reason:366382:2026-11:raises:1"
+  },
+  {
+   "label": "immediate-jeopardy (J–L) citations in the last 24 months",
+   "direction": "raises",
+   "evidence_id": "reason:366382:2026-11:raises:2"
+  },
+  {
+   "label": "citation severity points per certified bed in the last 24 months",
+   "direction": "raises",
+   "evidence_id": "reason:366382:2026-11:raises:3"
+  },
+  {
+   "label": "physical therapist hours per resident per day",
+   "direction": "raises",
+   "evidence_id": "reason:366382:2026-11:raises:4"
+  },
+  {
+   "label": "long-stay residents who lost too much weight (%)",
+   "direction": "raises",
+   "evidence_id": "reason:366382:2026-11:raises:5"
+  },
+  {
+   "label": "complaint surveys with citations in the last 24 months",
+   "direction": "lowers",
+   "evidence_id": "reason:366382:2026-11:lowers:1"
+  },
+  {
+   "label": "state",
+   "direction": "lowers",
+   "evidence_id": "reason:366382:2026-11:lowers:2"
+  },
+  {
+   "label": "days since the last standard health survey",
+   "direction": "lowers",
+   "evidence_id": "reason:366382:2026-11:lowers:3"
+  }
+ ],
+ "sections": [
+  {
+   "title": "Recent citations",
+   "body": "4 health citations in the evidence: F0756 at scope and severity D, surveyed 2024-07-25; F0851 at scope and severity F, surveyed 2024-07-25; F0868 at scope and severity F, surveyed 2024-07-25; F0689 at scope and severity D, surveyed 2023-11-13.",
+   "evidence_ids": [
+    "citation:366382:2024-07-25:F0756",
+    "citation:366382:2024-07-25:F0851",
+    "citation:366382:2024-07-25:F0868",
+    "citation:366382:2023-11-13:F0689"
+   ]
+  },
+  {
+   "title": "Penalties",
+   "body": "No fines or payment denials are in the evidence.",
+   "evidence_ids": []
+  },
+  {
+   "title": "What to look at",
+   "body": "Review the drivers that raise this facility's risk against its recent citations and penalties.",
+   "evidence_ids": [
+    "score:366382:2026-11",
+    "reason:366382:2026-11:raises:1",
+    "reason:366382:2026-11:raises:2",
+    "reason:366382:2026-11:raises:3"
+   ]
+  }
+ ],
+ "data_as_of": {
+  "v": "2026-11",
+  "score_month": "2026-11-01",
+  "model_version": 3,
+  "gold_run_id": "asset_triggered__2026-12-03T22:08:58.760424+00:00_EJ0ShxQW"
+ }
+}

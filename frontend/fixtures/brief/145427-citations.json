@@ -1,14 +1,14 @@
 {
  "evidence_ids": [
-  "score:145427:2026-10",
-  "reason:145427:2026-10:raises:1",
-  "reason:145427:2026-10:raises:2",
-  "reason:145427:2026-10:raises:3",
-  "reason:145427:2026-10:raises:4",
-  "reason:145427:2026-10:raises:5",
-  "reason:145427:2026-10:lowers:1",
-  "reason:145427:2026-10:lowers:2",
-  "reason:145427:2026-10:lowers:3",
+  "score:145427:2026-11",
+  "reason:145427:2026-11:raises:1",
+  "reason:145427:2026-11:raises:2",
+  "reason:145427:2026-11:raises:3",
+  "reason:145427:2026-11:raises:4",
+  "reason:145427:2026-11:raises:5",
+  "reason:145427:2026-11:lowers:1",
+  "reason:145427:2026-11:lowers:2",
+  "reason:145427:2026-11:lowers:3",
   "citation:145427:2026-08-14:F0550",
   "citation:145427:2026-08-14:F0689",
   "citation:145427:2026-07-10:F0684",
@@ -88,10 +88,6 @@
   "citation:145427:2024-02-09:F0689",
   "citation:145427:2023-11-14:F0677",
   "citation:145427:2023-11-14:F0689",
-  "citation:145427:2023-10-03:F0600",
-  "citation:145427:2023-10-03:F0609",
-  "citation:145427:2023-10-03:F0725",
-  "citation:145427:2023-10-03:F0921",
   "penalty:145427:2025-11-19:fine:1",
   "penalty:145427:2025-09-30:fine:1",
   "penalty:145427:2025-03-26:fine:1",
@@ -104,58 +100,58 @@
  "ccn": "145427",
  "question_type": "citations",
  "risk": {
-  "p": 0.9089427882894373,
+  "p": 0.9090031445278737,
   "risk_decile": 1,
-  "risk_percentile": 99.99319079395343,
-  "evidence_id": "score:145427:2026-10"
+  "risk_percentile": 99.99318847489953,
+  "evidence_id": "score:145427:2026-11"
  },
- "summary": "In decile 1 of 10 this month, at the 100th percentile of facilities, with a 91% chance of a serious health citation within 12 months. Raises the risk: state (IL), complaint surveys with citations in the last 24 months (19), surveys with harm-level (G–L) citations in the last 36 months (14).",
+ "summary": "In decile 1 of 10 this month, at the 100th percentile of facilities, with a 91% chance of a serious health citation within 12 months. Raises the risk: state (IL), complaint surveys with citations in the last 24 months (18), surveys with harm-level (G–L) citations in the last 36 months (13).",
  "drivers": [
   {
    "label": "state",
    "direction": "raises",
-   "evidence_id": "reason:145427:2026-10:raises:1"
+   "evidence_id": "reason:145427:2026-11:raises:1"
   },
   {
    "label": "complaint surveys with citations in the last 24 months",
    "direction": "raises",
-   "evidence_id": "reason:145427:2026-10:raises:2"
+   "evidence_id": "reason:145427:2026-11:raises:2"
   },
   {
    "label": "surveys with harm-level (G–L) citations in the last 36 months",
    "direction": "raises",
-   "evidence_id": "reason:145427:2026-10:raises:3"
+   "evidence_id": "reason:145427:2026-11:raises:3"
   },
   {
    "label": "certified beds",
    "direction": "raises",
-   "evidence_id": "reason:145427:2026-10:raises:4"
+   "evidence_id": "reason:145427:2026-11:raises:4"
   },
   {
    "label": "share of the state's facilities with harm-level citations in the last 12 months",
    "direction": "raises",
-   "evidence_id": "reason:145427:2026-10:raises:5"
+   "evidence_id": "reason:145427:2026-11:raises:5"
   },
   {
    "label": "long-stay residents with depressive symptoms (%)",
    "direction": "lowers",
-   "evidence_id": "reason:145427:2026-10:lowers:1"
-  },
-  {
-   "label": "weekday-minus-weekend gap in nurse hours per resident per day",
-   "direction": "lowers",
-   "evidence_id": "reason:145427:2026-10:lowers:2"
+   "evidence_id": "reason:145427:2026-11:lowers:1"
   },
   {
    "label": "largest single fine in the last 24 months ($)",
    "direction": "lowers",
-   "evidence_id": "reason:145427:2026-10:lowers:3"
+   "evidence_id": "reason:145427:2026-11:lowers:2"
+  },
+  {
+   "label": "weekday-minus-weekend gap in nurse hours per resident per day",
+   "direction": "lowers",
+   "evidence_id": "reason:145427:2026-11:lowers:3"
   }
  ],
  "sections": [
   {
    "title": "Recent citations",
-   "body": "83 health citations in the evidence; the most recent: F0550 at scope and severity G, surveyed 2026-08-14; F0689 at scope and severity J, surveyed 2026-08-14; F0684 at scope and severity D, surveyed 2026-07-10; F0695 at scope and severity D, surveyed 2026-06-29; F0880 at scope and severity D, surveyed 2026-06-29; F0550 at scope and severity G, surveyed 2026-06-21; F0584 at scope and severity E, surveyed 2026-06-21; F0690 at scope and severity D, surveyed 2026-06-21.",
+   "body": "79 health citations in the evidence; the most recent: F0550 at scope and severity G, surveyed 2026-08-14; F0689 at scope and severity J, surveyed 2026-08-14; F0684 at scope and severity D, surveyed 2026-07-10; F0695 at scope and severity D, surveyed 2026-06-29; F0880 at scope and severity D, surveyed 2026-06-29; F0550 at scope and severity G, surveyed 2026-06-21; F0584 at scope and severity E, surveyed 2026-06-21; F0690 at scope and severity D, surveyed 2026-06-21.",
    "evidence_ids": [
     "citation:145427:2026-08-14:F0550",
     "citation:145427:2026-08-14:F0689",
@@ -235,16 +231,12 @@
     "citation:145427:2024-02-09:F0684",
     "citation:145427:2024-02-09:F0689",
     "citation:145427:2023-11-14:F0677",
-    "citation:145427:2023-11-14:F0689",
-    "citation:145427:2023-10-03:F0600",
-    "citation:145427:2023-10-03:F0609",
-    "citation:145427:2023-10-03:F0725",
-    "citation:145427:2023-10-03:F0921"
+    "citation:145427:2023-11-14:F0689"
    ]
   },
   {
    "title": "Penalties",
-   "body": "6 penalties in the evidence, a fine of $14,753 on 2025-11-19; a fine of $19,239 on 2025-09-30; a fine of $189,280 on 2025-03-26; a payment denial from 2025-04-24 for 102 days; a fine of $53,768 on 2024-09-10; a payment denial from 2024-10-09 for 22 days.",
+   "body": "6 penalties in the evidence, a fine of $14,773 on 2025-11-19; a fine of $19,239 on 2025-09-30; a fine of $189,280 on 2025-03-26; a payment denial from 2025-04-24 for 102 days; a fine of $53,768 on 2024-09-10; a payment denial from 2024-10-09 for 22 days.",
    "evidence_ids": [
     "penalty:145427:2025-11-19:fine:1",
     "penalty:145427:2025-09-30:fine:1",
@@ -258,17 +250,17 @@
    "title": "What to look at",
    "body": "Review the drivers that raise this facility's risk against its recent citations and penalties.",
    "evidence_ids": [
-    "score:145427:2026-10",
-    "reason:145427:2026-10:raises:1",
-    "reason:145427:2026-10:raises:2",
-    "reason:145427:2026-10:raises:3"
+    "score:145427:2026-11",
+    "reason:145427:2026-11:raises:1",
+    "reason:145427:2026-11:raises:2",
+    "reason:145427:2026-11:raises:3"
    ]
   }
  ],
  "data_as_of": {
-  "v": "2026-10",
-  "score_month": "2026-10-01",
-  "model_version": 2,
-  "gold_run_id": "t25-gold-2"
+  "v": "2026-11",
+  "score_month": "2026-11-01",
+  "model_version": 3,
+  "gold_run_id": "asset_triggered__2026-12-03T22:08:58.760424+00:00_EJ0ShxQW"
  }
 }

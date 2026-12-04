@@ -1,3 +1,4 @@
+import p145584 from "../../../fixtures/facility/145584.json"
 import p145938 from "../../../fixtures/facility/145938.json"
 import p445331 from "../../../fixtures/facility/445331.json"
 import p555806 from "../../../fixtures/facility/555806.json"
@@ -23,13 +24,12 @@ describe("the records a driver counts", () => {
   })
 
   it("cites the abuse citations and complaint surveys it counts", () => {
-    const p = p555806 as Profile
-    expect(records(p, "n_cat_abuse_24m")).toHaveLength(1)
-    expect(records(p, "n_complaint_surveys_cited_24m")).toHaveLength(1)
+    expect(records(p555806 as Profile, "n_cat_abuse_24m")).toHaveLength(1)
+    expect(records(p145584 as Profile, "n_complaint_surveys_cited_24m")).toHaveLength(19)
   })
 
   it("cites nothing when the page's records don't add up to the driver's value", () => {
-    // 555806's last G to L citation was 1134 days before the cutoff: older than the 36 months on the page.
+    // 555806's last G to L citation was 1165 days before the cutoff: older than the 36 months on the page.
     const p = p555806 as Profile
     expect(records(p, "days_since_last_gplus")).toEqual([])
     expect(driverRecords({ ...reason(p, "n_cat_abuse_24m"), feature_value: "3" }, p)).toEqual([])
@@ -37,12 +37,12 @@ describe("the records a driver counts", () => {
   })
 
   it("counts a window the way the features do: after its first day, up to and including the cutoff", () => {
-    // gold/features/common.py within(): cutoff - m < date <= cutoff. 555806's cutoff is 2026-10-01.
+    // gold/features/common.py within(): cutoff - m < date <= cutoff. 555806's cutoff is 2026-11-01.
     const p = p555806 as Profile
     const abuse = (date: string) => ({ ...p.citations[0]!, deficiency_category: "Freedom from Abuse, Neglect, and Exploitation Deficiencies", survey_date: date, evidence_id: `citation:555806:${date}:F0600` })
-    const withEdges = { ...p, citations: [abuse("2026-10-01"), ...p.citations, abuse("2024-10-01")] }
+    const withEdges = { ...p, citations: [abuse("2026-11-01"), ...p.citations, abuse("2024-11-01")] }
     // the cutoff day counts and the window's first day doesn't: 2 abuse citations, not 2 others
     const cited = driverRecords({ ...reason(p, "n_cat_abuse_24m"), feature_value: "2" }, withEdges)
-    expect(cited.map((c) => c.id)).toEqual(["citation:555806:2026-10-01:F0600", "citation:555806:2025-09-19:F0605"])
+    expect(cited.map((c) => c.id)).toEqual(["citation:555806:2026-11-01:F0600", "citation:555806:2025-09-19:F0605"])
   })
 })
