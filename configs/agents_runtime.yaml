@@ -26,7 +26,11 @@ model:
 # max_tokens and temperature per agent (D4); every agent needs an entry.
 agents:
   facility_investigation:
-    max_tokens: 4000
+    # A long citation history can take the model past 4000 tokens of reasoning before it answers: an empty reply cut
+    # at the limit, which sends the run to json_schema's answer call (#203, 056039 in T26). That call's JSON is about
+    # 900 tokens, but gpt-oss can pad it with whitespace up to its limit, so it gets its own, smaller cap
+    max_tokens: 8000
+    answer_max_tokens: 2500
     temperature: 0.2
   evidence_retriever:
     max_tokens: 2000
