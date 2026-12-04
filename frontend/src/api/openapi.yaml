@@ -5,10 +5,21 @@ info:
   description: >
     The contract the React app codes against, proposed in docs/adr/0001-ui-hosting-and-auth.md. Paths are under
     /api/v1 so they never collide with the app's own routes on the same origin. Every endpoint needs a Google ID
-    token (Authorization: Bearer) except /api/v1/health. Agent endpoints (K3-K5) join once their output models exist:
+    token (Authorization: Bearer) except /api/v1/health and /api/v1/public/summary. Agent endpoints (K3-K5) join once their output models exist:
     /api/v1/facilities/{ccn}/brief (K3), /api/v1/evidence/search (K4) and /api/v1/ops/report (K5) have.
     When the FastAPI app exists, `npm run gen:api` points at its /openapi.json instead of this file.
 paths:
+  /api/v1/public/summary:
+    get:
+      summary: The month's aggregates for the signed-out page, no sign-in
+      description: >
+        Open, like /api/v1/health: the month and model, the number of facilities scored, each risk decile's count and
+        mean probability, and the held-out test's headline figures. Aggregates only, with no facility, CCN, chain or
+        state, and no model call. 503 when the month's evidence can't be read.
+      security: []
+      responses:
+        "200": {description: OK, content: {application/json: {schema: {$ref: "#/components/schemas/PublicSummary"}}}}
+        default: {$ref: "#/components/responses/Error"}
   /api/v1/status:
     get:
       summary: The month being served and its model (K6)
@@ -95,6 +106,21 @@ paths:
         `missing`. Unlike /api/v1/ops, which answers 503 whenever the gates or the evaluation file is missing.
       responses:
         "200": {description: OK, content: {application/json: {schema: {$ref: "#/components/schemas/OpsReport"}}}}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/portfolio/brief:
+    post:
+      summary: The Portfolio Briefing agent's brief on how risky an insurer's book is, an AI answer (K3, Agent 4)
+      description: >
+        One agent run over the book's records. The facts (book, chains, top, movers) come from the month's evidence in
+        code; summary and the three sections are written by the model, or by a fixed template when fallback is true.
+        The top facilities are summarised from their cached facility briefs, never from new ones: a top facility with
+        none cached yet has briefed false and no summary. Unscored CCNs are part of the answer. 400 for a bad book (a
+        malformed CCN, none, more than 500), 429 past the daily cap of AI answers, 503 when the month can't be read.
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/PortfolioBriefRequest"}}}
+      responses:
+        "200": {description: OK, content: {application/json: {schema: {$ref: "#/components/schemas/PortfolioBrief"}}}}
         default: {$ref: "#/components/responses/Error"}
 components:
   responses:
@@ -329,6 +355,38 @@ components:
       type: object
       required: [estimate, ci_low, ci_high]
       properties: {estimate: {type: number}, ci_low: {type: number}, ci_high: {type: number}}
+    PublicSummary:
+      type: object
+      required: [data_as_of, scored_at, n_facilities, deciles, evaluation]
+      properties:
+        data_as_of: {$ref: "#/components/schemas/DataAsOf"}
+        scored_at: {type: string}
+        n_facilities: {type: integer}
+        deciles:
+          type: array
+          items:
+            type: object
+            required: [risk_decile, n, mean_p]
+            properties: {risk_decile: {type: integer, description: 1 is the riskiest tenth}, n: {type: integer}, mean_p: {type: number}}
+        evaluation:
+          type: object
+          description: the held-out test of the model that scored the month
+          required: [test_months, rows, positives, ranking, pr_auc_interval, ece, baselines]
+          properties:
+            test_months: {type: array, items: {type: string}, description: months the model never saw in training}
+            rows: {type: integer, description: facilities in the test}
+            positives: {type: integer, description: those with a G to L citation in the 12 months after}
+            ranking:
+              type: object
+              required: [base_rate, pr_auc, precision_at_10, lift_at_10]
+              properties:
+                base_rate: {type: number}
+                pr_auc: {type: number}
+                precision_at_10: {type: number, description: the share of the riskiest tenth that had a G to L citation}
+                lift_at_10: {type: number, description: precision_at_10 over the base rate}
+            pr_auc_interval: {$ref: "#/components/schemas/Interval"}
+            ece: {type: number, description: expected calibration error}
+            baselines: {type: object, additionalProperties: {type: number}, description: "each simple rule's PR-AUC on the same months"}
     Ops:
       type: object
       required: [status, evaluation, gates]
@@ -467,3 +525,67 @@ components:
         caveat: {type: string}
         fallback: {type: boolean, description: true when the fixed template wrote the summary and section}
         data_as_of: {$ref: "#/components/schemas/DataAsOf"}
+    PortfolioBriefRequest:
+      type: object
+      required: [ccns]
+      properties:
+        ccns: {type: array, minItems: 1, maxItems: 500, items: {type: string, pattern: "^[0-9A-Za-z]{6}$"}, description: "the book; repeats count once"}
+    PortfolioBook:
+      type: object
+      required: [n_requested, n_scored, n_unscored, unscored_ccns, decile_counts, mean_p, expected_facilities_with_event, prev_v, evidence_id]
+      properties:
+        n_requested: {type: integer}
+        n_scored: {type: integer}
+        n_unscored: {type: integer}
+        unscored_ccns: {type: array, items: {type: string}}
+        decile_counts: {type: object, additionalProperties: {type: integer}, description: "facilities per decile, keys 1-10; 1 is the riskiest tenth"}
+        mean_p: {type: [number, "null"]}
+        expected_facilities_with_event: {type: number}
+        prev_v: {type: [string, "null"], description: "the month the movers are measured from; null without one"}
+        evidence_id: {type: string}
+    PortfolioChain:
+      type: object
+      required: [chain_id, facilities_in_book, n_facilities, evidence_id]
+      properties:
+        chain_id: {type: string}
+        facilities_in_book: {type: integer}
+        n_facilities: {type: [integer, "null"], description: "the whole chain's; null without its roll-up"}
+        evidence_id: {type: string}
+    PortfolioTopFacility:
+      type: object
+      required: [ccn, p, risk_decile, risk_percentile, briefed, summary, evidence_id, brief_id]
+      properties:
+        ccn: {type: string}
+        p: {type: number}
+        risk_decile: {type: integer}
+        risk_percentile: {type: number}
+        briefed: {type: boolean, description: "false when no facility brief is cached for it yet"}
+        summary: {type: [string, "null"]}
+        evidence_id: {type: string}
+        brief_id: {type: [string, "null"]}
+    PortfolioMover:
+      type: object
+      required: [ccn, p, p_prev, p_change, evidence_id]
+      properties:
+        ccn: {type: string}
+        p: {type: number}
+        p_prev: {type: number}
+        p_change: {type: number, description: "p - p_prev, at least 0.01"}
+        evidence_id: {type: string}
+    PortfolioBrief:
+      type: object
+      description: >
+        The facts (book, chains, top, movers) come from the month's records in code; summary and sections are written
+        by the model, or by a fixed template when fallback is true.
+      required: [book, chains, top, movers, summary, sections, evidence_ids, data_as_of, caveat, fallback]
+      properties:
+        book: {oneOf: [{$ref: "#/components/schemas/PortfolioBook"}, {type: "null"}]}
+        chains: {type: array, items: {$ref: "#/components/schemas/PortfolioChain"}}
+        top: {type: array, items: {$ref: "#/components/schemas/PortfolioTopFacility"}}
+        movers: {type: array, items: {$ref: "#/components/schemas/PortfolioMover"}}
+        summary: {type: string}
+        sections: {type: array, items: {$ref: "#/components/schemas/Section"}, description: '"Risk mix", "Riskiest facilities" and "Chains"'}
+        evidence_ids: {type: array, items: {type: string}}
+        data_as_of: {$ref: "#/components/schemas/DataAsOf"}
+        caveat: {type: string}
+        fallback: {type: boolean}

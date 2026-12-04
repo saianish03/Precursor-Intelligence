@@ -43,18 +43,27 @@ def _parquet(df: pl.DataFrame) -> bytes:
     return buf.getvalue()
 
 
-def write_scores(store: LocalObjectStore, v: str = V) -> None:
+def write_scores(
+    store: LocalObjectStore,
+    v: str = V,
+    p: list[float] | None = None,
+    *,
+    ccns: list[str] | None = None,
+    label: str = "g12",
+    model_version: int = VERSION,
+) -> None:
+    ccns = ccns or CCNS
     prov = {"model_version": pl.lit(VERSION), "gold_run_id": pl.lit(GOLD)}
     tables = {
         "facility_scores": pl.DataFrame(
             {
-                "ccn": CCNS,
-                "state": ["AL", "AL", "TX"],
-                "chain_id": ["C1", "C1", None],
-                "p_g12": [0.4, 0.1, 0.2],
-                "risk_percentile": [100.0, 33.3, 66.7],
-                "risk_decile": [1, 7, 4],
-                "logit": [0.0, 0.0, 0.0],
+                "ccn": ccns,
+                "state": ["AL", "AL", "TX"][: len(ccns)],
+                "chain_id": ["C1", "C1", None][: len(ccns)],
+                f"p_{label}": p or [0.4, 0.1, 0.2][: len(ccns)],
+                "risk_percentile": [100.0, 33.3, 66.7][: len(ccns)],
+                "risk_decile": [1, 7, 4][: len(ccns)],
+                "logit": [0.0, 0.0, 0.0][: len(ccns)],
             }
         ).with_columns(**prov),
         "facility_reasons": pl.DataFrame(
@@ -68,7 +77,9 @@ def write_scores(store: LocalObjectStore, v: str = V) -> None:
                 "label": ["A", "B"],
             }
         ).with_columns(**prov),
-        "shap_values": pl.DataFrame({"ccn": CCNS, "base_value": [0.0] * 3}).with_columns(**prov),
+        "shap_values": pl.DataFrame({"ccn": ccns, "base_value": [0.0] * len(ccns)}).with_columns(
+            **prov
+        ),
         "chain_scores": pl.DataFrame(
             {
                 "chain_id": ["C1"],
@@ -93,9 +104,9 @@ def write_scores(store: LocalObjectStore, v: str = V) -> None:
     manifest = {
         "v": v,
         "v_labels": v,
-        "label": "g12",
+        "label": label,
         "model_name": "precursor_y_g12",
-        "model_version": VERSION,
+        "model_version": model_version,
         "candidate": "ensemble",
         "gold_run_id": GOLD,
         "dataset_version": "d1",

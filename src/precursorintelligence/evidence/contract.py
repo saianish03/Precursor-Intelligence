@@ -109,6 +109,10 @@ TABLE_COLUMNS: dict[Table, tuple[str, ...]] = {
     ),
 }
 
+# Columns a table may carry, and a build from before they existed lacks: read when present (with their type
+# checked), else the record field is None. Agent 4's top movers read p_prev.
+OPTIONAL_COLUMNS: dict[Table, tuple[str, ...]] = {"facility_scores": ("p_prev",)}
+
 # Columns whose type the tools rely on: a CCN read as a number loses its leading zeros and matches nothing.
 COLUMN_TYPES: dict[str, type[pl.DataType]] = {
     "ccn": pl.String,
@@ -120,6 +124,7 @@ COLUMN_TYPES: dict[str, type[pl.DataType]] = {
     "city": pl.String,
     "chain_name": pl.String,
     "certified_beds": pl.Float64,
+    "p_prev": pl.Float64,  # facility_scores' optional column (OPTIONAL_COLUMNS)
     "survey_date": pl.Date,
     "correction_date": pl.Date,
     "penalty_date": pl.Date,
@@ -160,6 +165,9 @@ class EvidenceManifest(BaseModel):
     candidate: str | None = None
     scored_at: str | None = None
     stale_refresh: bool | None = None
+    # the month before v whose published scores give facility_scores' optional p_prev (Agent 4's top movers, H1);
+    # None when it has none, or in a build from before p_prev existed
+    prev_v: str | None = None
     built_at: str
     files: dict[str, str]  # file name -> object key
     rows: dict[str, int]  # tables only

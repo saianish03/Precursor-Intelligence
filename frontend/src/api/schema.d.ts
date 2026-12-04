@@ -4,6 +4,46 @@
  */
 
 export interface paths {
+    "/api/v1/public/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The month's aggregates for the signed-out page, no sign-in
+         * @description Open, like /api/v1/health: the month and model, the number of facilities scored, each risk decile's count and mean probability, and the held-out test's headline figures. Aggregates only, with no facility, CCN, chain or state, and no model call. 503 when the month's evidence can't be read.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PublicSummary"];
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/status": {
         parameters: {
             query?: never;
@@ -333,6 +373,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/portfolio/brief": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The Portfolio Briefing agent's brief on how risky an insurer's book is, an AI answer (K3, Agent 4)
+         * @description One agent run over the book's records. The facts (book, chains, top, movers) come from the month's evidence in code; summary and the three sections are written by the model, or by a fixed template when fallback is true. The top facilities are summarised from their cached facility briefs, never from new ones: a top facility with none cached yet has briefed false and no summary. Unscored CCNs are part of the answer. 400 for a bad book (a malformed CCN, none, more than 500), 429 past the daily cap of AI answers, 503 when the month can't be read.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PortfolioBriefRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PortfolioBrief"];
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -548,6 +632,41 @@ export interface components {
             ci_low: number;
             ci_high: number;
         };
+        PublicSummary: {
+            data_as_of: components["schemas"]["DataAsOf"];
+            scored_at: string;
+            n_facilities: number;
+            deciles: {
+                /** @description 1 is the riskiest tenth */
+                risk_decile: number;
+                n: number;
+                mean_p: number;
+            }[];
+            /** @description the held-out test of the model that scored the month */
+            evaluation: {
+                /** @description months the model never saw in training */
+                test_months: string[];
+                /** @description facilities in the test */
+                rows: number;
+                /** @description those with a G to L citation in the 12 months after */
+                positives: number;
+                ranking: {
+                    base_rate: number;
+                    pr_auc: number;
+                    /** @description the share of the riskiest tenth that had a G to L citation */
+                    precision_at_10: number;
+                    /** @description precision_at_10 over the base rate */
+                    lift_at_10: number;
+                };
+                pr_auc_interval: components["schemas"]["Interval"];
+                /** @description expected calibration error */
+                ece: number;
+                /** @description each simple rule's PR-AUC on the same months */
+                baselines: {
+                    [key: string]: number;
+                };
+            };
+        };
         Ops: {
             /** @description monitor's status/latest.json as written */
             status: {
@@ -674,6 +793,65 @@ export interface components {
             /** @description true when the fixed template wrote the summary and section */
             fallback: boolean;
             data_as_of: components["schemas"]["DataAsOf"];
+        };
+        PortfolioBriefRequest: {
+            /** @description the book; repeats count once */
+            ccns: string[];
+        };
+        PortfolioBook: {
+            n_requested: number;
+            n_scored: number;
+            n_unscored: number;
+            unscored_ccns: string[];
+            /** @description facilities per decile, keys 1-10; 1 is the riskiest tenth */
+            decile_counts: {
+                [key: string]: number;
+            };
+            mean_p: number | null;
+            expected_facilities_with_event: number;
+            /** @description the month the movers are measured from; null without one */
+            prev_v: string | null;
+            evidence_id: string;
+        };
+        PortfolioChain: {
+            chain_id: string;
+            facilities_in_book: number;
+            /** @description the whole chain's; null without its roll-up */
+            n_facilities: number | null;
+            evidence_id: string;
+        };
+        PortfolioTopFacility: {
+            ccn: string;
+            p: number;
+            risk_decile: number;
+            risk_percentile: number;
+            /** @description false when no facility brief is cached for it yet */
+            briefed: boolean;
+            summary: string | null;
+            evidence_id: string;
+            brief_id: string | null;
+        };
+        PortfolioMover: {
+            ccn: string;
+            p: number;
+            p_prev: number;
+            /** @description p - p_prev, at least 0.01 */
+            p_change: number;
+            evidence_id: string;
+        };
+        /** @description The facts (book, chains, top, movers) come from the month's records in code; summary and sections are written by the model, or by a fixed template when fallback is true. */
+        PortfolioBrief: {
+            book: components["schemas"]["PortfolioBook"] | null;
+            chains: components["schemas"]["PortfolioChain"][];
+            top: components["schemas"]["PortfolioTopFacility"][];
+            movers: components["schemas"]["PortfolioMover"][];
+            summary: string;
+            /** @description "Risk mix", "Riskiest facilities" and "Chains" */
+            sections: components["schemas"]["Section"][];
+            evidence_ids: string[];
+            data_as_of: components["schemas"]["DataAsOf"];
+            caveat: string;
+            fallback: boolean;
         };
     };
     responses: {

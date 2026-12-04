@@ -316,7 +316,7 @@ def test_a_nested_id_written_in_the_text_goes_back(store):
     cache_brief(rt, cached_brief())
     out = run(rt, t)
     assert not out.fallback
-    assert any("inside a facility's cached brief" in f for f in out.validation_failures)
+    assert any("only listed inside another record" in f for f in out.validation_failures)
 
 
 def test_a_book_in_another_order_is_the_same_book():
@@ -346,3 +346,63 @@ def test_ordinals():
         "100th",
         "101st",
     ]
+
+
+def _with_movers(tables: dict[str, pl.DataFrame]) -> dict[str, pl.DataFrame]:
+    n = tables["facility_scores"].height
+    return tables | {
+        "facility_scores": tables["facility_scores"].with_columns(
+            p_prev=(pl.col("p") - pl.Series([0.01 * (i % 13) for i in range(n)])).clip(0.0, 1.0)
+        )
+    }
+
+
+@pytest.mark.parametrize("book", ["the toy book", "a book of 500 over every decile"])
+def test_the_fallback_names_the_top_movers_and_passes_every_check(store, book):
+    tables, ccns = toy_tables(), BOOK
+    if book != "the toy book":
+        tables["facility_scores"] = _scores(500)
+        ccns = tables["facility_scores"]["ccn"].to_list()
+    write_evidence(store, _with_movers(tables), manifest_overrides={"prev_v": "2026-09"})
+    t = PortfolioTools(EvidenceTools(ParquetEvidenceSource.open(store, PREFIX), timeout_s=5))
+    rt = runtime(scripted())
+    out = asyncio.run(check_fallback(rt, portfolio_briefing(), {"ccns": ccns}, data=DATA, tools=t))
+    mix = next(s.body for s in out.sections if s.title == "Risk mix")
+    assert "Since 2026-09" in mix and "percentage points" in mix
+    assert (
+        out.movers
+        and out.movers
+        == asyncio.run(t.evidence.portfolio_stats(sorted(set(ccns)), top_n=10)).movers
+    )
+    assert out.book is not None and out.book.prev_v == "2026-09"
+
+
+def test_without_previous_scores_the_fallback_names_no_movers(store):
+    t = tools(store)
+    out = asyncio.run(
+        check_fallback(
+            runtime(scripted()), portfolio_briefing(), {"ccns": BOOK}, data=DATA, tools=t
+        )
+    )
+    assert out.movers == [] and "Since" not in next(
+        s.body for s in out.sections if s.title == "Risk mix"
+    )
+
+
+def test_the_fallbacks_movers_sentence_agrees_with_itself(store):
+    # 0.304 -> 0.316 is a rise of 0.012: to whole percents it read "from 30% to 32%, up 1 percentage points"
+    tables = toy_tables()
+    tables["facility_scores"] = tables["facility_scores"].with_columns(
+        p=pl.Series([0.316, 0.10, 0.25, 0.05]), p_prev=pl.Series([0.304, 0.09, 0.20, None])
+    )
+    write_evidence(store, tables, manifest_overrides={"prev_v": "2026-09"})
+    t = PortfolioTools(EvidenceTools(ParquetEvidenceSource.open(store, PREFIX), timeout_s=5))
+    out = asyncio.run(
+        check_fallback(
+            runtime(scripted()), portfolio_briefing(), {"ccns": BOOK}, data=DATA, tools=t
+        )
+    )
+    mix = next(s.body for s in out.sections if s.title == "Risk mix")
+    assert "450123, from 20.0% to 25.0%, up 5.0 percentage points" in mix
+    assert "015009, from 30.4% to 31.6%, up 1.2 percentage points" in mix
+    assert "01A193, from 9.0% to 10.0%, up 1.0 percentage point." in mix

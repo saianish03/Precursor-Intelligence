@@ -66,5 +66,14 @@ export const useBrief = (ccn: string, question: QuestionType | null) =>
     retry: false,
   })
 
+/** The month's aggregates for the signed-out page: open, so it works before any token exists. */
+export const usePublicSummary = () =>
+  useQuery({
+    queryKey: ["public-summary"],
+    queryFn: () => call(api.GET("/api/v1/public/summary")),
+    ...monthly,
+    retry,
+  })
+
 export const useOps = () =>
   useQuery({ queryKey: ["ops"], queryFn: () => call(api.GET("/api/v1/ops")), ...monthly, retry })

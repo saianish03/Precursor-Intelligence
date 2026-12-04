@@ -22,6 +22,7 @@ RANKING = (
     "lift_at_10",
 )
 PROBABILITY = ("brier", "brier_skill", "ece", "calibration_slope")
+PUBLIC_RANKING = ("base_rate", "pr_auc", "precision_at_10", "lift_at_10")
 
 
 def ops_view(
@@ -33,6 +34,22 @@ def ops_view(
         "status": status,
         "evaluation": _evaluation(evaluation, oe_abs_max),
         "gates": _gates(gates),
+    }
+
+
+def public_evaluation(e: dict[str, Any]) -> dict[str, Any]:
+    """What the signed-out page shows of the held-out test (``GET /api/v1/public/summary``): its months and counts, the
+    selected candidate's ranking figures and calibration error, and each baseline's PR-AUC. No run ids, flags, gates
+    or per-state results."""
+    c = e["candidates"][e["selected"]]
+    return {
+        "test_months": e["test_months"],
+        "rows": e["rows"],
+        "positives": e["positives"],
+        "ranking": {k: c["ranking"][k] for k in PUBLIC_RANKING},
+        "pr_auc_interval": c["intervals"]["pr_auc"],
+        "ece": c["probability"]["ece"],
+        "baselines": {k: v["ranking"]["pr_auc"] for k, v in e["baselines"].items()},
     }
 
 

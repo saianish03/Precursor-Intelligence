@@ -476,7 +476,7 @@ def test_cloud_run_refuses_the_dev_environment(monkeypatch):
     assert ApiSettings().env == "dev"  # type: ignore[call-arg]  # a laptop or CI keeps the default
 
 
-def test_the_api_docs_are_off_by_default_so_health_is_the_only_open_path(h):
+def test_the_api_docs_are_off_by_default_so_they_are_no_open_path(h):
     for path in ("/api/v1/openapi.json", "/api/v1/docs", "/api/v1/redoc"):
         r = h.client.get(path)
         assert r.status_code == 404, path
@@ -498,7 +498,7 @@ def test_the_openapi_document_declares_sign_in_and_the_error_body_on_every_endpo
             codes = op["responses"]
             assert "422" not in codes, path
             assert codes["500"]["content"]["application/json"]["schema"] == error_ref, path
-            if path == "/api/v1/health":
+            if path in ("/api/v1/health", "/api/v1/public/summary"):  # the open paths (ADR 0001)
                 assert "security" not in op
                 continue
             assert op["security"] == [{"GoogleIdToken": []}], path
