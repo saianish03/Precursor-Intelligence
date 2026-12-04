@@ -796,9 +796,11 @@ NEGATIVE_AFTER = re.compile(r"[\s-]*days?\s+overdue\b", re.IGNORECASE)
 number with no sign and none of these words keeps its plain value, so a lost sign still fails."""
 
 DIRECTION_WORDS = re.compile(r"\b(?:rais|lower|increas|decreas|reduc|push|pull)\w*", re.IGNORECASE)
-"""A sentence about the reasons' direction ("5 raise the score", "3 lower it"), where the cited reasons may be counted
-by direction. Only there: a raising count of 5 mustn't let "5 surveys" pass. A wording not listed keeps today's check,
-the reasons' total."""
+"""A sentence about the reasons' direction ("5 factors raise the score", "3 drivers lower it"), where the cited reasons
+may be counted by direction. Only there, and only when it names the reasons (``REASON_NOUNS``): every facility has 5
+raising and 3 lowering reasons, so a direction word alone would let any "5" pass ("5 surveys, which raise its risk").
+A wording not listed keeps today's check, the reasons' total."""
+REASON_NOUNS = re.compile(r"\b(?:factors?|drivers?|reasons?)\b", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -994,8 +996,8 @@ def number_problems(output: Any, ledger: RecordLookup, rules: NumberRules) -> li
     (``evidence_ids``):
 
     - a numeric field of one of those records, within its kind's rounding (a probability as a percent too);
-    - the number of those records of one kind ("3 citations"), and, in a sentence about raising or lowering
-      (``DIRECTION_WORDS``), of the cited reasons by direction ("5 raise the score");
+    - the number of those records of one kind ("3 citations"), and, in a sentence that names the reasons and their
+      direction (``REASON_NOUNS``, ``DIRECTION_WORDS``), of the cited reasons by direction ("5 factors raise the score");
     - a constant the product states (the 12-month horizon).
 
     A number written in a record's own text (a passage's "42 CFR 483.25") counts only for a record **cited in the same
@@ -1027,11 +1029,11 @@ def number_problems(output: Any, ledger: RecordLookup, rules: NumberRules) -> li
             records = [r for r in (ledger.record_of(i) for i in scope) if r is not None]
             values = [vk for r in records for vk in _record_values(r, rules)]
             keys = set().union(*(_record_keys(r) for r in records))
-            # each kind's count ("3 citations"), and, in a sentence about raising or lowering, the reasons' count by
-            # direction ("5 raise the score"; a reason's ID is reason:<ccn>:<v>:<raises|lowers>:<rank>)
+            # each kind's count ("3 citations"), and, in a sentence that names the reasons and their direction, the
+            # reasons' count by direction ("5 factors raise the score"; a reason's ID is reason:<ccn>:<v>:<raises|lowers>:<rank>)
             parts = [i.split(":") for i in scope]
             kinds = [p[0] for p in parts]
-            if DIRECTION_WORDS.search(sentence):
+            if DIRECTION_WORDS.search(sentence) and REASON_NOUNS.search(sentence):
                 kinds += [f"reason:{p[3]}" for p in parts if p[0] == "reason" and len(p) > 4]
             counts = {float(c) for c in Counter(kinds).values()}
             texts: set[float] = set()

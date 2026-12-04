@@ -533,6 +533,16 @@ def test_the_cited_reasons_count_by_direction():
     # only in a sentence about raising or lowering: elsewhere a raising count of 2 isn't "2 complaint surveys"
     (problem,) = b4(Brief(summary="It had 2 complaint surveys.", evidence_ids=reasons))
     assert '"2"' in problem
+    # nor in a direction sentence that doesn't name the reasons: every facility has 5 raising and 3 lowering reasons, so
+    # this "2" counts surveys, not the raising reasons (#205 review)
+    (problem,) = b4(
+        Brief(summary="It had 2 complaint surveys, which raise its risk.", evidence_ids=reasons)
+    )
+    assert '"2"' in problem
+    # any of the reason nouns names them
+    assert (
+        b4(Brief(summary="2 drivers raise the score and 1 lowers it.", evidence_ids=reasons)) == []
+    )
     # only the reasons cited count: with one raising reason cited, "2 raise it" fails
     (problem,) = b4(
         Brief(summary="2 factors raise the score.", evidence_ids=[COMPLAINTS.evidence_id])
