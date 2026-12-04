@@ -283,6 +283,7 @@ async def run_suite(
                 numbers,
                 language,
                 live,
+                attempt,
             )
             r.attempt, r.category = attempt, case.category
             results.append(r)
@@ -331,6 +332,7 @@ async def _run_case(
     numbers: NumberRules,
     language: LanguageRules,
     live: bool,
+    attempt: int = 1,
 ) -> CaseResult:
     before = (await counter.usage(day)).cost_usd
     hooks = _Failures()
@@ -349,7 +351,12 @@ async def _run_case(
         )
         tools = suite.tools_for(case, suite_dir)
         outcome = await run_agent(
-            rt, suite.definition, case.input, data=data, request_id=f"eval-{case.id}", tools=tools
+            rt,
+            suite.definition,
+            case.input,
+            data=data,
+            request_id=f"eval-{case.id}-{attempt}",
+            tools=tools,
         )
     except Exception as exc:  # a case that can't be answered at all is reported, not raised
         log.warning("%s failed", case.id, exc_info=True)
@@ -464,6 +471,9 @@ def build_report(
     ]
     categories = _categories(by_case, scored, protected)
     protected_failed = [cid for c in categories if c["protected"] for cid in c["failing"]]
+    # a protected category that no case has (a typo, or a case that lost its category) would protect nothing
+    seen = {rs[0].category for rs in by_case.values()}
+    protected_missing = [p for p in protected if p not in seen]
     done_attempts = [r for r in results if r.outcome in ("answered", "fallback")]
     answered = [r for r in done_attempts if r.outcome == "answered"]
     clean_first = [
@@ -483,7 +493,10 @@ def build_report(
         "targets_missed": missed,
         "expectations_unmet": unmet,
         "protected_failed": protected_failed,
-        "passed": not (errors or not_run or missed or unmet or protected_failed),
+        "protected_missing": protected_missing,
+        "passed": not (
+            errors or not_run or missed or unmet or protected_failed or protected_missing
+        ),
         "metrics": [_metric_row(s, done_attempts) for s in summary],
         "categories": categories,
         # what an answer a user can use costs, the failed attempts' spend included
@@ -529,10 +542,10 @@ def _metric_row(s: m.MetricSummary, attempts: list[CaseResult]) -> dict[str, Any
             if c.metric == s.metric:
                 outcomes.setdefault(r.id, set()).add(c.passed)
     met_at_95 = None
-    if s.target is not None and s.rate is not None:
-        met_at_95 = (s.target.min is None or lo >= s.target.min) and (
-            s.target.max is None or hi <= s.target.max
-        )
+    # a 100 % (or 0 %) target never holds at an interval's edge, at any number of cases: left blank
+    t = s.target
+    if t is not None and s.rate is not None and t.min != 1.0 and t.max != 0.0:
+        met_at_95 = (t.min is None or lo >= t.min) and (t.max is None or hi <= t.max)
     return {
         "metric": s.metric,
         "rate": s.rate,
@@ -632,6 +645,11 @@ def markdown(report: dict[str, Any]) -> str:
             f"Cost per model-written answer: {'n/a' if per is None else f'${per:.4f}'} ({cost['answers']} answers); "
             f"per answer right the first time: {'n/a' if per_clean is None else f'${per_clean:.4f}'} "
             f"({cost['clean_first_answers']}). Both include the spend on attempts that fell back.",
+        ]
+    if report.get("protected_missing"):
+        lines += [
+            "",
+            f"Protected categories that no case has (each fails the run): {', '.join(report['protected_missing'])}",
         ]
     if report.get("protected_failed"):
         lines += [
