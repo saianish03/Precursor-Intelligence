@@ -4,6 +4,46 @@
  */
 
 export interface paths {
+    "/api/v1/public/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The month's aggregates for the signed-out page, no sign-in
+         * @description Open, like /api/v1/health: the month and model, the number of facilities scored, each risk decile's count and mean probability, and the held-out test's headline figures. Aggregates only, with no facility, CCN, chain or state, and no model call. 503 when the month's evidence can't be read.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PublicSummary"];
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/status": {
         parameters: {
             query?: never;
@@ -591,6 +631,41 @@ export interface components {
             estimate: number;
             ci_low: number;
             ci_high: number;
+        };
+        PublicSummary: {
+            data_as_of: components["schemas"]["DataAsOf"];
+            scored_at: string;
+            n_facilities: number;
+            deciles: {
+                /** @description 1 is the riskiest tenth */
+                risk_decile: number;
+                n: number;
+                mean_p: number;
+            }[];
+            /** @description the held-out test of the model that scored the month */
+            evaluation: {
+                /** @description months the model never saw in training */
+                test_months: string[];
+                /** @description facilities in the test */
+                rows: number;
+                /** @description those with a G to L citation in the 12 months after */
+                positives: number;
+                ranking: {
+                    base_rate: number;
+                    pr_auc: number;
+                    /** @description the share of the riskiest tenth that had a G to L citation */
+                    precision_at_10: number;
+                    /** @description precision_at_10 over the base rate */
+                    lift_at_10: number;
+                };
+                pr_auc_interval: components["schemas"]["Interval"];
+                /** @description expected calibration error */
+                ece: number;
+                /** @description each simple rule's PR-AUC on the same months */
+                baselines: {
+                    [key: string]: number;
+                };
+            };
         };
         Ops: {
             /** @description monitor's status/latest.json as written */

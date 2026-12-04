@@ -5,8 +5,9 @@ Run locally::
     PI_API_OAUTH_CLIENT_ID=... PI_API_EMAIL_ALLOWLIST=you@example.com \\
         uv run --extra api --extra agents uvicorn backend.app.main:app --factory
 
-Every endpoint is under ``/api/v1/``, so it can't collide with the React app's own routes. ``/api/v1/health`` is
-open; every other endpoint needs a signed-in user (``auth.require_user``). Errors all have one shape
+Every endpoint is under ``/api/v1/``, so it can't collide with the React app's own routes. ``/api/v1/health`` and
+``/api/v1/public/summary`` (the signed-out page's aggregates) are open; every other endpoint needs a signed-in user
+(``auth.require_user``). Errors all have one shape
 (``errors.ErrorBody``), and every response carries an ``X-Request-ID``. There is no CORS middleware: the app and the
 API are served from one origin.
 
@@ -31,7 +32,7 @@ from .evidence import EvidenceFactory, evidence_factory, install_evidence
 from .frontend import install_frontend
 from .llm import RuntimeFactory, build_runtime, install_runtime
 from .request_id import RequestIdMiddleware
-from .routers import brief, data, evidence, health, ops_report
+from .routers import brief, data, evidence, health, ops_report, public
 from .services.evidence import CorpusFactory, install_corpus, load_current_corpus
 from .settings import ApiSettings
 
@@ -98,7 +99,7 @@ def create_app(
         title="Precursor Intelligence API",
         version="1",
         # Off unless PI_API_DOCS is set: FastAPI's own routes skip require_user, so open docs would be a
-        # second unauthenticated path next to /health (ADR 0001).
+        # third unauthenticated path next to /health and /public/summary (ADR 0001).
         docs_url=f"{API_PREFIX}/docs" if settings.docs else None,
         redoc_url=None,
         openapi_url=f"{API_PREFIX}/openapi.json" if settings.docs else None,
@@ -120,6 +121,14 @@ def create_app(
     app.add_middleware(RequestIdMiddleware)
 
     app.include_router(health.router, prefix=API_PREFIX, responses={500: SIGNED_IN_RESPONSES[500]})
+    app.include_router(
+        public.router,
+        prefix=API_PREFIX,
+        responses={
+            500: SIGNED_IN_RESPONSES[500],
+            503: _error("This month's data can't be read right now"),
+        },
+    )
     signed_in = [Depends(require_user)]
     for router in DATA_ROUTERS if data_routers is None else data_routers:
         app.include_router(
