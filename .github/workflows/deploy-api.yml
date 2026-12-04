@@ -164,9 +164,10 @@ jobs:
       #
       # Not yet the plan's "one cached brief" (docs/AGENTS_PLAN.md L9). K3 and L11 are merged, but that check can't be
       # free and safe today (docs/runbooks/agents.md, "The cached-brief smoke test: what it needs"):
-      # (a) no cache-only read: POST /api/v1/facilities/{ccn}/brief runs Agent 1 on a miss (Vertex, ~$0.04, one run of
-      #     the users' daily cap), and a deploy that changes the prompt version, model, guardrails or configs misses
-      #     every brief L11 pre-built (the key, D1, has them all), so "a CCN L11 pre-builds" is no guarantee of a hit;
+      # (a) no cache-only read: POST /api/v1/facilities/{ccn}/brief runs Agent 1 on a miss (Vertex, up to ~$0.04, one
+      #     run of the users' daily cap), and a deploy that changes the prompt version, the model or the checks' rules
+      #     misses every brief L11 pre-built (the key, D1, has them all), so "a CCN L11 pre-builds" is no guarantee of a
+      #     hit;
       # (b) sign-in: sa-api-deployer can mint a token auth.py accepts (iamcredentials generateIdToken, audience = the
       #     OAuth client ID, with its email: iss accounts.google.com, email_verified true), but its email must then go
       #     on api-email-allowlist by hand, which opens every signed-in endpoint, the live LLM ones too, to any run of

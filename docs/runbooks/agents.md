@@ -102,8 +102,8 @@ without `main-`); `.../api:<sha>` → `--ref dev`. Once `dev` is fast-forwarded 
   no traffic".
 - **The cached-brief smoke test: what it needs.** The plan's L9 smoke test is `/api/v1/health` plus one cached brief;
   the workflow does the first only. The brief needs three things, none there yet:
-  1. **A cache-only read.** `POST /api/v1/facilities/{ccn}/brief` runs Agent 1 on a cache miss (Vertex, about $0.04,
-     one run of the users' daily cap), and nothing in the API reads the cache without that fallback. A hit isn't
+  1. **A cache-only read.** `POST /api/v1/facilities/{ccn}/brief` runs Agent 1 on a cache miss (Vertex, up to about
+     $0.04, one run of the users' daily cap), and nothing in the API reads the cache without that fallback. A hit isn't
      guaranteed either: the cache key (D1) holds the prompt version, model, guardrails digest and the evidence and
      corpus versions, so a deploy that changes any of them misses every brief L11 pre-built until the pre-build runs
      again on the new code. The endpoint would need a mode that answers a miss with an error before the daily counter
