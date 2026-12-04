@@ -164,20 +164,20 @@ def _previous_scores(
     try:
         scores = verify_scores(store, directory)
         _require_published(meta, scores)
-    except MlInputError as exc:
+        if (
+            scores.v != prev
+            or scores.label != current.label
+            or scores.model_version != current.model_version
+        ):
+            return None, empty
+        facility = pl.read_parquet(io.BytesIO(_read(store, scores.files["facility_scores"])))
+        p_col = f"p_{current.label}"
+        if p_col not in facility.columns or facility.schema.get("ccn") != pl.String:
+            return None, empty
+        prev_p = facility.select("ccn", pl.col(p_col).cast(pl.Float64).alias("p_prev"))
+    except (MlInputError, KeyError, OSError, pl.exceptions.PolarsError) as exc:
         log.warning("build-evidence %s: no previous scores from %s: %s", current.v, prev, exc)
         return None, empty
-    if (
-        scores.v != prev
-        or scores.label != current.label
-        or scores.model_version != current.model_version
-    ):
-        return None, empty
-    facility = pl.read_parquet(io.BytesIO(_read(store, scores.files["facility_scores"])))
-    p_col = f"p_{current.label}"
-    if p_col not in facility.columns:
-        return None, empty
-    prev_p = facility.select("ccn", pl.col(p_col).cast(pl.Float64).alias("p_prev"))
     return prev, prev_p.unique("ccn", keep="none")  # a CCN listed twice has no one previous score
 
 
@@ -312,7 +312,9 @@ def run_build_evidence(
 
     tables = _score_tables(store, scores)
     prev_v, prev = _previous_scores(store, meta, ml_cfg, scores)
-    tables["facility_scores"] = tables["facility_scores"].join(prev, on="ccn", how="left")
+    tables["facility_scores"] = tables["facility_scores"].join(
+        prev, on="ccn", how="left", maintain_order="left"
+    )
     scored = tables["facility_scores"]["ccn"]
     silver = SilverReader(store, [v])
     tables["facilities"] = _facilities(silver, v, scored)

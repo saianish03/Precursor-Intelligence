@@ -485,12 +485,17 @@ def _mix(s: PortfolioStats) -> str:
             among = "among them" if s.n_unscored > MAX_LISTED else "they are"
             mix += f" {s.n_unscored} have no score this month; {among} {listed}."
     if s.movers and s.prev_v:
-        rises = [
-            f"{m.ccn}, from {m.p_prev:.0%} to {m.p:.0%}, up {m.p_change * 100:.0f} percentage points"
-            for m in s.movers[:MAX_MOVERS_NAMED]
-        ]
+        rises = [_rise(m) for m in s.movers[:MAX_MOVERS_NAMED]]
         mix += f" Since {s.prev_v}, the estimated probability rose most at {'; '.join(rises)}."
     return mix
+
+
+def _rise(m: Mover) -> str:
+    # one decimal: to whole percents, 30.4% -> 31.6% read "from 30% to 32%, up 1". The rise stays the record's own
+    # (B4), since a difference of rounded percents is a number no record holds
+    points = f"{m.p_change * 100:.1f}"
+    unit = "percentage point" if points == "1.0" else "percentage points"
+    return f"{m.ccn}, from {m.p_prev:.1%} to {m.p:.1%}, up {points} {unit}"
 
 
 def _riskiest(s: PortfolioStats, briefed: set[str]) -> str:

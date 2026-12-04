@@ -387,3 +387,22 @@ def test_without_previous_scores_the_fallback_names_no_movers(store):
     assert out.movers == [] and "Since" not in next(
         s.body for s in out.sections if s.title == "Risk mix"
     )
+
+
+def test_the_fallbacks_movers_sentence_agrees_with_itself(store):
+    # 0.304 -> 0.316 is a rise of 0.012: to whole percents it read "from 30% to 32%, up 1 percentage points"
+    tables = toy_tables()
+    tables["facility_scores"] = tables["facility_scores"].with_columns(
+        p=pl.Series([0.316, 0.10, 0.25, 0.05]), p_prev=pl.Series([0.304, 0.09, 0.20, None])
+    )
+    write_evidence(store, tables, manifest_overrides={"prev_v": "2026-09"})
+    t = PortfolioTools(EvidenceTools(ParquetEvidenceSource.open(store, PREFIX), timeout_s=5))
+    out = asyncio.run(
+        check_fallback(
+            runtime(scripted()), portfolio_briefing(), {"ccns": BOOK}, data=DATA, tools=t
+        )
+    )
+    mix = next(s.body for s in out.sections if s.title == "Risk mix")
+    assert "450123, from 20.0% to 25.0%, up 5.0 percentage points" in mix
+    assert "015009, from 30.4% to 31.6%, up 1.2 percentage points" in mix
+    assert "01A193, from 9.0% to 10.0%, up 1.0 percentage point." in mix

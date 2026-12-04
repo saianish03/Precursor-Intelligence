@@ -4,6 +4,7 @@ and moves the pointer last."""
 import hashlib
 import json
 from datetime import date
+from typing import Any
 
 import polars as pl
 import pytest
@@ -156,7 +157,12 @@ def test_a_facility_the_previous_month_didnt_score_has_no_previous_score(month):
 
 @pytest.mark.parametrize(
     "previous",
-    ["another label", "another model version", "a manifest that fails its checks"],
+    [
+        "another label",
+        "another model version",
+        "a manifest that fails its checks",
+        "CCNs that aren't text",
+    ],
 )
 def test_a_previous_month_that_cant_be_compared_gives_no_previous_score_and_never_stops_the_build(
     month, previous
@@ -167,6 +173,10 @@ def test_a_previous_month_that_cant_be_compared_gives_no_previous_score_and_neve
         write_scores(month.store, "2026-09", p=[0.3, 0.15, 0.2], label="g6")
     elif previous == "another model version":
         write_scores(month.store, "2026-09", p=[0.3, 0.15, 0.2], model_version=VERSION - 1)
+    elif previous == "CCNs that aren't text":
+        # passes its checks, then can't be joined to this month's
+        ints: list[Any] = [15009, 1193, 450123]
+        write_scores(month.store, "2026-09", p=[0.3, 0.15, 0.2], ccns=ints)
     else:
         write_scores(month.store, "2026-09", p=[0.3, 0.15, 0.2])
         month.store.put_bytes(
