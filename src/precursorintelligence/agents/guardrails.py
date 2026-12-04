@@ -36,7 +36,6 @@ A marker works inside ``Optional`` and lists too (``Annotated[str, VERBATIM] | N
 from __future__ import annotations
 
 import hashlib
-import math
 import re
 import types
 import unicodedata
@@ -692,8 +691,6 @@ class NumberKind(_Strict):
     percent_points: float | None = Field(default=None, ge=0)
     # a dollar value may also be written in thousands ("$6.5k"): |1000 * written - value| <= thousands_abs
     thousands_abs: float | None = Field(default=None, ge=0)
-    # an ordinal ("99th") may also be the whole number below the value: a percentile of 99.69 read as the 99th
-    ordinal_floor: bool = False
 
 
 class NumberConstant(_Strict):
@@ -812,7 +809,6 @@ class WrittenNumber:
     thousands: bool
     percent: bool
     after_decile: bool = False  # written as a decile's label: "decile 7", "deciles 1, 7 and 9"
-    ordinal: bool = False  # written with an ordinal ending: "99th"
 
 
 # "decile 7": one number right after "decile"
@@ -863,7 +859,6 @@ def written_numbers(text: str) -> list[WrittenNumber]:
                 thousands=m.group("k") is not None,
                 percent=m.group("pct") is not None,
                 after_decile=_decile_label(masked, m.start("int"), m.end()),
-                ordinal=m.group("ord") is not None,
             )
         )
     return found
@@ -955,8 +950,6 @@ def _matches(n: WrittenNumber, value: float, kind: NumberKind) -> bool:
             kind.thousands_abs is not None
             and abs(1000 * n.value - value) <= kind.thousands_abs + _EPS
         )
-    if n.ordinal and kind.ordinal_floor and n.value == math.floor(value + _EPS):
-        return True
     return abs(n.value - value) <= kind.abs + _EPS
 
 

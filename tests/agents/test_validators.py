@@ -433,26 +433,6 @@ def test_a_probability_or_percentile_within_its_rounding_passes(summary):
     assert b4(scored(summary)) == []
 
 
-def test_a_percentile_written_as_an_ordinal_may_round_down():
-    # #202: 145473's "99th" for 99.69 used its retry; the whole percentile below the value is how a reader says it
-    top = SCORE.model_copy(update={"risk_percentile": 99.69})
-    assert b4(scored("At the 99th percentile."), top) == []
-    assert b4(scored("At the 100th percentile."), top) == []  # rounding still passes
-    for summary, found in [
-        ("At the 98th percentile.", "98th"),  # below the whole number under it
-        (
-            "A percentile of 99.",
-            "99",
-        ),  # only an ordinal rounds down: a plain number keeps the 0.5 rounding
-    ]:
-        (problem,) = b4(scored(summary), top)
-        assert f'"{found}"' in problem, summary
-    # 335873's "5th" for 0.048 (a real slip) still fails
-    low = SCORE.model_copy(update={"risk_percentile": 0.048})
-    (problem,) = b4(scored("At the 5th percentile."), low)
-    assert '"5th"' in problem
-
-
 @pytest.mark.parametrize(
     ("summary", "found"),
     [
