@@ -67,9 +67,10 @@ export function EvidenceProvider({ children, records }: { children: ReactNode; r
   const [peeked, peek] = useState<string | null>(null)
   const from = useRef<HTMLElement | null>(null)
   // replace, so Back still leaves the page; the list state carries Previous and Next
+  // the search too: a path given as { hash } alone resolves with none, which would drop a page's query (a book)
   const setHash = useCallback(
-    (hash: string) => navigate({ hash }, { replace: true, state: location.state }),
-    [navigate, location.state],
+    (hash: string) => navigate({ search: location.search, hash }, { replace: true, state: location.state }),
+    [navigate, location.search, location.state],
   )
   const mark = useCallback(
     (id: string) => {

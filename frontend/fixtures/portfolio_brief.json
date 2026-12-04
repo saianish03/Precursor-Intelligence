@@ -1,0 +1,197 @@
+{
+ "evidence_ids": [
+  "portfolio:2026-11:5dbecfbd67fd",
+  "score:145584:2026-11",
+  "score:145938:2026-11",
+  "score:056039:2026-11",
+  "score:455727:2026-11",
+  "score:435137:2026-11",
+  "chain:311:2026-11",
+  "chain:507:2026-11",
+  "chain:763:2026-11"
+ ],
+ "caveat": "Regulatory risk, not a claims prediction.",
+ "fallback": true,
+ "book": {
+  "n_requested": 12,
+  "n_scored": 12,
+  "n_unscored": 0,
+  "unscored_ccns": [],
+  "decile_counts": {
+   "1": 4,
+   "2": 1,
+   "3": 1,
+   "4": 0,
+   "5": 2,
+   "6": 0,
+   "7": 0,
+   "8": 1,
+   "9": 1,
+   "10": 2
+  },
+  "mean_p": 0.37256199361200554,
+  "expected_facilities_with_event": 4.470743923344067,
+  "prev_v": null,
+  "evidence_id": "portfolio:2026-11:5dbecfbd67fd"
+ },
+ "chains": [
+  {
+   "chain_id": "311",
+   "facilities_in_book": 2,
+   "n_facilities": 194,
+   "evidence_id": "chain:311:2026-11"
+  },
+  {
+   "chain_id": "507",
+   "facilities_in_book": 2,
+   "n_facilities": 350,
+   "evidence_id": "chain:507:2026-11"
+  },
+  {
+   "chain_id": "763",
+   "facilities_in_book": 2,
+   "n_facilities": 70,
+   "evidence_id": "chain:763:2026-11"
+  }
+ ],
+ "top": [
+  {
+   "ccn": "145584",
+   "p": 0.9208843372768023,
+   "risk_decile": 1,
+   "risk_percentile": 100.0,
+   "briefed": false,
+   "summary": null,
+   "evidence_id": "score:145584:2026-11",
+   "brief_id": null
+  },
+  {
+   "ccn": "145938",
+   "p": 0.9038621755750182,
+   "risk_decile": 1,
+   "risk_percentile": 99.97956542469859,
+   "briefed": false,
+   "summary": null,
+   "evidence_id": "score:145938:2026-11",
+   "brief_id": null
+  },
+  {
+   "ccn": "056039",
+   "p": 0.6385122263227226,
+   "risk_decile": 1,
+   "risk_percentile": 97.2072747088073,
+   "briefed": false,
+   "summary": null,
+   "evidence_id": "score:056039:2026-11",
+   "brief_id": null
+  },
+  {
+   "ccn": "455727",
+   "p": 0.5924384222819212,
+   "risk_decile": 1,
+   "risk_percentile": 96.15829984333492,
+   "briefed": false,
+   "summary": null,
+   "evidence_id": "score:455727:2026-11",
+   "brief_id": null
+  },
+  {
+   "ccn": "435137",
+   "p": 0.37691951048447875,
+   "risk_decile": 2,
+   "risk_percentile": 82.33090388938083,
+   "briefed": false,
+   "summary": null,
+   "evidence_id": "score:435137:2026-11",
+   "brief_id": null
+  },
+  {
+   "ccn": "395552",
+   "p": 0.2958970720844995,
+   "risk_decile": 3,
+   "risk_percentile": 70.49247326476399,
+   "briefed": false,
+   "summary": null,
+   "evidence_id": "score:395552:2026-11",
+   "brief_id": null
+  },
+  {
+   "ccn": "555765",
+   "p": 0.21526852169014207,
+   "risk_decile": 5,
+   "risk_percentile": 53.10264968326408,
+   "briefed": false,
+   "summary": null,
+   "evidence_id": "score:555765:2026-11",
+   "brief_id": null
+  },
+  {
+   "ccn": "155053",
+   "p": 0.20516581861107835,
+   "risk_decile": 5,
+   "risk_percentile": 50.153259314760575,
+   "briefed": false,
+   "summary": null,
+   "evidence_id": "score:155053:2026-11",
+   "brief_id": null
+  },
+  {
+   "ccn": "155343",
+   "p": 0.12850669055937614,
+   "risk_decile": 8,
+   "risk_percentile": 24.289898508276003,
+   "briefed": false,
+   "summary": null,
+   "evidence_id": "score:155343:2026-11",
+   "brief_id": null
+  },
+  {
+   "ccn": "155348",
+   "p": 0.11233852512575451,
+   "risk_decile": 9,
+   "risk_percentile": 18.57502894898168,
+   "briefed": false,
+   "summary": null,
+   "evidence_id": "score:155348:2026-11",
+   "brief_id": null
+  }
+ ],
+ "movers": [],
+ "summary": "12 of the 12 facilities in the book have a score this month, 4 of them in the riskiest tenth of facilities. Their mean estimated probability of a serious health citation within 12 months is 37%, and the expected number of facilities with a serious health citation within 12 months is 4.47.",
+ "sections": [
+  {
+   "title": "Risk mix",
+   "body": "By risk decile, where decile 1 is the riskiest tenth of facilities: decile 1: 4; decile 2: 1; decile 3: 1; decile 5: 2; decile 8: 1; decile 9: 1; decile 10: 2.",
+   "evidence_ids": [
+    "portfolio:2026-11:5dbecfbd67fd"
+   ]
+  },
+  {
+   "title": "Riskiest facilities",
+   "body": "The riskiest facilities in the book: 145584 at a 92% estimated probability, the 100th percentile (not briefed yet); 145938 at a 90% estimated probability, the 100th percentile (not briefed yet); 056039 at a 64% estimated probability, the 97th percentile (not briefed yet); 455727 at a 59% estimated probability, the 96th percentile (not briefed yet); 435137 at a 38% estimated probability, the 82nd percentile (not briefed yet).",
+   "evidence_ids": [
+    "score:145584:2026-11",
+    "score:145938:2026-11",
+    "score:056039:2026-11",
+    "score:455727:2026-11",
+    "score:435137:2026-11"
+   ]
+  },
+  {
+   "title": "Chains",
+   "body": "The largest chains in the book: chain 311 has 2 of the book's scored facilities, of 194 in the chain; chain 507 has 2 of the book's scored facilities, of 350 in the chain; chain 763 has 2 of the book's scored facilities, of 70 in the chain.",
+   "evidence_ids": [
+    "portfolio:2026-11:5dbecfbd67fd",
+    "chain:311:2026-11",
+    "chain:507:2026-11",
+    "chain:763:2026-11"
+   ]
+  }
+ ],
+ "data_as_of": {
+  "v": "2026-11",
+  "score_month": "2026-11-01",
+  "model_version": 3,
+  "gold_run_id": "asset_triggered__2026-12-03T22:08:58.760424+00:00_EJ0ShxQW"
+ }
+}

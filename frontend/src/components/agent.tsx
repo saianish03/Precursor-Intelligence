@@ -102,3 +102,30 @@ export function Cites({ ids, label = shortId }: { ids: string[]; label?: (id: st
     </p>
   )
 }
+
+/** An answer's prose in the agent's type: its summary and its sections, each followed by the records it cites. */
+export function Prose({
+  summary,
+  evidenceIds,
+  sections,
+  label,
+}: {
+  summary: string
+  evidenceIds: string[]
+  sections: { title: string; body: string; evidence_ids: string[] }[]
+  label?: (id: string) => string
+}) {
+  return (
+    <>
+      <p className="font-serif text-sm leading-relaxed">{summary}</p>
+      <Cites ids={evidenceIds} label={label} />
+      {sections.map((s) => (
+        <section key={s.title} className="mt-4">
+          <h3 className="text-sm font-bold">{s.title}</h3>
+          <p className="mt-1 font-serif text-sm leading-relaxed">{s.body}</p>
+          <Cites ids={s.evidence_ids} label={label} />
+        </section>
+      ))}
+    </>
+  )
+}

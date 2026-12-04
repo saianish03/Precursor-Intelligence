@@ -9,6 +9,7 @@ import { PageTitle } from "@/components/ui"
 import { asText, toCsv, download } from "@/lib/csv"
 import { decileLabel, displayName, fmtInt } from "@/lib/format"
 import { isShortcut } from "@/lib/keys"
+import { BookBrief } from "./BookBrief"
 import { FacilityTable, type Sort } from "./FacilityTable"
 
 const LIMIT = 50
@@ -56,6 +57,7 @@ export function FacilitiesPage() {
       </PageTitle>
       <SearchForm query={query} states={states} set={set} />
       <Book ccns={query.ccns} missing={page?.missing_ccns} onBook={(ccns) => set("ccns", ccns)} />
+      {query.ccns && <BookBrief key={query.ccns} ccns={query.ccns} />}
       {query.chain && (
         <p className="mb-3 flex flex-wrap items-baseline gap-x-3 text-sm">
           <span className="font-semibold">Chain: {displayName(page?.items[0]?.chain_name) || query.chain}</span>

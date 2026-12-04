@@ -31,6 +31,8 @@ from precursorintelligence.agents.evidence_holder import EvidenceHolder
 from precursorintelligence.agents.facility_investigation import QuestionType, brief_request
 from precursorintelligence.agents.model import ModelPair
 from precursorintelligence.agents.model_ops import model_ops
+from precursorintelligence.agents.portfolio_briefing import PortfolioTools, portfolio_briefing
+from precursorintelligence.agents.prebuild import load_demo_book
 from precursorintelligence.agents.runner import Runtime, run_agent
 from precursorintelligence.agents.settings import load_agents_settings
 from precursorintelligence.agents.testing import ScriptedChatModel, say
@@ -211,9 +213,10 @@ def main() -> None:
 
 
 async def record_answers(root: str, ccns: list[str], data_as_of: dict[str, Any]) -> None:
-    """The agents' fallback answers, each as its endpoint's body (``FacilityBrief.of``, ``OpsReportBody.of``: the
-    answer's fields with the full data version): each facility's brief for every question type, and Agent 3's report
-    (``ops_report.json``). The current evidence build was checked against these scores above."""
+    """The agents' fallback answers, each as its endpoint's body (``FacilityBrief.of``, ``OpsReportBody.of``,
+    ``PortfolioBrief.of``: the answer's fields with the full data version): each facility's brief for every question
+    type, Agent 3's report (``ops_report.json``) and Agent 4's brief of the demo book (``portfolio_brief.json``, its
+    CCNs in ``portfolio_book.json``). The current evidence build was checked against these scores above."""
     settings = load_agents_settings()
     never_answers = ScriptedChatModel(steps={"*": [say("No answer.")] * 1000})
     runtime = Runtime(
@@ -256,6 +259,19 @@ async def record_answers(root: str, ccns: list[str], data_as_of: dict[str, Any])
     if not report.output.fallback:
         raise SystemExit("the ops report isn't the fallback template's")
     write("ops_report.json", answer_body(report.output, data_as_of))
+    book = load_demo_book(Path(__file__).resolve().parents[1] / "configs" / "demo_book.yaml")
+    portfolio = await run_agent(
+        runtime,
+        portfolio_briefing(),
+        {"ccns": book},
+        data=evidence.data,
+        tools=PortfolioTools(evidence.tools),
+        request_id="fixture",
+    )
+    if not portfolio.output.fallback:
+        raise SystemExit("the portfolio brief isn't the fallback template's")
+    write("portfolio_book.json", book)
+    write("portfolio_brief.json", answer_body(portfolio.output, data_as_of))
 
 
 def answer_body(output: Any, data_as_of: dict[str, Any]) -> dict[str, Any]:
