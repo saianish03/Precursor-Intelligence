@@ -25,7 +25,13 @@ describe("pages on recorded data", () => {
     const gates = screen.getByRole("table", { name: "Promotion gates of the run that registered this model" })
     expect(within(gates).getAllByText("Passed")).toHaveLength(7)
     expect(within(gates).getByText(/38 slice values compared, 76 tests, 14 rejected by BH/)).toBeInTheDocument()
-    expect(screen.getByText((_, el) => el?.tagName === "P" && el.textContent === "Run asset_triggered__2026-12-03T22:27:00.777235+00:00_ysmUp1iM promoted model v3: every gate passed.")).toBeInTheDocument()
+    expect(screen.getByText((_, el) => el?.tagName === "P" && el.textContent === "The run of Dec 3, 2026 promoted model v3: every gate passed.")).toBeInTheDocument()
+    expect(screen.getByText((_, el) => el?.tagName === "P" && el.textContent === "Run ID asset_triggered__2026-12-03T22:27:00.777235+00:00_ysmUp1iM")).toBeInTheDocument()
+    expect(
+      within(gates).getByText(
+        "14 of the 76 comparisons with the champion are significantly worse (Benjamini-Hochberg, 5%), each by less than the gate's limit, so none fails it.",
+      ),
+    ).toBeInTheDocument()
     expect(screen.getByText("staffing_rating_fn", { exact: false })).toBeInTheDocument()
     expect(screen.getByText(/chance level, as expected when nothing leaks the label/)).toBeInTheDocument()
   })
