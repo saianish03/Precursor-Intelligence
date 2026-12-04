@@ -10,10 +10,10 @@ import { cn, decileLabel, displayName, fmtMonth, fmtPct } from "@/lib/format"
 type Brief = Schemas["PortfolioBrief"]
 type Row = Schemas["FacilityRow"]
 
-/** A chip's name for a record the brief cites: the book, a facility's CCN, or a chain. */
+/** A chip's name for a record the brief cites: the book, a facility's score (its CCN), its brief, or a chain. */
 const chipLabel = (id: string) => {
   const [kind, key] = id.split(":")
-  return kind === "portfolio" ? "book" : kind === "chain" ? `chain ${key}` : (key ?? id)
+  return kind === "portfolio" ? "book" : kind === "chain" || kind === "brief" ? `${kind} ${key}` : (key ?? id)
 }
 
 /**
@@ -67,7 +67,7 @@ function Answer({ b, ccns }: { b: Brief; ccns: string }) {
     () =>
       new Set([
         ...(b.book ? [b.book.evidence_id] : []),
-        ...b.top.map((t) => t.evidence_id),
+        ...b.top.flatMap((t) => (t.brief_id ? [t.evidence_id, t.brief_id] : [t.evidence_id])),
         ...b.chains.map((c) => c.evidence_id),
         ...b.movers.map((m) => m.evidence_id),
       ]),
@@ -99,7 +99,11 @@ function Answer({ b, ccns }: { b: Brief; ccns: string }) {
                         {fmtPct(t.p, 0)} · {decileLabel(t.risk_decile)}
                       </span>
                     </p>
-                    {t.summary ? (
+                    {t.summary && t.brief_id ? (
+                      <Rec as="div" id={t.brief_id} summary={`${name(t.ccn)}'s brief: ${t.summary}`} className="mt-0.5">
+                        <p className="font-serif leading-relaxed">{t.summary}</p>
+                      </Rec>
+                    ) : t.summary ? (
                       <p className="mt-0.5 font-serif leading-relaxed">{t.summary}</p>
                     ) : (
                       <p className="mt-0.5 text-muted">Not briefed yet.</p>
