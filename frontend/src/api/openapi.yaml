@@ -5,10 +5,21 @@ info:
   description: >
     The contract the React app codes against, proposed in docs/adr/0001-ui-hosting-and-auth.md. Paths are under
     /api/v1 so they never collide with the app's own routes on the same origin. Every endpoint needs a Google ID
-    token (Authorization: Bearer) except /api/v1/health. Agent endpoints (K3-K5) join once their output models exist:
+    token (Authorization: Bearer) except /api/v1/health and /api/v1/public/summary. Agent endpoints (K3-K5) join once their output models exist:
     /api/v1/facilities/{ccn}/brief (K3), /api/v1/evidence/search (K4) and /api/v1/ops/report (K5) have.
     When the FastAPI app exists, `npm run gen:api` points at its /openapi.json instead of this file.
 paths:
+  /api/v1/public/summary:
+    get:
+      summary: The month's aggregates for the signed-out page, no sign-in
+      description: >
+        Open, like /api/v1/health: the month and model, the number of facilities scored, each risk decile's count and
+        mean probability, and the held-out test's headline figures. Aggregates only, with no facility, CCN, chain or
+        state, and no model call. 503 when the month's evidence can't be read.
+      security: []
+      responses:
+        "200": {description: OK, content: {application/json: {schema: {$ref: "#/components/schemas/PublicSummary"}}}}
+        default: {$ref: "#/components/responses/Error"}
   /api/v1/status:
     get:
       summary: The month being served and its model (K6)
@@ -329,6 +340,38 @@ components:
       type: object
       required: [estimate, ci_low, ci_high]
       properties: {estimate: {type: number}, ci_low: {type: number}, ci_high: {type: number}}
+    PublicSummary:
+      type: object
+      required: [data_as_of, scored_at, n_facilities, deciles, evaluation]
+      properties:
+        data_as_of: {$ref: "#/components/schemas/DataAsOf"}
+        scored_at: {type: string}
+        n_facilities: {type: integer}
+        deciles:
+          type: array
+          items:
+            type: object
+            required: [risk_decile, n, mean_p]
+            properties: {risk_decile: {type: integer, description: 1 is the riskiest tenth}, n: {type: integer}, mean_p: {type: number}}
+        evaluation:
+          type: object
+          description: the held-out test of the model that scored the month
+          required: [test_months, rows, positives, ranking, pr_auc_interval, ece, baselines]
+          properties:
+            test_months: {type: array, items: {type: string}, description: months the model never saw in training}
+            rows: {type: integer, description: facilities in the test}
+            positives: {type: integer, description: those with a G to L citation in the 12 months after}
+            ranking:
+              type: object
+              required: [base_rate, pr_auc, precision_at_10, lift_at_10]
+              properties:
+                base_rate: {type: number}
+                pr_auc: {type: number}
+                precision_at_10: {type: number, description: the share of the riskiest tenth that had a G to L citation}
+                lift_at_10: {type: number, description: precision_at_10 over the base rate}
+            pr_auc_interval: {$ref: "#/components/schemas/Interval"}
+            ece: {type: number, description: expected calibration error}
+            baselines: {type: object, additionalProperties: {type: number}, description: "each simple rule's PR-AUC on the same months"}
     Ops:
       type: object
       required: [status, evaluation, gates]

@@ -52,9 +52,36 @@ export function listFacilities(params: URLSearchParams) {
   return { ...page, missing_ccns: ccns.filter((c) => !scored.has(c)) }
 }
 
+/** The signed-out page's aggregates, from the same recordings, as the API's public summary picks them
+ * (evidence/ops_view.public_evaluation). */
+export function publicSummary() {
+  const e = ops.evaluation
+  return {
+    data_as_of: dataAsOf,
+    scored_at: status.scored_at,
+    n_facilities: status.n_facilities,
+    deciles: overview.deciles,
+    evaluation: {
+      test_months: e.test_months,
+      rows: e.rows,
+      positives: e.positives,
+      ranking: {
+        base_rate: e.ranking.base_rate,
+        pr_auc: e.ranking.pr_auc,
+        precision_at_10: e.ranking.precision_at_10,
+        lift_at_10: e.ranking.lift_at_10,
+      },
+      pr_auc_interval: e.intervals.pr_auc,
+      ece: e.probability.ece,
+      baselines: e.baselines,
+    },
+  }
+}
+
 export async function fixtureFetch(input: RequestInfo | URL): Promise<Response> {
   const url = new URL(input instanceof Request ? input.url : String(input), "http://fixtures")
   const path = url.pathname
+  if (path === "/api/v1/public/summary") return json(publicSummary())
   if (path === "/api/v1/status") return json(status)
   if (path === "/api/v1/overview") return json(overview)
   if (path === "/api/v1/ops") return json(ops)

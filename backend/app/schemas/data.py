@@ -160,3 +160,40 @@ class Ops(BaseModel):
     status: dict[str, Any] = Field(description="monitor's status/latest.json as written")
     evaluation: dict[str, Any]
     gates: dict[str, Any] | None
+
+
+class Interval(BaseModel):
+    estimate: float
+    ci_low: float
+    ci_high: float
+
+
+class PublicRanking(BaseModel):
+    base_rate: float
+    pr_auc: float
+    precision_at_10: float = Field(
+        description="the share of the riskiest tenth that had a G to L citation"
+    )
+    lift_at_10: float = Field(description="precision_at_10 over the base rate")
+
+
+class PublicEvaluation(BaseModel):
+    """The held-out test as the signed-out page shows it (``evidence.ops_view.public_evaluation``)."""
+
+    test_months: list[str]
+    rows: int
+    positives: int
+    ranking: PublicRanking
+    pr_auc_interval: Interval
+    ece: float
+    baselines: dict[str, float] = Field(description="each simple rule's PR-AUC on the same months")
+
+
+class PublicSummary(BaseModel):
+    """``GET /api/v1/public/summary``: the month's aggregates for the signed-out page; no facility-level data."""
+
+    data_as_of: DataAsOf
+    scored_at: str
+    n_facilities: int
+    deciles: list[DecileCount]
+    evaluation: PublicEvaluation

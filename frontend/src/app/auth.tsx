@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 import { ApiError, setSession } from "@/api/client"
 import { useStatus } from "@/api/queries"
+import { Landing } from "@/features/landing/Landing"
 import { Wordmark } from "./Wordmark"
 
 /*
@@ -117,8 +118,10 @@ function AllowlistCheck({ children, signOut }: { children: ReactNode; signOut: (
   return children
 }
 
+/** Signed out: the landing page, with Google's button in its first screen and at its close. */
 function SignIn({ onToken }: { onToken: (token: string) => void }) {
-  const button = useRef<HTMLDivElement>(null)
+  const hero = useRef<HTMLDivElement>(null)
+  const close = useRef<HTMLDivElement>(null)
   const [failed, setFailed] = useState(!CLIENT_ID)
   useEffect(() => {
     if (!CLIENT_ID) return
@@ -127,9 +130,10 @@ function SignIn({ onToken }: { onToken: (token: string) => void }) {
     script.async = true
     script.onload = () => {
       const id = window.google?.accounts.id
-      if (!id || !button.current) return setFailed(true)
+      if (!id || !hero.current) return setFailed(true)
       id.initialize({ client_id: CLIENT_ID, callback: (r) => onToken(r.credential), auto_select: true })
-      id.renderButton(button.current, { theme: "outline", size: "large", text: "signin_with", width: 280 })
+      for (const el of [hero.current, close.current])
+        if (el) id.renderButton(el, { theme: "outline", size: "large", text: "signin_with", width: 280 })
       id.prompt()
     }
     script.onerror = () => setFailed(true)
@@ -137,20 +141,18 @@ function SignIn({ onToken }: { onToken: (token: string) => void }) {
     return () => script.remove()
   }, [onToken])
   return (
-    <Screen>
-      <h1 className="text-xl font-bold">Sign in</h1>
-      <p className="mt-2 text-muted">
-        Monthly risk of a serious CMS health citation for every U.S. nursing home, with the records behind each score.
-        Access is limited to approved accounts.
-      </p>
-      <div ref={button} className="mt-6 min-h-11" />
-      {failed && (
-        <p role="alert" className="mt-4 text-sm text-attn">
-          Google sign-in couldn't load{CLIENT_ID ? "" : " (no client ID is configured for this build)"}. Reload the page
-          to try again.
-        </p>
-      )}
-    </Screen>
+    <Landing
+      heroButton={hero}
+      closeButton={close}
+      signInProblem={
+        failed && (
+          <p role="alert" className="mt-3 text-sm text-attn">
+            Google sign-in couldn't load{CLIENT_ID ? "" : " (no client ID is configured for this build)"}. Reload the
+            page to try again.
+          </p>
+        )
+      }
+    />
   )
 }
 
