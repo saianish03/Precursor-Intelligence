@@ -1,7 +1,7 @@
 import { useState } from "react"
 import type { Schemas } from "@/api/client"
 import { useOpsReport } from "@/api/queries"
-import { AgentError, Cites, TemplateNote, Writing } from "@/components/agent"
+import { AgentError, AnswerText, Cites, TemplateNote, Writing } from "@/components/agent"
 import { Section } from "@/components/ui"
 import { cn, fmtMonth } from "@/lib/format"
 
@@ -81,12 +81,12 @@ function Report({ r }: { r: Schemas["OpsReport"] }) {
           evidence has no {r.missing.map((m) => MISSING[m]).join("; no ")}.
         </p>
       )}
-      <p className="font-serif text-sm leading-relaxed">{r.summary}</p>
+      <AnswerText text={r.summary} />
       <Cites ids={r.evidence_ids} label={chipLabel} />
       {r.sections.map((s) => (
         <section key={s.title} className="mt-4">
           <h3 className="text-sm font-bold">{s.title}</h3>
-          <p className="mt-1 font-serif text-sm leading-relaxed">{s.body}</p>
+          <AnswerText text={s.body} className="mt-1" />
           <Cites ids={s.evidence_ids} label={chipLabel} />
         </section>
       ))}

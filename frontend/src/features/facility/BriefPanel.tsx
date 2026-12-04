@@ -1,7 +1,7 @@
 import { useState } from "react"
 import type { Schemas } from "@/api/client"
 import { type QuestionType, useBrief } from "@/api/queries"
-import { AgentError, Cites, TemplateNote, Writing } from "@/components/agent"
+import { AgentError, AnswerText, Cites, TemplateNote, Writing } from "@/components/agent"
 import { shortId } from "@/components/evidence"
 import { Section } from "@/components/ui"
 import { cn, fmtMonth } from "@/lib/format"
@@ -80,11 +80,11 @@ function Brief({ b }: { b: Schemas["FacilityBrief"] }) {
   return (
     <article className="mt-4">
       {b.fallback && <TemplateNote />}
-      <p className="font-serif text-sm leading-relaxed">{b.summary}</p>
+      <AnswerText text={b.summary} />
       {b.sections.map((s) => (
         <section key={s.title} className="mt-4">
           <h3 className="text-sm font-bold">{s.title}</h3>
-          <p className="mt-1 font-serif text-sm leading-relaxed">{s.body}</p>
+          <AnswerText text={s.body} className="mt-1" />
           <Cites ids={s.evidence_ids} label={chipLabel} />
         </section>
       ))}

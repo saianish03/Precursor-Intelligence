@@ -102,3 +102,12 @@ export function Cites({ ids, label = shortId }: { ids: string[]; label?: (id: st
     </p>
   )
 }
+
+/** gpt-oss puts a narrow no-break space (U+202F) between a number and its word ("24 months", "scope G"); at this
+ * size it reads as no space at all, so the answer shows a normal one. */
+export const readable = (text: string) => text.replace(/\u202F/g, " ")
+
+/** One paragraph of an agent's prose, its own line breaks kept: an answer can be a list of "- " lines. */
+export function AnswerText({ text, className }: { text: string; className?: string }) {
+  return <p className={cn("font-serif text-sm leading-relaxed whitespace-pre-line", className)}>{readable(text)}</p>
+}
