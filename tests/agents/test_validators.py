@@ -433,6 +433,26 @@ def test_a_probability_or_percentile_within_its_rounding_passes(summary):
     assert b4(scored(summary)) == []
 
 
+def test_a_percentile_written_as_an_ordinal_may_round_down():
+    # #202: 145473's "99th" for 99.69 used its retry; the whole percentile below the value is how a reader says it
+    top = SCORE.model_copy(update={"risk_percentile": 99.69})
+    assert b4(scored("At the 99th percentile."), top) == []
+    assert b4(scored("At the 100th percentile."), top) == []  # rounding still passes
+    for summary, found in [
+        ("At the 98th percentile.", "98th"),  # below the whole number under it
+        (
+            "A percentile of 99.",
+            "99",
+        ),  # only an ordinal rounds down: a plain number keeps the 0.5 rounding
+    ]:
+        (problem,) = b4(scored(summary), top)
+        assert f'"{found}"' in problem, summary
+    # 335873's "5th" for 0.048 (a real slip) still fails
+    low = SCORE.model_copy(update={"risk_percentile": 0.048})
+    (problem,) = b4(scored("At the 5th percentile."), low)
+    assert '"5th"' in problem
+
+
 @pytest.mark.parametrize(
     ("summary", "found"),
     [
@@ -519,6 +539,25 @@ def test_dollars_and_counts_match_their_records():
     # three reasons cited: "3 drivers" is their count
     drivers = Brief(summary="It has 3 drivers.", evidence_ids=[r.evidence_id for r in RECORDS[1:]])
     assert b4(drivers) == []
+
+
+def test_the_cited_reasons_count_by_direction():
+    # #202: 145970 fell back on "5" with 5 :raises: and 3 :lowers: reasons cited; only their total (8) passed. Here two
+    # raise the score and one lowers it.
+    reasons = [r.evidence_id for r in RECORDS[1:]]
+    assert (
+        b4(Brief(summary="2 factors raise the score and 1 lowers it.", evidence_ids=reasons)) == []
+    )
+    (problem,) = b4(Brief(summary="4 factors raise the score.", evidence_ids=reasons))
+    assert '"4"' in problem
+    # only in a sentence about raising or lowering: elsewhere a raising count of 2 isn't "2 complaint surveys"
+    (problem,) = b4(Brief(summary="It had 2 complaint surveys.", evidence_ids=reasons))
+    assert '"2"' in problem
+    # only the reasons cited count: with one raising reason cited, "2 raise it" fails
+    (problem,) = b4(
+        Brief(summary="2 factors raise the score.", evidence_ids=[COMPLAINTS.evidence_id])
+    )
+    assert '"2"' in problem
 
 
 @pytest.mark.parametrize(

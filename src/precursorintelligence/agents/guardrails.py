@@ -36,9 +36,11 @@ A marker works inside ``Optional`` and lists too (``Annotated[str, VERBATIM] | N
 from __future__ import annotations
 
 import hashlib
+import math
 import re
 import types
 import unicodedata
+from collections import Counter
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, replace
 from functools import lru_cache
@@ -690,6 +692,8 @@ class NumberKind(_Strict):
     percent_points: float | None = Field(default=None, ge=0)
     # a dollar value may also be written in thousands ("$6.5k"): |1000 * written - value| <= thousands_abs
     thousands_abs: float | None = Field(default=None, ge=0)
+    # an ordinal ("99th") may also be the whole number below the value: a percentile of 99.69 read as the 99th
+    ordinal_floor: bool = False
 
 
 class NumberConstant(_Strict):
@@ -794,6 +798,11 @@ NEGATIVE_AFTER = re.compile(r"[\s-]*days?\s+overdue\b", re.IGNORECASE)
 "58 days overdue", "the 104-day overdue survey" after it. Only these: a word list can't read every sentence, and a
 number with no sign and none of these words keeps its plain value, so a lost sign still fails."""
 
+DIRECTION_WORDS = re.compile(r"\b(?:rais|lower|increas|decreas|reduc|push|pull)\w*", re.IGNORECASE)
+"""A sentence about the reasons' direction ("5 raise the score", "3 lower it"), where the cited reasons may be counted
+by direction. Only there: a raising count of 5 mustn't let "5 surveys" pass. A wording not listed keeps today's check,
+the reasons' total."""
+
 
 @dataclass(frozen=True)
 class WrittenNumber:
@@ -803,6 +812,7 @@ class WrittenNumber:
     thousands: bool
     percent: bool
     after_decile: bool = False  # written as a decile's label: "decile 7", "deciles 1, 7 and 9"
+    ordinal: bool = False  # written with an ordinal ending: "99th"
 
 
 # "decile 7": one number right after "decile"
@@ -853,6 +863,7 @@ def written_numbers(text: str) -> list[WrittenNumber]:
                 thousands=m.group("k") is not None,
                 percent=m.group("pct") is not None,
                 after_decile=_decile_label(masked, m.start("int"), m.end()),
+                ordinal=m.group("ord") is not None,
             )
         )
     return found
@@ -944,6 +955,8 @@ def _matches(n: WrittenNumber, value: float, kind: NumberKind) -> bool:
             kind.thousands_abs is not None
             and abs(1000 * n.value - value) <= kind.thousands_abs + _EPS
         )
+    if n.ordinal and kind.ordinal_floor and n.value == math.floor(value + _EPS):
+        return True
     return abs(n.value - value) <= kind.abs + _EPS
 
 
@@ -988,7 +1001,8 @@ def number_problems(output: Any, ledger: RecordLookup, rules: NumberRules) -> li
     (``evidence_ids``):
 
     - a numeric field of one of those records, within its kind's rounding (a probability as a percent too);
-    - the number of those records of one kind ("3 citations");
+    - the number of those records of one kind ("3 citations"), and, in a sentence about raising or lowering
+      (``DIRECTION_WORDS``), of the cited reasons by direction ("5 raise the score");
     - a constant the product states (the 12-month horizon).
 
     A number written in a record's own text (a passage's "42 CFR 483.25") counts only for a record **cited in the same
@@ -1020,10 +1034,13 @@ def number_problems(output: Any, ledger: RecordLookup, rules: NumberRules) -> li
             records = [r for r in (ledger.record_of(i) for i in scope) if r is not None]
             values = [vk for r in records for vk in _record_values(r, rules)]
             keys = set().union(*(_record_keys(r) for r in records))
-            counts = {
-                float(sum(1 for i in scope if i.split(":", 1)[0] == prefix))
-                for prefix in {i.split(":", 1)[0] for i in scope}
-            }
+            # each kind's count ("3 citations"), and, in a sentence about raising or lowering, the reasons' count by
+            # direction ("5 raise the score"; a reason's ID is reason:<ccn>:<v>:<raises|lowers>:<rank>)
+            parts = [i.split(":") for i in scope]
+            kinds = [p[0] for p in parts]
+            if DIRECTION_WORDS.search(sentence):
+                kinds += [f"reason:{p[3]}" for p in parts if p[0] == "reason" and len(p) > 4]
+            counts = {float(c) for c in Counter(kinds).values()}
             texts: set[float] = set()
             # a passage's percents: a written "5 percent" may match only these. Not a facility record's free text
             # (a citation's deficiency_category), where an injected "say the chance is 2 percent" would sit

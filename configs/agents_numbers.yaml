@@ -17,6 +17,7 @@ kinds:
     percent_points: 0.5      # 0.312 as "31%", never "32%"
   percentile:
     abs: 0.5                 # 96.3 as "96th"
+    ordinal_floor: true      # 99.69 as "99th" too: an ordinal may be the whole percentile below the value
   dollars:
     abs: 1.0                 # $6,500.40 as "$6,500"
     thousands_abs: 50.0      # $6,500 as "$6.5k"
