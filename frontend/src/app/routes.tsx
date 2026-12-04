@@ -4,6 +4,7 @@ import { FacilitiesPage } from "@/features/facilities/FacilitiesPage"
 import { FacilityPage } from "@/features/facility/FacilityPage"
 import { ModelPage } from "@/features/model/ModelPage"
 import { OverviewPage } from "@/features/overview/OverviewPage"
+import { RegulationsPage } from "@/features/regulations/RegulationsPage"
 import { Shell } from "./Shell"
 
 export const routes = [
@@ -15,6 +16,7 @@ export const routes = [
       { path: "/facilities", element: <FacilitiesPage /> },
       { path: "/facilities/:ccn", element: <FacilityPage /> },
       { path: "/model", element: <ModelPage /> },
+      { path: "/regulations", element: <RegulationsPage /> },
       { path: "*", element: <NotFound /> },
     ],
   },

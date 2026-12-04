@@ -1,8 +1,10 @@
 import { useContext, useRef, useState, type KeyboardEvent } from "react"
+import { Link } from "react-router"
 import type { Schemas } from "@/api/client"
 import { EvidenceChip, shortId, useEvidenceMark, useRecord } from "@/components/evidence"
 import { ExpandAll, Severity, severityLevel, td, th } from "@/components/ui"
 import { cn, fmtDate, fmtMoney, isHarm } from "@/lib/format"
+import { tagSearch } from "@/features/regulations/links"
 
 type Citation = Schemas["Citation"]
 const MONTHS = 36 // the evidence window (configs/agents.yaml evidence.citation_months), fixed on every facility
@@ -223,7 +225,10 @@ function CitationRow({ c }: { c: Citation }) {
     <tr {...rec}>
       <td className={`${td} whitespace-nowrap`}>{fmtDate(c.survey_date)}</td>
       <td className={td}>
-        <code>{c.ftag}</code>
+        <Link to={tagSearch(c.ftag)} className="text-link hover:underline">
+          <code>{c.ftag}</code>
+          <span className="sr-only">: what the requirements say</span>
+        </Link>
         <span className="block md:hidden">
           <EvidenceChip id={c.evidence_id} label={shortId(c.evidence_id)} preview={false} />
         </span>

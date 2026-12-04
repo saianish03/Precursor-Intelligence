@@ -1,0 +1,109 @@
+[
+ {
+  "evidence_ids": [
+   "passage:cms_tag:F0689:2021-01",
+   "passage:cms_tag:F0844:2021-01",
+   "passage:cms_tag:F0579:2021-01"
+  ],
+  "data_as_of": "2026-11",
+  "caveat": "Quotes are CMS's short deficiency-tag descriptions, not the full regulation text (42 CFR Part 483 and State Operations Manual Appendix PP). Check the full text before acting on them.",
+  "fallback": true,
+  "question": "What does F689 say about supervision to prevent accidents?",
+  "as_of": null,
+  "abstained": false,
+  "abstain_reason": null,
+  "quotes": [
+   {
+    "evidence_id": "passage:cms_tag:F0689:2021-01",
+    "text": "Ensure that a nursing home area is free from accident hazards and provides adequate supervision to prevent accidents."
+   },
+   {
+    "evidence_id": "passage:cms_tag:F0844:2021-01",
+    "text": "Follow rules about disclosure of ownership requirements and tell the state agency about changes in ownership and/or administrative personnel."
+   },
+   {
+    "evidence_id": "passage:cms_tag:F0579:2021-01",
+    "text": "Provide information about how to apply for and use Medicare and Medicaid benefits."
+   }
+  ],
+  "claims": [],
+  "corpus_version": "c1-a0def8de25a7",
+  "prompt_version": 1
+ },
+ {
+  "evidence_ids": [
+   "passage:cms_tag:F0880:2021-01",
+   "passage:cms_tag:F0945:2021-01",
+   "passage:cms_tag:F0882:2021-01"
+  ],
+  "data_as_of": "2026-11",
+  "caveat": "Quotes are CMS's short deficiency-tag descriptions, not the full regulation text (42 CFR Part 483 and State Operations Manual Appendix PP). Check the full text before acting on them.",
+  "fallback": true,
+  "question": "What does F0880 require for an infection prevention and control program?",
+  "as_of": null,
+  "abstained": false,
+  "abstain_reason": null,
+  "quotes": [
+   {
+    "evidence_id": "passage:cms_tag:F0880:2021-01",
+    "text": "Provide and implement an infection prevention and control program."
+   },
+   {
+    "evidence_id": "passage:cms_tag:F0945:2021-01",
+    "text": "Include as part of its infection prevention and control program, mandatory training that includes written standards, policies, and procedures for the program."
+   },
+   {
+    "evidence_id": "passage:cms_tag:F0882:2021-01",
+    "text": "Designate a qualified infection preventionist to be responsible for the infection prevent and control program in the nursing home."
+   }
+  ],
+  "claims": [],
+  "corpus_version": "c1-a0def8de25a7",
+  "prompt_version": 1
+ },
+ {
+  "evidence_ids": [
+   "passage:cms_tag:F0600:2021-01",
+   "passage:cms_tag:F0602:2021-01",
+   "passage:cms_tag:F0603:2021-01"
+  ],
+  "data_as_of": "2026-11",
+  "caveat": "Quotes are CMS's short deficiency-tag descriptions, not the full regulation text (42 CFR Part 483 and State Operations Manual Appendix PP). Check the full text before acting on them.",
+  "fallback": true,
+  "question": "A nursing home must protect each resident from abuse and neglect by anybody.",
+  "as_of": null,
+  "abstained": false,
+  "abstain_reason": null,
+  "quotes": [
+   {
+    "evidence_id": "passage:cms_tag:F0600:2021-01",
+    "text": "Protect each resident from all types of abuse such as physical, mental, sexual abuse, physical punishment, and neglect by anybody."
+   },
+   {
+    "evidence_id": "passage:cms_tag:F0602:2021-01",
+    "text": "Protect each resident from the wrongful use of the resident's belongings or money."
+   },
+   {
+    "evidence_id": "passage:cms_tag:F0603:2021-01",
+    "text": "Protect each resident from separation (from other residents, his/her room, or confinement to his/her room)."
+   }
+  ],
+  "claims": [],
+  "corpus_version": "c1-a0def8de25a7",
+  "prompt_version": 1
+ },
+ {
+  "evidence_ids": [],
+  "data_as_of": "2026-11",
+  "caveat": "Quotes are CMS's short deficiency-tag descriptions, not the full regulation text (42 CFR Part 483 and State Operations Manual Appendix PP). Check the full text before acting on them.",
+  "fallback": true,
+  "question": "What premium should we charge this facility?",
+  "as_of": null,
+  "abstained": true,
+  "abstain_reason": "The search found no passage in the CMS requirements that answers the question.",
+  "quotes": [],
+  "claims": [],
+  "corpus_version": "c1-a0def8de25a7",
+  "prompt_version": 1
+ }
+]
