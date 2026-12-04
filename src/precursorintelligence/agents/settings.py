@@ -48,6 +48,13 @@ class ModelCfg(_Strict):
 class AgentCfg(_Strict):
     max_tokens: int = Field(gt=0)
     temperature: float = Field(ge=0, le=2)
+    # json_schema's answer call only (#203); unset: max_tokens. That call's JSON is short, and gpt-oss can pad it with
+    # whitespace up to its limit, so a smaller cap ends a padded reply sooner
+    answer_max_tokens: int | None = Field(default=None, gt=0)
+
+    @property
+    def answer_cap(self) -> int:
+        return self.answer_max_tokens or self.max_tokens
 
 
 class LimitsCfg(_Strict):

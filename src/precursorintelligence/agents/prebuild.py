@@ -132,7 +132,7 @@ def run_limit(briefs: int, settings: AgentsSettings) -> int:
 
 def brief_max_cost_usd(settings: AgentsSettings) -> float:
     """The most one brief can cost: 1 + k runs (D4), each at most D4's input and output token limits, at the highest
-    listed price (§7: about $0.04 a run, so about $0.11 a brief)."""
+    listed price (§7: about $0.04 a run, so about $0.12 a brief)."""
     lim = settings.limits
     one_run = max(
         settings.cost_usd(m, lim.input_tokens_limit, lim.output_tokens_limit)
