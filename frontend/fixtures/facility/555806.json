@@ -1,9 +1,9 @@
 {
  "data_as_of": {
-  "v": "2026-10",
-  "score_month": "2026-10-01",
-  "model_version": 2,
-  "gold_run_id": "t25-gold-2"
+  "v": "2026-11",
+  "score_month": "2026-11-01",
+  "model_version": 3,
+  "gold_run_id": "asset_triggered__2026-12-03T22:08:58.760424+00:00_EJ0ShxQW"
  },
  "facility": {
   "ccn": "555806",
@@ -13,90 +13,90 @@
   "chain_id": "160",
   "chain_name": "CONTINUING LIFE",
   "beds": 94.0,
-  "p": 0.08830144474689985,
-  "risk_percentile": 9.995914476372056,
+  "p": 0.0792473076092012,
+  "risk_percentile": 7.778761664736734,
   "risk_decile": 10,
   "address": "1950 CALLE BARCELONA",
   "zip": "92009"
  },
  "score": {
-  "evidence_id": "score:555806:2026-10",
-  "p": 0.08830144474689985,
-  "risk_percentile": 9.995914476372056,
+  "evidence_id": "score:555806:2026-11",
+  "p": 0.0792473076092012,
+  "risk_percentile": 7.778761664736734,
   "risk_decile": 10
  },
  "reasons": [
   {
-   "evidence_id": "reason:555806:2026-10:raises:1",
+   "evidence_id": "reason:555806:2026-11:raises:1",
    "direction": "raises",
    "rank": 1,
    "feature": "days_since_last_gplus",
    "label": "days since the last harm-level (G–L) citation",
-   "feature_value": "1134",
-   "contribution_logodds": 0.05736540560502978
+   "feature_value": "1165",
+   "contribution_logodds": 0.04359527432536257
   },
   {
-   "evidence_id": "reason:555806:2026-10:raises:2",
+   "evidence_id": "reason:555806:2026-11:raises:2",
    "direction": "raises",
    "rank": 2,
    "feature": "days_since_last_std",
    "label": "days since the last standard health survey",
-   "feature_value": "377",
-   "contribution_logodds": 0.024972328760694856
+   "feature_value": "408",
+   "contribution_logodds": 0.027884150120449668
   },
   {
-   "evidence_id": "reason:555806:2026-10:raises:3",
+   "evidence_id": "reason:555806:2026-11:raises:3",
    "direction": "raises",
    "rank": 3,
    "feature": "days_to_std_due",
    "label": "days until the next standard survey is due (negative: overdue)",
-   "feature_value": "79",
-   "contribution_logodds": 0.01884724879713962
+   "feature_value": "48",
+   "contribution_logodds": 0.01921813801026679
   },
   {
-   "evidence_id": "reason:555806:2026-10:raises:4",
+   "evidence_id": "reason:555806:2026-11:raises:4",
    "direction": "raises",
    "rank": 4,
-   "feature": "occupancy",
-   "label": "occupancy (residents per certified bed)",
-   "feature_value": "58%",
-   "contribution_logodds": 0.012922393802173688
+   "feature": "qm_ls_hosp_per_1000",
+   "label": "long-stay hospitalizations per 1,000 resident days",
+   "feature_value": "2.18",
+   "contribution_logodds": 0.0133678118020025
   },
   {
-   "evidence_id": "reason:555806:2026-10:raises:5",
+   "evidence_id": "reason:555806:2026-11:raises:5",
    "direction": "raises",
    "rank": 5,
    "feature": "n_cat_abuse_24m",
    "label": "abuse, neglect and exploitation citations in the last 24 months",
    "feature_value": "1",
-   "contribution_logodds": 0.01228158520113876
+   "contribution_logodds": 0.011171246659251614
   },
   {
-   "evidence_id": "reason:555806:2026-10:lowers:1",
+   "evidence_id": "reason:555806:2026-11:lowers:1",
    "direction": "lowers",
    "rank": 1,
    "feature": "state",
    "label": "state",
    "feature_value": "CA",
-   "contribution_logodds": -0.3334977137044529
+   "contribution_logodds": -0.3248753520345598
   },
   {
-   "evidence_id": "reason:555806:2026-10:lowers:2",
+   "evidence_id": "reason:555806:2026-11:lowers:2",
    "direction": "lowers",
    "rank": 2,
    "feature": "n_complaint_surveys_cited_24m",
    "label": "complaint surveys with citations in the last 24 months",
-   "feature_value": "1",
-   "contribution_logodds": -0.1353224726924345
+   "feature_value": "0",
+   "contribution_logodds": -0.1406532845040762
   },
   {
-   "evidence_id": "reason:555806:2026-10:lowers:3",
+   "evidence_id": "reason:555806:2026-11:lowers:3",
    "direction": "lowers",
    "rank": 3,
    "feature": "state_gplus_rate_12m",
    "label": "share of the state's facilities with harm-level citations in the last 12 months",
    "feature_value": "16%",
-   "contribution_logodds": -0.09388746421183553
+   "contribution_logodds": -0.095392838005226
   }
  ],
  "citations": [
@@ -153,14 +153,14 @@
  ],
  "penalties": [],
  "chain": {
-  "evidence_id": "chain:160:2026-10",
+  "evidence_id": "chain:160:2026-11",
   "chain_id": "160",
   "n_facilities": 6,
   "beds": 408.0,
-  "expected_facilities_with_event": 0.5220404536210571,
-  "p_any_event": 0.4232892055469385,
-  "bed_weighted_mean_p": 0.09302173117341493,
-  "max_p": 0.15155060906355783,
+  "expected_facilities_with_event": 0.5246358733080225,
+  "p_any_event": 0.4246418473118594,
+  "bed_weighted_mean_p": 0.09250556622012206,
+  "max_p": 0.1514147202785575,
   "worst_ccn": "555515",
   "share_top_decile": 0.0
  }

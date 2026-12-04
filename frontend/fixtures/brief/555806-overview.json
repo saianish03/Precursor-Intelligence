@@ -1,14 +1,14 @@
 {
  "evidence_ids": [
-  "score:555806:2026-10",
-  "reason:555806:2026-10:raises:1",
-  "reason:555806:2026-10:raises:2",
-  "reason:555806:2026-10:raises:3",
-  "reason:555806:2026-10:raises:4",
-  "reason:555806:2026-10:raises:5",
-  "reason:555806:2026-10:lowers:1",
-  "reason:555806:2026-10:lowers:2",
-  "reason:555806:2026-10:lowers:3",
+  "score:555806:2026-11",
+  "reason:555806:2026-11:raises:1",
+  "reason:555806:2026-11:raises:2",
+  "reason:555806:2026-11:raises:3",
+  "reason:555806:2026-11:raises:4",
+  "reason:555806:2026-11:raises:5",
+  "reason:555806:2026-11:lowers:1",
+  "reason:555806:2026-11:lowers:2",
+  "reason:555806:2026-11:lowers:3",
   "citation:555806:2025-09-19:F0577",
   "citation:555806:2025-09-19:F0605",
   "citation:555806:2025-09-19:F0628",
@@ -20,52 +20,52 @@
  "ccn": "555806",
  "question_type": "overview",
  "risk": {
-  "p": 0.08830144474689985,
+  "p": 0.0792473076092012,
   "risk_decile": 10,
-  "risk_percentile": 9.995914476372056,
-  "evidence_id": "score:555806:2026-10"
+  "risk_percentile": 7.778761664736734,
+  "evidence_id": "score:555806:2026-11"
  },
- "summary": "In decile 10 of 10 this month, at the 10th percentile of facilities, with a 9% chance of a serious health citation within 12 months. Raises the risk: days since the last harm-level (G–L) citation (1134), days since the last standard health survey (377), days until the next standard survey is due (negative: overdue) (79).",
+ "summary": "In decile 10 of 10 this month, at the 8th percentile of facilities, with a 8% chance of a serious health citation within 12 months. Raises the risk: days since the last harm-level (G–L) citation (1165), days since the last standard health survey (408), days until the next standard survey is due (negative: overdue) (48).",
  "drivers": [
   {
    "label": "days since the last harm-level (G–L) citation",
    "direction": "raises",
-   "evidence_id": "reason:555806:2026-10:raises:1"
+   "evidence_id": "reason:555806:2026-11:raises:1"
   },
   {
    "label": "days since the last standard health survey",
    "direction": "raises",
-   "evidence_id": "reason:555806:2026-10:raises:2"
+   "evidence_id": "reason:555806:2026-11:raises:2"
   },
   {
    "label": "days until the next standard survey is due (negative: overdue)",
    "direction": "raises",
-   "evidence_id": "reason:555806:2026-10:raises:3"
+   "evidence_id": "reason:555806:2026-11:raises:3"
   },
   {
-   "label": "occupancy (residents per certified bed)",
+   "label": "long-stay hospitalizations per 1,000 resident days",
    "direction": "raises",
-   "evidence_id": "reason:555806:2026-10:raises:4"
+   "evidence_id": "reason:555806:2026-11:raises:4"
   },
   {
    "label": "abuse, neglect and exploitation citations in the last 24 months",
    "direction": "raises",
-   "evidence_id": "reason:555806:2026-10:raises:5"
+   "evidence_id": "reason:555806:2026-11:raises:5"
   },
   {
    "label": "state",
    "direction": "lowers",
-   "evidence_id": "reason:555806:2026-10:lowers:1"
+   "evidence_id": "reason:555806:2026-11:lowers:1"
   },
   {
    "label": "complaint surveys with citations in the last 24 months",
    "direction": "lowers",
-   "evidence_id": "reason:555806:2026-10:lowers:2"
+   "evidence_id": "reason:555806:2026-11:lowers:2"
   },
   {
    "label": "share of the state's facilities with harm-level citations in the last 12 months",
    "direction": "lowers",
-   "evidence_id": "reason:555806:2026-10:lowers:3"
+   "evidence_id": "reason:555806:2026-11:lowers:3"
   }
  ],
  "sections": [
@@ -89,17 +89,17 @@
    "title": "What to look at",
    "body": "Review the drivers that raise this facility's risk against its recent citations and penalties.",
    "evidence_ids": [
-    "score:555806:2026-10",
-    "reason:555806:2026-10:raises:1",
-    "reason:555806:2026-10:raises:2",
-    "reason:555806:2026-10:raises:3"
+    "score:555806:2026-11",
+    "reason:555806:2026-11:raises:1",
+    "reason:555806:2026-11:raises:2",
+    "reason:555806:2026-11:raises:3"
    ]
   }
  ],
  "data_as_of": {
-  "v": "2026-10",
-  "score_month": "2026-10-01",
-  "model_version": 2,
-  "gold_run_id": "t25-gold-2"
+  "v": "2026-11",
+  "score_month": "2026-11-01",
+  "model_version": 3,
+  "gold_run_id": "asset_triggered__2026-12-03T22:08:58.760424+00:00_EJ0ShxQW"
  }
 }

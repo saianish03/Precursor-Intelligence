@@ -1,9 +1,9 @@
 {
  "data_as_of": {
-  "v": "2026-10",
-  "score_month": "2026-10-01",
-  "model_version": 2,
-  "gold_run_id": "t25-gold-2"
+  "v": "2026-11",
+  "score_month": "2026-11-01",
+  "model_version": 3,
+  "gold_run_id": "asset_triggered__2026-12-03T22:08:58.760424+00:00_EJ0ShxQW"
  },
  "facility": {
   "ccn": "145427",
@@ -13,90 +13,90 @@
   "chain_id": null,
   "chain_name": null,
   "beds": 181.0,
-  "p": 0.9089427882894373,
-  "risk_percentile": 99.99319079395343,
+  "p": 0.9090031445278737,
+  "risk_percentile": 99.99318847489953,
   "risk_decile": 1,
   "address": "3523 WICKENHAUSER",
   "zip": "62002"
  },
  "score": {
-  "evidence_id": "score:145427:2026-10",
-  "p": 0.9089427882894373,
-  "risk_percentile": 99.99319079395343,
+  "evidence_id": "score:145427:2026-11",
+  "p": 0.9090031445278737,
+  "risk_percentile": 99.99318847489953,
   "risk_decile": 1
  },
  "reasons": [
   {
-   "evidence_id": "reason:145427:2026-10:raises:1",
+   "evidence_id": "reason:145427:2026-11:raises:1",
    "direction": "raises",
    "rank": 1,
    "feature": "state",
    "label": "state",
    "feature_value": "IL",
-   "contribution_logodds": 0.7328951170102586
+   "contribution_logodds": 0.7228735283378308
   },
   {
-   "evidence_id": "reason:145427:2026-10:raises:2",
+   "evidence_id": "reason:145427:2026-11:raises:2",
    "direction": "raises",
    "rank": 2,
    "feature": "n_complaint_surveys_cited_24m",
    "label": "complaint surveys with citations in the last 24 months",
-   "feature_value": "19",
-   "contribution_logodds": 0.43471540023614996
+   "feature_value": "18",
+   "contribution_logodds": 0.42409855299385013
   },
   {
-   "evidence_id": "reason:145427:2026-10:raises:3",
+   "evidence_id": "reason:145427:2026-11:raises:3",
    "direction": "raises",
    "rank": 3,
    "feature": "n_gplus_surveys_36m",
    "label": "surveys with harm-level (G–L) citations in the last 36 months",
-   "feature_value": "14",
-   "contribution_logodds": 0.3237070275260809
+   "feature_value": "13",
+   "contribution_logodds": 0.360943404351455
   },
   {
-   "evidence_id": "reason:145427:2026-10:raises:4",
+   "evidence_id": "reason:145427:2026-11:raises:4",
    "direction": "raises",
    "rank": 4,
    "feature": "certified_beds",
    "label": "certified beds",
    "feature_value": "181",
-   "contribution_logodds": 0.3104367023902642
+   "contribution_logodds": 0.3184708638524274
   },
   {
-   "evidence_id": "reason:145427:2026-10:raises:5",
+   "evidence_id": "reason:145427:2026-11:raises:5",
    "direction": "raises",
    "rank": 5,
    "feature": "state_gplus_rate_12m",
    "label": "share of the state's facilities with harm-level citations in the last 12 months",
-   "feature_value": "55%",
-   "contribution_logodds": 0.19150288638317728
+   "feature_value": "57%",
+   "contribution_logodds": 0.27078153358713064
   },
   {
-   "evidence_id": "reason:145427:2026-10:lowers:1",
+   "evidence_id": "reason:145427:2026-11:lowers:1",
    "direction": "lowers",
    "rank": 1,
    "feature": "qm_ls_depressive",
    "label": "long-stay residents with depressive symptoms (%)",
    "feature_value": "88.1%",
-   "contribution_logodds": -0.032275465566182084
+   "contribution_logodds": -0.06469455460201005
   },
   {
-   "evidence_id": "reason:145427:2026-10:lowers:2",
+   "evidence_id": "reason:145427:2026-11:lowers:2",
    "direction": "lowers",
    "rank": 2,
-   "feature": "weekend_gap",
-   "label": "weekday-minus-weekend gap in nurse hours per resident per day",
-   "feature_value": "0.93",
-   "contribution_logodds": -0.027772143856969418
-  },
-  {
-   "evidence_id": "reason:145427:2026-10:lowers:3",
-   "direction": "lowers",
-   "rank": 3,
    "feature": "max_fine_24m",
    "label": "largest single fine in the last 24 months ($)",
    "feature_value": "$189,280",
-   "contribution_logodds": -0.0274570626586653
+   "contribution_logodds": -0.03331228982870261
+  },
+  {
+   "evidence_id": "reason:145427:2026-11:lowers:3",
+   "direction": "lowers",
+   "rank": 3,
+   "feature": "weekend_gap",
+   "label": "weekday-minus-weekend gap in nurse hours per resident per day",
+   "feature_value": "0.93",
+   "contribution_logodds": -0.029680992339333787
   }
  ],
  "citations": [
@@ -889,46 +889,6 @@
    "is_standard": false,
    "is_complaint": true,
    "correction_date": "2023-12-17"
-  },
-  {
-   "evidence_id": "citation:145427:2023-10-03:F0600",
-   "survey_date": "2023-10-03",
-   "ftag": "F0600",
-   "deficiency_category": "Freedom from Abuse, Neglect, and Exploitation Deficiencies",
-   "scope_severity": "G",
-   "is_standard": false,
-   "is_complaint": true,
-   "correction_date": "2024-03-08"
-  },
-  {
-   "evidence_id": "citation:145427:2023-10-03:F0609",
-   "survey_date": "2023-10-03",
-   "ftag": "F0609",
-   "deficiency_category": "Freedom from Abuse, Neglect, and Exploitation Deficiencies",
-   "scope_severity": "D",
-   "is_standard": false,
-   "is_complaint": true,
-   "correction_date": "2024-01-19"
-  },
-  {
-   "evidence_id": "citation:145427:2023-10-03:F0725",
-   "survey_date": "2023-10-03",
-   "ftag": "F0725",
-   "deficiency_category": "Nursing and Physician Services Deficiencies",
-   "scope_severity": "F",
-   "is_standard": false,
-   "is_complaint": true,
-   "correction_date": "2023-10-06"
-  },
-  {
-   "evidence_id": "citation:145427:2023-10-03:F0921",
-   "survey_date": "2023-10-03",
-   "ftag": "F0921",
-   "deficiency_category": "Environmental Deficiencies",
-   "scope_severity": "E",
-   "is_standard": false,
-   "is_complaint": true,
-   "correction_date": "2023-10-10"
   }
  ],
  "penalties": [
@@ -936,7 +896,7 @@
    "evidence_id": "penalty:145427:2025-11-19:fine:1",
    "penalty_date": "2025-11-19",
    "penalty_type": "Fine",
-   "fine_amount": 14753.0,
+   "fine_amount": 14773.0,
    "payment_denial_start_date": null,
    "payment_denial_length_days": null
   },

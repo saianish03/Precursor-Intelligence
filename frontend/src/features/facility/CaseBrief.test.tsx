@@ -22,8 +22,8 @@ describe("the case in brief on the facility page", () => {
   it("puts a mark in the URL, and clearing takes it out again", async () => {
     const user = userEvent.setup()
     const { router } = renderAt("/facilities/145584")
-    await user.click(await screen.findByRole("button", { name: "chain:776:2026-10" }))
-    expect(router.state.location.hash).toBe(`#mark=${encodeURIComponent("chain:776:2026-10")}`)
+    await user.click(await screen.findByRole("button", { name: "chain:776:2026-11" }))
+    expect(router.state.location.hash).toBe(`#mark=${encodeURIComponent("chain:776:2026-11")}`)
     await user.click(screen.getByRole("button", { name: "Clear" }))
     expect(router.state.location.hash).toBe("")
   })
@@ -62,7 +62,7 @@ describe("the case in brief on the facility page", () => {
     expect(rows()).toBe(15)
     // every printed page's footer names the facility, the month and the model
     expect(document.querySelector("style[media=print]")?.textContent).toContain(
-      '"Palm Garden of Mattoon · CCN 145584 · data as of October 2026 · model v2 · A model estimate',
+      '"Palm Garden of Mattoon · CCN 145584 · data as of November 2026 · model v3 · A model estimate',
     )
     await user.click(within(await caseBlock()).getByRole("button", { name: "Print or save as PDF" }))
     expect(print).toHaveBeenCalledOnce()
