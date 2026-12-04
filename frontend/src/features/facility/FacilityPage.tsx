@@ -9,6 +9,7 @@ import { Bar, DecileMeter, ExpandAll, Section, td, useDocumentTitle, usePrinting
 import { chanceInWords, decileLabel, displayName, fmtInt, fmtMonth, fmtP, fmtPct, fmtSigned, titleCase } from "@/lib/format"
 import type { FromList } from "../facilities/FacilityTable"
 import { CitationStrip, CitationTable, PenaltyTable, SeverityGrid } from "./Citations"
+import { BriefPanel } from "./BriefPanel"
 import { CaseBrief } from "./CaseBrief"
 import { driverRecords, driverText, FIRST_CITED, type Cited } from "./driverRecords"
 
@@ -28,7 +29,7 @@ export function FacilityPage() {
   if (profile.isError) return <ErrorPanel error={profile.error} what="this facility" onRetry={() => profile.refetch()} />
   if (!profile.data) return <ProfileSkeleton />
   return (
-    // keyed by facility: stepping to the next one starts with no mark
+    // keyed by facility: stepping to the next one starts with no mark and no brief asked (a live Agent 1 run)
     <EvidenceProvider key={ccn} records={records}>
       <ExpandAll.Provider value={printing}>
         <Profile p={profile.data} />
@@ -95,10 +96,11 @@ function Profile({ p }: { p: Schemas["FacilityProfile"] }) {
       </header>
       {from && <Steps from={from} ccn={f.ccn} />}
 
-      {/* the case first in reading order (and on phones and paper); on wide screens it heads the right column */}
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-[auto_1fr]">
+      {/* reading order (phones and paper): the case, the evidence, then the AI's brief of it. On wide screens the
+          case and the brief head the right column */}
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-[auto_auto_1fr]">
         <CaseBrief p={p} className="lg:col-start-2 lg:row-start-1" />
-        <div className="grid min-w-0 content-start gap-8 lg:col-start-1 lg:row-span-2 lg:row-start-1">
+        <div className="grid min-w-0 content-start gap-8 lg:col-start-1 lg:row-span-3 lg:row-start-1">
           <Section title="What moves the score" note="contribution to the model's log-odds">
             <p className="mb-3 max-w-prose text-sm text-muted">
               Associations, not causes: the model learned them from past CMS data, so a factor can lower the estimate
@@ -115,7 +117,8 @@ function Profile({ p }: { p: Schemas["FacilityProfile"] }) {
             <PenaltyTable penalties={p.penalties} />
           </Section>
         </div>
-        <aside className="grid content-start gap-8 lg:sticky lg:top-4 lg:col-start-2 lg:row-start-2 lg:self-start">
+        <BriefPanel ccn={f.ccn} className="lg:col-start-2 lg:row-start-2" />
+        <aside className="grid content-start gap-8 lg:sticky lg:top-4 lg:col-start-2 lg:row-start-3 lg:self-start">
           <Section title="About this score">
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
               <dt className="text-muted">Month</dt>

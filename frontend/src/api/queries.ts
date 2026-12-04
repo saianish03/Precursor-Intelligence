@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
-import { api, ApiError, call } from "./client"
+import { api, ApiError, call, type Schemas } from "./client"
 
 // The data changes once a month, so a fetched answer stays fresh for the session.
 const monthly = { staleTime: 30 * 60 * 1000 }
@@ -42,6 +42,28 @@ export const useFacility = (ccn: string, enabled = true) =>
     enabled,
     ...monthly,
     retry,
+  })
+
+export type QuestionType = NonNullable<Schemas["BriefRequest"]["question_type"]>
+
+/**
+ * Agent 1's brief of one facility: fetched only once the reader asks (`question` set), since a brief that isn't
+ * pre-built is a live AI run against the daily cap. Never retried by itself: trying again is the reader's choice.
+ */
+export const useBrief = (ccn: string, question: QuestionType | null) =>
+  useQuery({
+    queryKey: ["brief", ccn, question],
+    queryFn: ({ signal }) =>
+      call(
+        api.POST("/api/v1/facilities/{ccn}/brief", {
+          params: { path: { ccn } },
+          body: { question_type: question ?? "overview" },
+          signal,
+        }),
+      ),
+    enabled: question !== null,
+    ...monthly,
+    retry: false,
   })
 
 export const useOps = () =>

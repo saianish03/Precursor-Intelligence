@@ -194,8 +194,8 @@ amber) are each kept to one meaning.
 **Prose Font (reserved):** Merriweather (with Georgia)
 
 **Character:** One sturdy government grotesque does all the UI and data work with tabular figures. Mono is set aside
-for codes the reader may copy. Merriweather is loaded and tokenised but not set on any element yet: it is reserved for
-agent prose and quoted regulation text, which arrive with the Investigation brief column.
+for codes the reader may copy. Merriweather is set only on agent prose (the Investigation brief's summary and
+sections) and, when they ship, quoted regulation text.
 
 ### Hierarchy
 - **Display** (700, 2.125rem, line-height 1): the facility's probability, in oxblood. One per page.
@@ -288,6 +288,17 @@ sentence with nothing to cite (an independent facility's chain) is left out, nev
 "from this month's records, no AI", and it is set in Public Sans: it is the record, and Merriweather stays for the AI's
 reading of it, which sits below when it ships. It heads the right column on wide screens and comes straight after the
 header on phones and on paper. A text button under it prints the page.
+
+### Investigation Brief
+Agent 1's reading of the records, under the Case in Brief on wide screens and after the evidence on phones and paper,
+titled "Investigation brief" with the note "AI, from this page's records". A question select (Overview, Recent
+citations in depth, Penalties in depth) and the one filled button, "Write the brief": it never runs on load, since a
+brief that isn't pre-built is a live run against the daily cap. Writing shows the elapsed seconds (not announced) and
+prose-shaped skeleton lines. The answer is the summary and its three sections in Merriweather, each section's records
+as chips, the first three then "n more", and a footer with the caveat, the question, the data month and the model
+version. A fallback answer carries an amber "Written by the fixed template" flag and says why. The daily cap (429) is
+an amber notice with when it lifts and no retry; any other failure is the error panel with "Try again". On paper it
+prints only once there is a brief.
 
 ### On Paper
 Printing (the button or Ctrl+P) draws every citation and every record a driver counts, hides the rail, the mark bar

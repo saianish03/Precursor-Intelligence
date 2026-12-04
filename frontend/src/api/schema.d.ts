@@ -166,6 +166,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/facilities/{ccn}/brief": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Agent 1's brief on why one facility is risky, an AI answer (K3)
+         * @description Agent 1 reads the facility's records and writes a summary and three sections, each with the records it rests on. An overview L11 pre-built (the month's riskiest and the demo book) comes back at once; a new brief takes 40 to 60 s. fallback true marks a brief the fixed template wrote from the records, because the model's answer didn't pass the checks. 404 for a CCN not scored this month (before any model call), 429 past the daily cap of AI answers, 503 when the evidence or the cap can't be read. No body is an overview.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    ccn: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["BriefRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FacilityBrief"];
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ops": {
         parameters: {
             query?: never;
@@ -422,6 +468,43 @@ export interface components {
             /** @description last 36 months */
             penalties: components["schemas"]["Penalty"][];
             chain: components["schemas"]["Chain"] | null;
+        };
+        BriefRequest: {
+            /**
+             * @description overview covers everything evenly; citations and penalties give that section more depth
+             * @default overview
+             * @enum {string}
+             */
+            question_type: "overview" | "citations" | "penalties";
+        };
+        /** @description Agent 1's answer. risk and drivers are copied from the facility's score and reason records; summary and sections are written by the model, or by a fixed template when fallback is true. */
+        FacilityBrief: {
+            ccn: string;
+            /** @enum {string} */
+            question_type: "overview" | "citations" | "penalties";
+            /** @description copied from the facility's score record */
+            risk: null | {
+                p: number;
+                /** @description 1 is the riskiest tenth of the month */
+                risk_decile: number;
+                risk_percentile: number;
+                evidence_id: string;
+            };
+            summary: string;
+            drivers: {
+                /** @description the reason record's own wording, copied from it */
+                label: string;
+                /** @enum {string} */
+                direction: "raises" | "lowers";
+                evidence_id: string;
+            }[];
+            /** @description "Recent citations", "Penalties" and "What to look at", in that order, each with the records it rests on */
+            sections: components["schemas"]["Section"][];
+            evidence_ids: string[];
+            data_as_of: components["schemas"]["DataAsOf"];
+            caveat: string;
+            /** @description true when the fixed template wrote the brief from the records (B9) */
+            fallback: boolean;
         };
         EvidenceSearchRequest: {
             /** @description the question or claim, 1-500 characters after trimming */

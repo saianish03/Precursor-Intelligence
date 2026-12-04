@@ -37,4 +37,17 @@ describe("the fixture list follows the API contract", () => {
     expect(res.status).toBe(404)
     expect((await res.json()).error.code).toBe("not_found")
   })
+  it("answers a brief by its question, an overview with no body, and refuses a question off the list", async () => {
+    const brief = (ccn: string, body?: unknown) =>
+      fixtureFetch(
+        new Request(`http://fixtures/api/v1/facilities/${ccn}/brief`, {
+          method: "POST",
+          body: body === undefined ? undefined : JSON.stringify(body),
+        }),
+      )
+    expect((await (await brief("145584", { question_type: "penalties" })).json()).question_type).toBe("penalties")
+    expect((await (await brief("145584")).json()).question_type).toBe("overview")
+    expect((await brief("145584", { question_type: "drivers" })).status).toBe(400)
+    expect((await brief("ZZZZZZ")).status).toBe(404)
+  })
 })
