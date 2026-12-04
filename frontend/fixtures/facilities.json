@@ -6000,6 +6000,114 @@
    "p": 0.6103835371219307,
    "risk_percentile": 96.60104897486548,
    "risk_decile": 1
+  },
+  {
+   "ccn": "455727",
+   "name": "Park Village Healthcare and Rehabilitation",
+   "city": "DESOTO",
+   "state": "TX",
+   "chain_id": "507",
+   "chain_name": "THE ENSIGN GROUP",
+   "beds": 148.0,
+   "p": 0.5924384222819212,
+   "risk_percentile": 96.15829984333492,
+   "risk_decile": 1
+  },
+  {
+   "ccn": "435137",
+   "name": "Good Samaritan Society - Wagner",
+   "city": "WAGNER",
+   "state": "SD",
+   "chain_id": "726",
+   "chain_name": "GOOD SAMARITAN SOCIETY",
+   "beds": 50.0,
+   "p": 0.37691951048447875,
+   "risk_percentile": 82.33090388938083,
+   "risk_decile": 2
+  },
+  {
+   "ccn": "395552",
+   "name": "BETHLEN HM OF THE HUNGARIAN RF OF AMERICA",
+   "city": "LIGONIER",
+   "state": "PA",
+   "chain_id": "573",
+   "chain_name": "CONCORDIA LUTHERAN MINISTRIES",
+   "beds": 76.0,
+   "p": 0.2958970720844995,
+   "risk_percentile": 70.49247326476399,
+   "risk_decile": 3
+  },
+  {
+   "ccn": "555765",
+   "name": "THE HILLS POST ACUTE",
+   "city": "SANTA ANA",
+   "state": "CA",
+   "chain_id": "507",
+   "chain_name": "THE ENSIGN GROUP",
+   "beds": 174.0,
+   "p": 0.21526852169014207,
+   "risk_percentile": 53.10264968326408,
+   "risk_decile": 5
+  },
+  {
+   "ccn": "155053",
+   "name": "WATERS OF RUSHVILLE SKILLED NURSING FACILITY, THE",
+   "city": "RUSHVILLE",
+   "state": "IN",
+   "chain_id": "763",
+   "chain_name": "INFINITY HEALTHCARE CONSULTING",
+   "beds": 98.0,
+   "p": 0.20516581861107835,
+   "risk_percentile": 50.153259314760575,
+   "risk_decile": 5
+  },
+  {
+   "ccn": "155343",
+   "name": "LIFE CARE CENTER OF LAGRANGE",
+   "city": "LAGRANGE",
+   "state": "IN",
+   "chain_id": "311",
+   "chain_name": "LIFE CARE CENTERS OF AMERICA",
+   "beds": 87.0,
+   "p": 0.12850669055937614,
+   "risk_percentile": 24.289898508276003,
+   "risk_decile": 8
+  },
+  {
+   "ccn": "155348",
+   "name": "PARKVIEW CARE CENTER",
+   "city": "EVANSVILLE",
+   "state": "IN",
+   "chain_id": "311",
+   "chain_name": "LIFE CARE CENTERS OF AMERICA",
+   "beds": 99.0,
+   "p": 0.11233852512575451,
+   "risk_percentile": 18.57502894898168,
+   "risk_decile": 9
+  },
+  {
+   "ccn": "185258",
+   "name": "Lake Way Rehabilitation and Healthcare Center",
+   "city": "Benton",
+   "state": "KY",
+   "chain_id": "614",
+   "chain_name": "VENZA CARE MANAGEMENT",
+   "beds": 96.0,
+   "p": 0.06218557721868908,
+   "risk_percentile": 3.5760506777467476,
+   "risk_decile": 10
+  },
+  {
+   "ccn": "335873",
+   "name": "Helen Hayes Hospital T C U",
+   "city": "West Haverstraw",
+   "state": "NY",
+   "chain_id": "489",
+   "chain_name": "STATE OF NEW YORK COMPTROLLER'S OFFICE",
+   "beds": 24.0,
+   "p": 0.01876504611358449,
+   "risk_percentile": 0.04768067570328997,
+   "risk_decile": 10
   }
  ]
 }

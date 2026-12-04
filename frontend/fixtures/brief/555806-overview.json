@@ -20,9 +20,9 @@
  "ccn": "555806",
  "question_type": "overview",
  "risk": {
-  "p": 0.0792473076092012,
+  "p": 0.079247307609,
   "risk_decile": 10,
-  "risk_percentile": 7.778761664736734,
+  "risk_percentile": 7.778761664737,
   "evidence_id": "score:555806:2026-11"
  },
  "summary": "In decile 10 of 10 this month, at the 8th percentile of facilities, with a 8% chance of a serious health citation within 12 months. Raises the risk: days since the last harm-level (G–L) citation (1165), days since the last standard health survey (408), days until the next standard survey is due (negative: overdue) (48).",

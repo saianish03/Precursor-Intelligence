@@ -50,7 +50,7 @@ export function listFacilities(params: URLSearchParams) {
   const page: { items: Row[]; total: number; offset: number; limit: number; data_as_of: typeof dataAsOf; missing_ccns?: string[] } =
     { items: rows.slice(offset, offset + limit), total: rows.length, offset, limit, data_as_of: dataAsOf }
   if (!ccns) return page
-  // shortcut: the recordings hold the 500 riskiest, so any other CCN reads as not scored here
+  // shortcut: the recordings hold the 500 riskiest and the demo book, so any other CCN reads as not scored here
   const scored = new Set(facilities.items.map((r) => r.ccn))
   return { ...page, missing_ccns: ccns.filter((c) => !scored.has(c)) }
 }
