@@ -45,6 +45,14 @@ describe("accessibility on recorded data", () => {
     )
   })
 
+  it("keeps a section that is a cited record a level-2 heading, with its title and note", async () => {
+    renderAt("/model")
+    const card = await screen.findByRole("region", { name: "How well it ranks and calibrates" })
+    const heading = within(card).getByRole("heading", { level: 2 })
+    expect(heading).toHaveAttribute("id", "rec-ops_card_2026-11")
+    expect(heading).toHaveTextContent(/^How well it ranks and calibrates held-out month /)
+  })
+
   it("captions the chain table", async () => {
     renderAt("/facilities/145584")
     expect(await screen.findByRole("table", { name: "Chain Pointe Management this month" })).toBeInTheDocument()

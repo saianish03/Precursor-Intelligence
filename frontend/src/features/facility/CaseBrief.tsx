@@ -4,7 +4,7 @@ import type { Schemas } from "@/api/client"
 import { EvidenceChip } from "@/components/evidence"
 import { Section } from "@/components/ui"
 import { caseBrief, type Clause } from "./caseSentences"
-import { FIRST_CITED } from "./driverRecords"
+import { firstCited } from "./driverRecords"
 
 /**
  * The facility's case in a few cited sentences, from this month's records and nothing else (no AI). It is the record
@@ -46,7 +46,7 @@ export function CaseBrief({ p, className }: { p: Schemas["FacilityProfile"]; cla
 function ClauseText({ c }: { c: Clause }) {
   const [all, setAll] = useState(false)
   // not expanded for print: the drivers section below prints every record, and here 27 dates would bury the sentence
-  const cites = all ? c.cites : c.cites.slice(0, FIRST_CITED)
+  const cites = firstCited(c.cites, all)
   return (
     <>
       {c.text}

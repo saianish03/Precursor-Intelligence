@@ -43,8 +43,9 @@ uv run --extra pipeline --extra agents python scripts/record_ui_fixtures.py --ro
 The list holds the 500 riskiest facilities, and the full profiles are the three riskiest, one in the 5th tenth, one in
 the least risky tenth, one with no chain, and the three the tests read by CCN (145938, 445331, 555806). The model page's status, evaluation and gates come from the current
 `build-evidence` build (`agents/evidence/_current.json`), the same files the API serves; the month must match it.
-Agent 1's briefs (`brief/<ccn>-<question type>.json`, for every profile) are the fallback template's over that same
-build, recorded through the agent runner with no model call, so `fallback` is true in each.
+Agent 1's briefs (`brief/<ccn>-<question type>.json`, for every profile) and Agent 3's model report
+(`ops_report.json`) are the fallback templates' over that same build, recorded through the agent runner with no model
+call, so `fallback` is true in each.
 
 ## Design
 The product brief is `PRODUCT.md` at the repo root; the visual direction ("The Register": every claim ends in a

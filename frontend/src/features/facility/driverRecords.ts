@@ -11,8 +11,8 @@ type Citation = Schemas["Citation"]
  */
 export type Cited = { id: string; label: string; summary: string }
 
-/** A driver or a sentence shows this many of its records, then "n more": one driver can count 19 surveys. */
-export const FIRST_CITED = 3
+// a driver or a sentence shows as many records as an agent answer before "n more"
+export { firstCited } from "@/components/agent"
 
 const ABUSE = "Freedom from Abuse, Neglect, and Exploitation Deficiencies"
 const DAY_MS = 86_400_000
