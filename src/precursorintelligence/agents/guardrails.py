@@ -1116,6 +1116,21 @@ def direction_problems(output: Any, ledger: RecordLookup, words: DirectionWords)
         label = getattr(record, "label", None)
         if sign is not None and isinstance(label, str):
             cited[evidence_id] = (sign, label)
+    return problems + text_direction_problems(output, cited, words)
+
+
+def text_direction_problems(
+    output: Any,
+    cited: Mapping[str, tuple[Literal["raises", "lowers"], str]],
+    words: DirectionWords,
+    *,
+    source: str = "it",
+) -> list[str]:
+    """B5's free-text rule (``direction_problems``) for drivers given as ``{evidence ID: (direction, label)}``: a
+    sentence that names exactly one of them, by ID or by a label of two words or more, and uses direction words of
+    one kind only must use the driver's. ``source`` names where the direction comes from in the message ("it": the
+    reason record's SHAP sign; Agent 4 passes "its brief says it", for a cited brief's drivers)."""
+    problems: list[str] = []
     if not cited:
         return problems
     raises, lowers, negations = (
@@ -1144,7 +1159,7 @@ def direction_problems(output: Any, ledger: RecordLookup, words: DirectionWords)
             match = up if said == "raises" else down
             if said is not None and said != sign and match is not None:
                 problems.append(
-                    f'{path} says "{match.group(0)}" about {label!r} ({evidence_id}), but it {sign} the risk'
+                    f'{path} says "{match.group(0)}" about {label!r} ({evidence_id}), but {source} {sign} the risk'
                 )
     return problems
 

@@ -35,9 +35,13 @@ class CacheKey:
     corpus_version: str | None
     guardrails_sha: str
     query_expansion_sha: str | None
+    # an agent's own further parts (``AgentDefinition.cache_extra``: Agent 4's, the prompt and rules of Agent 1 and
+    # its top_n); None for every other agent, and then left out of the parts, so their keys are the ones they had
+    extra: Mapping[str, Any] | None = None
 
     def parts(self) -> dict[str, Any]:
-        return {
+        extra = {} if self.extra is None else {"extra": dict(self.extra)}
+        return extra | {
             "agent": self.agent,
             "prompt_version": self.prompt_version,
             "model": self.model,

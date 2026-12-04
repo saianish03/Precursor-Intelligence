@@ -6,6 +6,9 @@ published. It refuses (``MlInputError``, exit 2) unless the month's scores match
 records them as published, so the agents never serve an unpublished month. From the month's files it writes:
 
 - ``facility_scores``, ``facility_reasons``, ``chain_scores``: from ``scores/v=YYYY-MM/``, ``p_<label>`` renamed ``p``;
+  ``facility_scores`` also carries ``p_prev``, each facility's score published for the month before (``prev_v`` in
+  the manifest), when that month's scores are published under the same label by the same model version: Agent 4's
+  top movers (H1). Null for a facility that month didn't score, and every row when there is no such month;
 - ``facilities``: each scored facility's name, address, city, zip and chain name from silver
   ``provider_identity_by_vintage`` and its certified beds from ``provider_by_vintage``, both of vintage ``v``; for
   the API's facility pages only;
@@ -144,6 +147,40 @@ def _score_tables(store: ObjectStore, scores: ScoresManifest) -> dict[str, pl.Da
     }
 
 
+def _previous_scores(
+    store: ObjectStore, meta: MetadataStore, ml_cfg: MlConfig, current: ScoresManifest
+) -> tuple[str | None, pl.DataFrame]:
+    """The month before ``current``'s and its published ``p`` per facility (``ccn``, ``p_prev``), when it can be
+    compared with this month's; else no month and no rows. Only a published month counts (what an insurer was shown),
+    only the same label (another label's probability is of another event) and the same model version (another
+    model's would mix its change into the risk's, as the month after a promotion). A previous month that fails its
+    checks gives no movers and never stops this month being built."""
+    cutoff = date(int(current.v[:4]), int(current.v[5:7]), 1)
+    prev = _months_before(cutoff, 1).strftime("%Y-%m")
+    empty = pl.DataFrame(schema={"ccn": pl.String, "p_prev": pl.Float64})
+    directory = scores_dir(ml_cfg, prev)
+    if not store.exists(f"{directory}{SCORES_MANIFEST}"):
+        return None, empty
+    try:
+        scores = verify_scores(store, directory)
+        _require_published(meta, scores)
+        if (
+            scores.v != prev
+            or scores.label != current.label
+            or scores.model_version != current.model_version
+        ):
+            return None, empty
+        facility = pl.read_parquet(io.BytesIO(_read(store, scores.files["facility_scores"])))
+        p_col = f"p_{current.label}"
+        if p_col not in facility.columns or facility.schema.get("ccn") != pl.String:
+            return None, empty
+        prev_p = facility.select("ccn", pl.col(p_col).cast(pl.Float64).alias("p_prev"))
+    except (MlInputError, KeyError, OSError, pl.exceptions.PolarsError) as exc:
+        log.warning("build-evidence %s: no previous scores from %s: %s", current.v, prev, exc)
+        return None, empty
+    return prev, prev_p.unique("ccn", keep="none")  # a CCN listed twice has no one previous score
+
+
 def _windowed(
     silver: SilverReader, name: str, v: str, months: int, scored: pl.Series
 ) -> pl.DataFrame:
@@ -274,6 +311,10 @@ def run_build_evidence(
     _require_published(meta, scores)
 
     tables = _score_tables(store, scores)
+    prev_v, prev = _previous_scores(store, meta, ml_cfg, scores)
+    tables["facility_scores"] = tables["facility_scores"].join(
+        prev, on="ccn", how="left", maintain_order="left"
+    )
     scored = tables["facility_scores"]["ccn"]
     silver = SilverReader(store, [v])
     tables["facilities"] = _facilities(silver, v, scored)
@@ -304,6 +345,7 @@ def run_build_evidence(
         candidate=scores.candidate,
         scored_at=scores.scored_at,
         stale_refresh=scores.stale_refresh,
+        prev_v=prev_v,
         built_at=built_at,
         files=files,
         rows={name: df.height for name, df in tables.items()},

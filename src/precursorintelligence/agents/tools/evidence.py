@@ -118,6 +118,25 @@ class Chain(Record):
     model_version: int
 
 
+class Mover(BaseModel):
+    """A facility of the book whose estimated probability rose since the previous month: ``p_change`` is
+    ``p - p_prev``, worked out here so the number an answer states is a record's (B4)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    ccn: str
+    p: float
+    p_prev: float
+    p_change: float
+    evidence_id: str  # its score record
+
+
+MAX_MOVERS = 5
+"""The book's facilities ``portfolio_stats`` lists as top movers, the largest rises first."""
+MIN_MOVER_CHANGE = 0.01
+"""A rise smaller than this (1 percentage point) isn't a mover: "from 30% to 30%" tells an insurer nothing."""
+
+
 class PortfolioStats(Record):
     n_requested: int
     n_scored: int
@@ -131,6 +150,10 @@ class PortfolioStats(Record):
         str, int
     ]  # facilities per chain, most first; unchained facilities are left out
     top: list[FacilityScore]  # the highest p first
+    prev_v: str | None = (
+        None  # the month the movers are measured from; None when the evidence has none
+    )
+    movers: list[Mover] = []  # the largest rises in p since prev_v, at most MAX_MOVERS
 
 
 def _fields(model: type[Record], row: dict[str, Any]) -> dict[str, Any]:
@@ -168,6 +191,7 @@ class EvidenceTools:
         self._timeout_s = timeout_s
         m = source.manifest
         self._v, self._gold_run_id = m.v, m.gold_run_id
+        self._prev_v = m.prev_v
 
     @property
     def v(self) -> str:
@@ -306,6 +330,17 @@ class EvidenceTools:
             .sort(["len", "chain_id"], descending=[True, False])
         )
         top = scores.sort(["p", "ccn"], descending=[True, False]).head(top_n)
+        movers = (
+            scores.filter(
+                pl.col("p_prev").is_not_null()
+                & (pl.col("p") - pl.col("p_prev") >= MIN_MOVER_CHANGE - 1e-12)
+            )
+            .with_columns(p_change=pl.col("p") - pl.col("p_prev"))
+            .sort(["p_change", "ccn"], descending=[True, False])
+            .head(MAX_MOVERS)
+            if "p_prev" in scores.columns
+            else scores.clear()
+        )
         digest = hashlib.sha256(f"{','.join(book)}|{top_n}".encode()).hexdigest()[:12]
         return PortfolioStats(
             n_requested=len(book),
@@ -318,5 +353,16 @@ class EvidenceTools:
             state_counts=dict(states.iter_rows()),
             chain_counts=dict(chains.iter_rows()),
             top=[self._score_record(r) for r in top.iter_rows(named=True)],
+            prev_v=self._prev_v,
+            movers=[
+                Mover(
+                    ccn=r["ccn"],
+                    p=r["p"],
+                    p_prev=r["p_prev"],
+                    p_change=r["p_change"],
+                    evidence_id=f"score:{r['ccn']}:{self._v}",
+                )
+                for r in movers.iter_rows(named=True)
+            ],
             **self._stamp(f"portfolio:{self._v}:{digest}"),
         )

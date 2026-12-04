@@ -4,11 +4,12 @@ and moves the pointer last."""
 import hashlib
 import json
 from datetime import date
+from typing import Any
 
 import polars as pl
 import pytest
 from evidence_fakes import parquet
-from month_fakes import CCNS, GATE_RUN, GOLD, VERSION, V
+from month_fakes import CCNS, GATE_RUN, GOLD, SCORE_RUN, VERSION, V, write_scores
 
 from precursorintelligence.agents.tools.source import ParquetEvidenceSource
 from precursorintelligence.common.config import ConfigError, load_agents_config
@@ -123,6 +124,83 @@ def test_unpublished_scores_are_refused_and_nothing_is_written(month):
     with pytest.raises(MlInputError, match="no published scores"):
         build(month)
     assert month.store.list(PREFIX) == []
+
+
+def _publish(month, v):
+    month.meta.append(
+        "ml_runs", [{"ml_run_id": SCORE_RUN, "action": "score", "v": v, "scores_published": True}]
+    )
+
+
+def test_each_facility_carries_its_previous_months_published_score(month):
+    # the top movers (H1): p_prev is the score published for the month before, from the same label
+    write_scores(month.store, "2026-09", p=[0.3, 0.15, 0.2])
+    _publish(month, "2026-09")
+    build(month)
+    source = ParquetEvidenceSource.open(month.store, PREFIX)
+    assert source.manifest.prev_v == "2026-09"
+    rows = source.rows("facility_scores", "ccn", CCNS).sort("ccn")
+    assert dict(zip(rows["ccn"], rows["p_prev"], strict=True)) == {
+        "015009": 0.3,
+        "01A193": 0.15,
+        "450123": 0.2,
+    }
+
+
+def test_a_facility_the_previous_month_didnt_score_has_no_previous_score(month):
+    write_scores(month.store, "2026-09", p=[0.3, 0.15], ccns=["015009", "01A193"])
+    _publish(month, "2026-09")
+    build(month)
+    rows = ParquetEvidenceSource.open(month.store, PREFIX).rows("facility_scores", "ccn", CCNS)
+    assert dict(zip(rows["ccn"], rows["p_prev"], strict=True))["450123"] is None
+
+
+@pytest.mark.parametrize(
+    "previous",
+    [
+        "another label",
+        "another model version",
+        "a manifest that fails its checks",
+        "CCNs that aren't text",
+    ],
+)
+def test_a_previous_month_that_cant_be_compared_gives_no_previous_score_and_never_stops_the_build(
+    month, previous
+):
+    # another label's probability is of another event; another model's mixes the model's change into the risk's;
+    # a broken previous month mustn't stop this month being served
+    if previous == "another label":
+        write_scores(month.store, "2026-09", p=[0.3, 0.15, 0.2], label="g6")
+    elif previous == "another model version":
+        write_scores(month.store, "2026-09", p=[0.3, 0.15, 0.2], model_version=VERSION - 1)
+    elif previous == "CCNs that aren't text":
+        # passes its checks, then can't be joined to this month's
+        ints: list[Any] = [15009, 1193, 450123]
+        write_scores(month.store, "2026-09", p=[0.3, 0.15, 0.2], ccns=ints)
+    else:
+        write_scores(month.store, "2026-09", p=[0.3, 0.15, 0.2])
+        month.store.put_bytes(
+            "scores/v=2026-09/facility_scores.parquet", b"not parquet", overwrite=True
+        )
+    _publish(month, "2026-09")
+    build(month)
+    source = ParquetEvidenceSource.open(month.store, PREFIX)
+    assert source.manifest.prev_v is None
+    assert source.rows("facility_scores", "ccn", CCNS)["p_prev"].null_count() == len(CCNS)
+
+
+def test_the_month_before_january_is_the_previous_december():
+    from precursorintelligence.evidence.build import _months_before
+
+    assert _months_before(date(2026, 1, 1), 1) == date(2025, 12, 1)
+
+
+def test_without_a_published_previous_month_there_is_no_previous_score(month):
+    write_scores(month.store, "2026-09", p=[0.3, 0.15, 0.2])  # scored, never published
+    build(month)
+    source = ParquetEvidenceSource.open(month.store, PREFIX)
+    assert source.manifest.prev_v is None
+    assert source.rows("facility_scores", "ccn", CCNS)["p_prev"].null_count() == len(CCNS)
 
 
 def test_without_a_month_it_builds_the_newest_published_one(month):

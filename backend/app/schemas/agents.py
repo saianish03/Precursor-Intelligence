@@ -7,7 +7,7 @@ body with every field visible, and ``data_as_of`` as the full data-version objec
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -21,6 +21,13 @@ from precursorintelligence.agents.model_ops import (
     OpsReport,
 )
 from precursorintelligence.agents.outputs import Section
+from precursorintelligence.agents.portfolio_briefing import (
+    BookFacts,
+    ChainFact,
+    ExecutiveBrief,
+    TopFacility,
+)
+from precursorintelligence.agents.tools.evidence import Mover
 
 from .data import DataAsOf
 
@@ -91,6 +98,49 @@ class FacilityBrief(BaseModel):
 
     @classmethod
     def of(cls, brief: InvestigationBrief, data_as_of: DataAsOf) -> FacilityBrief:
+        return cls.model_validate(
+            {**brief.model_dump(exclude={"data_as_of"}), "data_as_of": data_as_of.model_dump()}
+        )
+
+
+class PortfolioRequest(BaseModel):
+    """An insurer's book: CCNs, 1 to ``inputs.portfolio_max_ccns`` (500). Each is checked and repeats count once; a
+    malformed one, an empty book or one too long is a 400 before any model call."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # a hard bound on the request itself, far above the book limit (checked by Agent 4's input, B1), so a huge body
+    # is refused before every item is read
+    ccns: list[Annotated[str, Field(max_length=16)]] = Field(min_length=1, max_length=5000)
+
+
+class PortfolioBrief(BaseModel):
+    """``POST /api/v1/portfolio/brief`` (K3, H3): Agent 4's ``ExecutiveBrief``. The facts (``book``, ``chains``,
+    ``top``, ``movers``) come from the month's records in code; ``summary`` and the three sections are the model's
+    (or the fallback template's, when ``fallback`` is true)."""
+
+    book: BookFacts | None
+    chains: list[ChainFact]
+    top: list[TopFacility] = Field(
+        description="the book's riskiest facilities; `briefed` false (and no summary) when no Agent 1 brief is "
+        "cached for one yet"
+    )
+    movers: list[Mover] = Field(
+        description="the book's largest rises in estimated probability since `book.prev_v`; empty without one"
+    )
+    summary: str
+    sections: list[Section] = Field(
+        description='"Risk mix", "Riskiest facilities" and "Chains", each with the records it rests on'
+    )
+    evidence_ids: list[str]
+    data_as_of: DataAsOf
+    caveat: str
+    fallback: bool = Field(
+        description="true when the fixed template answered instead of the model (B9)"
+    )
+
+    @classmethod
+    def of(cls, brief: ExecutiveBrief, data_as_of: DataAsOf) -> PortfolioBrief:
         return cls.model_validate(
             {**brief.model_dump(exclude={"data_as_of"}), "data_as_of": data_as_of.model_dump()}
         )
