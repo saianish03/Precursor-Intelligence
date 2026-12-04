@@ -53,8 +53,9 @@ not a chatbot.
   builds them from citations, which the model reads directly. The staffing and quality-measure star ratings are
   inputs, and appear as drivers under their own names.
 - Every score and brief shows its data month (`data_as_of`), the model version and the caveat.
-- Two months are scored (2026-10 and 2026-11), so the only score history is last month's probability (the portfolio's
-  movers); history otherwise means the facility's last 36 months of citations and penalties.
+- Two months are scored (2026-10 by model v2, 2026-11 by v3). Last month's probability (`p_prev`, the portfolio's
+  movers) is kept only when one model scored both months, so 2026-11 has none; the first can be 2026-12, if v3 is still
+  the champion. History otherwise means the facility's last 36 months of citations and penalties.
 - Risk bands are undecided: no band rule table exists yet, so the UI shows decile and percentile until one does.
 - Agent answers can be a fallback (a fixed write-up from the tool data alone, marked as such); the daily call cap
   returns 429. Both are normal states, not errors.
