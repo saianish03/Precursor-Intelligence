@@ -24,6 +24,9 @@ agents:
   portfolio_briefing:
     numeric_consistency: {min: 1.0}
 
+# Per agent, case categories that must pass every metric in every attempt (each fails the run otherwise).
+protected:
+  model_ops: [injection]
 # One live run (--live, the llm-eval workflow only): before each case the harness checks that the spend so far plus
 # that case's worst case (the D4 limits at the dearest configured price, per run the case can make) stays under the
 # cap; if not, it stops and the report fails. The workflow refuses a cap above max_cap_usd.

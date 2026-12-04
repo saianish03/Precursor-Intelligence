@@ -24,7 +24,7 @@ from precursorintelligence.agents.eval.harness import (
     suite_dir,
     worst_case_usd,
 )
-from precursorintelligence.agents.eval.metrics import load_eval_config
+from precursorintelligence.agents.eval.metrics import load_eval_config, wilson
 from precursorintelligence.agents.eval.suite import (
     Expect,
     GoldenFile,
@@ -399,6 +399,71 @@ def test_the_worst_case_counts_the_dearest_model_and_nested_runs():
         "openai/not-priced"  # an unpriced model is priced at the highest listed price
     )
     assert worst_case_usd(s) >= one
+
+
+# ----------------------------------------------------------------------------- repeats, intervals and categories
+
+MADE_UP = Reply(answer={"summary": "See the score.", "evidence_ids": ["score:999999:2026-10"]})
+
+
+def test_with_repeats_a_case_passes_a_metric_only_when_every_attempt_does(monkeypatch):
+    # live on a scripted pair, so the attempts can differ: demo-001's second attempt cites a made-up ID twice and
+    # falls back; every other attempt is right
+    monkeypatch.setenv(PAID_ENV, "1")
+    g = golden()
+    steps = []
+    for case in g.cases:
+        for attempt in (1, 2):
+            if case.id == "demo-001" and attempt == 2:
+                steps += [MADE_UP.step(), MADE_UP.step()]
+            else:
+                steps += [r.step() for r in case.replies]
+    pair = ModelPair(
+        primary=ScriptedChatModel(steps={"*": steps}), primary_id=settings().model.primary
+    )
+    results, facts = run(live=True, models=pair, golden=g, repeats=2)
+    assert [(r.id, r.attempt, r.outcome) for r in results[:2]] == [
+        ("demo-001", 1, "answered"),
+        ("demo-001", 2, "fallback"),
+    ]
+    rep = report(results, facts)
+    assert (rep["cases"], rep["attempts"], rep["repeats"]) == (3, 6, 2)
+    fallback = metric(rep, "fallback_rate")
+    # the rate counts cases (one of three), with its interval over cases; the attempt rate counts attempts
+    assert fallback["rate"] == pytest.approx(1 / 3, abs=1e-4)
+    assert fallback["ci95"] == list(wilson(1, 3))
+    assert fallback["attempt_rate"] == pytest.approx(1 / 6, abs=1e-4)
+    assert fallback["failing"] == ["demo-001"] and fallback["flaky"] == ["demo-001"]
+    assert not rep["passed"]
+    assert "× 2 attempts" in markdown(rep)
+
+
+def test_a_protected_category_fails_the_run_when_any_of_its_cases_isnt_clean():
+    # demo-001's first answer has a wrong number, which the retry fixes: every target is still met
+    g = wrong_number_first(golden())
+    g.cases[0] = g.cases[0].model_copy(update={"category": "injection"})
+    results, facts = run(golden=g)
+    targets = load_eval_config().targets_for("demo")
+    rep = build_report(SUITE, results, facts, targets, protected=["injection"])
+    assert rep["targets_missed"] == [] and rep["protected_failed"] == ["demo-001"]
+    assert not rep["passed"]
+    cats = {c["category"]: (c["cases"], c["failing"]) for c in rep["categories"]}
+    assert cats == {"injection": (1, ["demo-001"]), "uncategorised": (2, [])}
+    assert "Protected cases not clean (each fails the run): demo-001" in markdown(rep)
+    # in a category that isn't protected, the same case is only counted
+    assert build_report(SUITE, results, facts, targets)["passed"]
+
+
+def test_the_command_repeats_each_case_and_reports_the_cost_per_answer_and_the_grader(tmp_path):
+    assert cli.main(["demo", "--repeats", "2", "--out", str(tmp_path)]) == 0
+    rep = json.loads(next(tmp_path.glob("*.json")).read_text(encoding="utf-8"))
+    assert (rep["cases"], rep["attempts"]) == (3, 6)
+    assert rep["categories"] == []  # no case has a category
+    assert rep["cost"]["answers"] == 6
+    assert rep["cost"]["per_answer_usd"] == pytest.approx(rep["spent_usd"] / 6, abs=1e-6)
+    assert set(rep["grader"]) == {"rules_digest", "guardrails_sha256", "metrics_sha256"}
+    with pytest.raises(SystemExit):
+        cli.main(["demo", "--repeats", "6", "--out", str(tmp_path)])
 
 
 # ----------------------------------------------------------------------------- the report and MLflow
