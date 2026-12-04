@@ -49,7 +49,9 @@ not a chatbot.
 ## Capabilities and Constraints
 
 - A probability is a model estimate, never a forecast that a citation will happen. Banned wording: "will be cited",
-  "decline", "approve", "guarantee". Star ratings are never presented as model inputs.
+  "decline", "approve", "guarantee". The overall and health-inspection star ratings are never model inputs: CMS
+  builds them from citations, which the model reads directly. The staffing and quality-measure star ratings are
+  inputs, and appear as drivers under their own names.
 - Every score and brief shows its data month (`data_as_of`), the model version and the caveat.
 - Only one month is scored so far (2026-10), so there is no score history; history means the facility's last 36 months
   of citations and penalties.
