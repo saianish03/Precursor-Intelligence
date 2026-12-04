@@ -605,6 +605,21 @@ def test_the_leaked_harmony_call_from_056039_is_read_as_that_tool_call():
     assert leaked_tool_call(LEAKED_056039, {"get_score"}) is None  # not an offered tool
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        # with the json constraint, as the harmony format writes it
+        '<|start|>assistant<|channel|>commentary to=functions.get_score <|constrain|>json<|message|>{"ccn": "015009"}<|call|>',
+        # on the analysis channel (a LangChain forum report of the same gpt-oss-120b leak)
+        '<|start|>assistant<|channel|>analysis to=functions.get_score <|constrain|>json<|message|>{"ccn": "015009"}<|call|>',
+        # a bare json, with no <|constrain|>
+        '<|start|>assistant<|channel|>commentary to=functions.get_score json<|message|>{"ccn": "015009"}<|call|>',
+    ],
+)
+def test_the_other_spellings_of_a_leaked_harmony_call_are_read_too(text):
+    assert leaked_tool_call(text, {"get_score"}) == ("get_score", {"ccn": "015009"})
+
+
 def test_under_json_schema_a_tool_call_leaked_as_harmony_text_is_run(tmp_path, caplog):
     model = scripted(
         get_score=[say(harmony("get_score", '{"ccn": "015009"}')), brief("ok", score_id("015009"))]
@@ -639,6 +654,22 @@ def test_text_that_is_not_an_offered_tools_harmony_call_is_not_run(tmp_path, tex
     out = run(rt, {"ccn": "015009"}, backend)
     assert not out.fallback and backend.reads == 0  # the text ran no tool
     assert model.calls[1][0][-1].content == ANSWER_NOW  # it ended the tool phase, as before
+
+
+def test_a_harmony_call_in_the_answer_call_runs_no_tool(tmp_path):
+    # the answer call offers no tools, so a leaked call there is a failed answer, as any text that isn't the format
+    model = scripted(
+        get_score=[
+            say("The score is 0.31."),
+            say(harmony("get_score", '{"ccn": "015009"}')),
+            brief("no evidence"),
+        ]
+    )
+    rt, _ = runtime(tmp_path, model, method="json_schema")
+    backend = Backend()
+    out = run(rt, {"ccn": "015009"}, backend)
+    assert not out.fallback and backend.reads == 0
+    assert len(out.validation_failures) == 1 and "output schema" in out.validation_failures[0]
 
 
 # ----------------------------------------------------------------------------- gather: evidence fetched in code

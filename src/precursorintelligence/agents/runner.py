@@ -794,8 +794,9 @@ def _parses(output_type: type[BaseModel], text: str) -> bool:
 
 
 _HARMONY_CALL = re.compile(
-    r"(?:<\|start\|>assistant)?(?:<\|channel\|>commentary)?\s*to=functions\.(?P<name>[\w-]+)\s*"
-    r"(?:<\|constrain\|>\s*json\s*)?<\|message\|>(?P<args>.*)<\|call\|>",
+    # either channel (the same gpt-oss leak has been seen on analysis), with or without <|constrain|> before json
+    r"(?:<\|start\|>assistant)?(?:<\|channel\|>(?:commentary|analysis))?\s*to=functions\.(?P<name>[\w-]+)\s*"
+    r"(?:(?:<\|constrain\|>)?\s*json\s*)?<\|message\|>(?P<args>.*)<\|call\|>",
     re.DOTALL,
 )
 
