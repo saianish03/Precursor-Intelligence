@@ -1,0 +1,945 @@
+{
+ "data_as_of": {
+  "v": "2026-11",
+  "score_month": "2026-11-01",
+  "model_version": 3,
+  "gold_run_id": "asset_triggered__2026-12-03T22:08:58.760424+00:00_EJ0ShxQW"
+ },
+ "facility": {
+  "ccn": "145337",
+  "name": "RYZE ON THE AVENUE",
+  "city": "CHICAGO",
+  "state": "IL",
+  "chain_id": null,
+  "chain_name": null,
+  "beds": 302.0,
+  "p": 0.9087497333811851,
+  "risk_percentile": 99.98637694979907,
+  "risk_decile": 1,
+  "address": "3400 SOUTH INDIANA",
+  "zip": "60616"
+ },
+ "score": {
+  "evidence_id": "score:145337:2026-11",
+  "p": 0.9087497333811851,
+  "risk_percentile": 99.98637694979907,
+  "risk_decile": 1
+ },
+ "reasons": [
+  {
+   "evidence_id": "reason:145337:2026-11:raises:1",
+   "direction": "raises",
+   "rank": 1,
+   "feature": "state",
+   "label": "state",
+   "feature_value": "IL",
+   "contribution_logodds": 0.6928479979955741
+  },
+  {
+   "evidence_id": "reason:145337:2026-11:raises:2",
+   "direction": "raises",
+   "rank": 2,
+   "feature": "certified_beds",
+   "label": "certified beds",
+   "feature_value": "302",
+   "contribution_logodds": 0.46040981859158714
+  },
+  {
+   "evidence_id": "reason:145337:2026-11:raises:3",
+   "direction": "raises",
+   "rank": 3,
+   "feature": "n_complaint_surveys_cited_24m",
+   "label": "complaint surveys with citations in the last 24 months",
+   "feature_value": "21",
+   "contribution_logodds": 0.4301518410187355
+  },
+  {
+   "evidence_id": "reason:145337:2026-11:raises:4",
+   "direction": "raises",
+   "rank": 4,
+   "feature": "n_gplus_surveys_36m",
+   "label": "surveys with harm-level (G–L) citations in the last 36 months",
+   "feature_value": "8",
+   "contribution_logodds": 0.3694173987943215
+  },
+  {
+   "evidence_id": "reason:145337:2026-11:raises:5",
+   "direction": "raises",
+   "rank": 5,
+   "feature": "state_gplus_rate_12m",
+   "label": "share of the state's facilities with harm-level citations in the last 12 months",
+   "feature_value": "57%",
+   "contribution_logodds": 0.27377446922001825
+  },
+  {
+   "evidence_id": "reason:145337:2026-11:lowers:1",
+   "direction": "lowers",
+   "rank": 1,
+   "feature": "qm_ls_depressive",
+   "label": "long-stay residents with depressive symptoms (%)",
+   "feature_value": "96.4%",
+   "contribution_logodds": -0.12111479797630299
+  },
+  {
+   "evidence_id": "reason:145337:2026-11:lowers:2",
+   "direction": "lowers",
+   "rank": 2,
+   "feature": "qm_ss_new_antipsychotic",
+   "label": "short-stay residents newly started on antipsychotics (%)",
+   "feature_value": "3.3%",
+   "contribution_logodds": -0.017014055643594442
+  },
+  {
+   "evidence_id": "reason:145337:2026-11:lowers:3",
+   "direction": "lowers",
+   "rank": 3,
+   "feature": "turnover_total",
+   "label": "annual nursing staff turnover (%)",
+   "feature_value": "53%",
+   "contribution_logodds": -0.013594843552496363
+  }
+ ],
+ "citations": [
+  {
+   "evidence_id": "citation:145337:2026-09-28:F0584",
+   "survey_date": "2026-09-28",
+   "ftag": "F0584",
+   "deficiency_category": "Resident Rights Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2026-09-29"
+  },
+  {
+   "evidence_id": "citation:145337:2026-09-28:F0600",
+   "survey_date": "2026-09-28",
+   "ftag": "F0600",
+   "deficiency_category": "Freedom from Abuse, Neglect, and Exploitation Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2026-09-29"
+  },
+  {
+   "evidence_id": "citation:145337:2026-09-28:F0689",
+   "survey_date": "2026-09-28",
+   "ftag": "F0689",
+   "deficiency_category": "Quality of Life and Care Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2026-09-29"
+  },
+  {
+   "evidence_id": "citation:145337:2026-09-19:F0600",
+   "survey_date": "2026-09-19",
+   "ftag": "F0600",
+   "deficiency_category": "Freedom from Abuse, Neglect, and Exploitation Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2026-09-29"
+  },
+  {
+   "evidence_id": "citation:145337:2026-09-04:F0558",
+   "survey_date": "2026-09-04",
+   "ftag": "F0558",
+   "deficiency_category": "Resident Rights Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2026-09-24"
+  },
+  {
+   "evidence_id": "citation:145337:2026-09-04:F0688",
+   "survey_date": "2026-09-04",
+   "ftag": "F0688",
+   "deficiency_category": "Quality of Life and Care Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2026-09-24"
+  },
+  {
+   "evidence_id": "citation:145337:2026-09-04:F0689",
+   "survey_date": "2026-09-04",
+   "ftag": "F0689",
+   "deficiency_category": "Quality of Life and Care Deficiencies",
+   "scope_severity": "G",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2026-09-29"
+  },
+  {
+   "evidence_id": "citation:145337:2026-08-15:F0558",
+   "survey_date": "2026-08-15",
+   "ftag": "F0558",
+   "deficiency_category": "Resident Rights Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2026-08-21"
+  },
+  {
+   "evidence_id": "citation:145337:2026-06-15:F0600",
+   "survey_date": "2026-06-15",
+   "ftag": "F0600",
+   "deficiency_category": "Freedom from Abuse, Neglect, and Exploitation Deficiencies",
+   "scope_severity": "G",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2026-06-26"
+  },
+  {
+   "evidence_id": "citation:145337:2026-01-29:F0677",
+   "survey_date": "2026-01-29",
+   "ftag": "F0677",
+   "deficiency_category": "Quality of Life and Care Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2026-02-10"
+  },
+  {
+   "evidence_id": "citation:145337:2026-01-12:F0558",
+   "survey_date": "2026-01-12",
+   "ftag": "F0558",
+   "deficiency_category": "Resident Rights Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2026-01-28"
+  },
+  {
+   "evidence_id": "citation:145337:2026-01-12:F0584",
+   "survey_date": "2026-01-12",
+   "ftag": "F0584",
+   "deficiency_category": "Resident Rights Deficiencies",
+   "scope_severity": "E",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2026-01-28"
+  },
+  {
+   "evidence_id": "citation:145337:2025-11-18:F0584",
+   "survey_date": "2025-11-18",
+   "ftag": "F0584",
+   "deficiency_category": "Resident Rights Deficiencies",
+   "scope_severity": "E",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2025-11-20"
+  },
+  {
+   "evidence_id": "citation:145337:2025-08-27:F0658",
+   "survey_date": "2025-08-27",
+   "ftag": "F0658",
+   "deficiency_category": "Resident Assessment and Care Planning Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2025-09-12"
+  },
+  {
+   "evidence_id": "citation:145337:2025-08-27:F0686",
+   "survey_date": "2025-08-27",
+   "ftag": "F0686",
+   "deficiency_category": "Quality of Life and Care Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2025-09-12"
+  },
+  {
+   "evidence_id": "citation:145337:2025-08-14:F0761",
+   "survey_date": "2025-08-14",
+   "ftag": "F0761",
+   "deficiency_category": "Pharmacy Service Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2025-09-12"
+  },
+  {
+   "evidence_id": "citation:145337:2025-08-06:F0558",
+   "survey_date": "2025-08-06",
+   "ftag": "F0558",
+   "deficiency_category": "Resident Rights Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2025-09-12"
+  },
+  {
+   "evidence_id": "citation:145337:2025-06-18:F0600",
+   "survey_date": "2025-06-18",
+   "ftag": "F0600",
+   "deficiency_category": "Freedom from Abuse, Neglect, and Exploitation Deficiencies",
+   "scope_severity": "G",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2025-07-31"
+  },
+  {
+   "evidence_id": "citation:145337:2025-05-07:F0686",
+   "survey_date": "2025-05-07",
+   "ftag": "F0686",
+   "deficiency_category": "Quality of Life and Care Deficiencies",
+   "scope_severity": "G",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2025-05-15"
+  },
+  {
+   "evidence_id": "citation:145337:2025-04-23:F0550",
+   "survey_date": "2025-04-23",
+   "ftag": "F0550",
+   "deficiency_category": "Resident Rights Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2025-05-05"
+  },
+  {
+   "evidence_id": "citation:145337:2025-04-23:F0689",
+   "survey_date": "2025-04-23",
+   "ftag": "F0689",
+   "deficiency_category": "Quality of Life and Care Deficiencies",
+   "scope_severity": "G",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2025-05-05"
+  },
+  {
+   "evidence_id": "citation:145337:2025-03-25:F0580",
+   "survey_date": "2025-03-25",
+   "ftag": "F0580",
+   "deficiency_category": "Resident Rights Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2025-04-03"
+  },
+  {
+   "evidence_id": "citation:145337:2025-03-25:F0600",
+   "survey_date": "2025-03-25",
+   "ftag": "F0600",
+   "deficiency_category": "Freedom from Abuse, Neglect, and Exploitation Deficiencies",
+   "scope_severity": "G",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2025-04-03"
+  },
+  {
+   "evidence_id": "citation:145337:2025-03-25:F0689",
+   "survey_date": "2025-03-25",
+   "ftag": "F0689",
+   "deficiency_category": "Quality of Life and Care Deficiencies",
+   "scope_severity": "E",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2025-05-05"
+  },
+  {
+   "evidence_id": "citation:145337:2025-02-18:F0558",
+   "survey_date": "2025-02-18",
+   "ftag": "F0558",
+   "deficiency_category": "Resident Rights Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2025-02-24"
+  },
+  {
+   "evidence_id": "citation:145337:2025-01-30:F0600",
+   "survey_date": "2025-01-30",
+   "ftag": "F0600",
+   "deficiency_category": "Freedom from Abuse, Neglect, and Exploitation Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2025-02-11"
+  },
+  {
+   "evidence_id": "citation:145337:2025-01-30:F0694",
+   "survey_date": "2025-01-30",
+   "ftag": "F0694",
+   "deficiency_category": "Quality of Life and Care Deficiencies",
+   "scope_severity": "E",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2025-02-11"
+  },
+  {
+   "evidence_id": "citation:145337:2025-01-30:F0761",
+   "survey_date": "2025-01-30",
+   "ftag": "F0761",
+   "deficiency_category": "Pharmacy Service Deficiencies",
+   "scope_severity": "E",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2025-02-12"
+  },
+  {
+   "evidence_id": "citation:145337:2024-12-23:F0689",
+   "survey_date": "2024-12-23",
+   "ftag": "F0689",
+   "deficiency_category": "Quality of Life and Care Deficiencies",
+   "scope_severity": "G",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2024-12-24"
+  },
+  {
+   "evidence_id": "citation:145337:2024-12-13:F0656",
+   "survey_date": "2024-12-13",
+   "ftag": "F0656",
+   "deficiency_category": "Resident Assessment and Care Planning Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2024-12-19"
+  },
+  {
+   "evidence_id": "citation:145337:2024-12-13:F0684",
+   "survey_date": "2024-12-13",
+   "ftag": "F0684",
+   "deficiency_category": "Quality of Life and Care Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2024-12-19"
+  },
+  {
+   "evidence_id": "citation:145337:2024-12-13:F0686",
+   "survey_date": "2024-12-13",
+   "ftag": "F0686",
+   "deficiency_category": "Quality of Life and Care Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2024-12-19"
+  },
+  {
+   "evidence_id": "citation:145337:2024-12-13:F0919",
+   "survey_date": "2024-12-13",
+   "ftag": "F0919",
+   "deficiency_category": "Environmental Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2024-12-19"
+  },
+  {
+   "evidence_id": "citation:145337:2024-11-10:F0600",
+   "survey_date": "2024-11-10",
+   "ftag": "F0600",
+   "deficiency_category": "Freedom from Abuse, Neglect, and Exploitation Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2024-11-22"
+  },
+  {
+   "evidence_id": "citation:145337:2024-11-10:F0686",
+   "survey_date": "2024-11-10",
+   "ftag": "F0686",
+   "deficiency_category": "Quality of Life and Care Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2024-11-22"
+  },
+  {
+   "evidence_id": "citation:145337:2024-11-07:F0600",
+   "survey_date": "2024-11-07",
+   "ftag": "F0600",
+   "deficiency_category": "Freedom from Abuse, Neglect, and Exploitation Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2024-11-22"
+  },
+  {
+   "evidence_id": "citation:145337:2024-11-07:F0609",
+   "survey_date": "2024-11-07",
+   "ftag": "F0609",
+   "deficiency_category": "Freedom from Abuse, Neglect, and Exploitation Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2024-11-14"
+  },
+  {
+   "evidence_id": "citation:145337:2024-11-01:F0600",
+   "survey_date": "2024-11-01",
+   "ftag": "F0600",
+   "deficiency_category": "Freedom from Abuse, Neglect, and Exploitation Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2024-11-22"
+  },
+  {
+   "evidence_id": "citation:145337:2024-11-01:F0697",
+   "survey_date": "2024-11-01",
+   "ftag": "F0697",
+   "deficiency_category": "Quality of Life and Care Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2024-11-13"
+  },
+  {
+   "evidence_id": "citation:145337:2024-09-25:F0554",
+   "survey_date": "2024-09-25",
+   "ftag": "F0554",
+   "deficiency_category": "Resident Rights Deficiencies",
+   "scope_severity": "D",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2024-10-04"
+  },
+  {
+   "evidence_id": "citation:145337:2024-09-25:F0558",
+   "survey_date": "2024-09-25",
+   "ftag": "F0558",
+   "deficiency_category": "Resident Rights Deficiencies",
+   "scope_severity": "E",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2024-10-04"
+  },
+  {
+   "evidence_id": "citation:145337:2024-09-25:F0577",
+   "survey_date": "2024-09-25",
+   "ftag": "F0577",
+   "deficiency_category": "Resident Rights Deficiencies",
+   "scope_severity": "C",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2024-10-04"
+  },
+  {
+   "evidence_id": "citation:145337:2024-09-25:F0578",
+   "survey_date": "2024-09-25",
+   "ftag": "F0578",
+   "deficiency_category": "Resident Rights Deficiencies",
+   "scope_severity": "D",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2024-10-04"
+  },
+  {
+   "evidence_id": "citation:145337:2024-09-25:F0603",
+   "survey_date": "2024-09-25",
+   "ftag": "F0603",
+   "deficiency_category": "Freedom from Abuse, Neglect, and Exploitation Deficiencies",
+   "scope_severity": "D",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2024-10-04"
+  },
+  {
+   "evidence_id": "citation:145337:2024-09-25:F0645",
+   "survey_date": "2024-09-25",
+   "ftag": "F0645",
+   "deficiency_category": "Resident Assessment and Care Planning Deficiencies",
+   "scope_severity": "E",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2024-11-14"
+  },
+  {
+   "evidence_id": "citation:145337:2024-09-25:F0657",
+   "survey_date": "2024-09-25",
+   "ftag": "F0657",
+   "deficiency_category": "Resident Assessment and Care Planning Deficiencies",
+   "scope_severity": "E",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2024-11-20"
+  },
+  {
+   "evidence_id": "citation:145337:2024-09-25:F0684",
+   "survey_date": "2024-09-25",
+   "ftag": "F0684",
+   "deficiency_category": "Quality of Life and Care Deficiencies",
+   "scope_severity": "D",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2024-10-10"
+  },
+  {
+   "evidence_id": "citation:145337:2024-09-25:F0686",
+   "survey_date": "2024-09-25",
+   "ftag": "F0686",
+   "deficiency_category": "Quality of Life and Care Deficiencies",
+   "scope_severity": "D",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2024-11-22"
+  },
+  {
+   "evidence_id": "citation:145337:2024-09-25:F0689",
+   "survey_date": "2024-09-25",
+   "ftag": "F0689",
+   "deficiency_category": "Quality of Life and Care Deficiencies",
+   "scope_severity": "E",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2024-10-04"
+  },
+  {
+   "evidence_id": "citation:145337:2024-09-25:F0690",
+   "survey_date": "2024-09-25",
+   "ftag": "F0690",
+   "deficiency_category": "Quality of Life and Care Deficiencies",
+   "scope_severity": "D",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2024-10-15"
+  },
+  {
+   "evidence_id": "citation:145337:2024-09-25:F0693",
+   "survey_date": "2024-09-25",
+   "ftag": "F0693",
+   "deficiency_category": "Quality of Life and Care Deficiencies",
+   "scope_severity": "D",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2024-10-04"
+  },
+  {
+   "evidence_id": "citation:145337:2024-09-25:F0695",
+   "survey_date": "2024-09-25",
+   "ftag": "F0695",
+   "deficiency_category": "Quality of Life and Care Deficiencies",
+   "scope_severity": "E",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2024-10-04"
+  },
+  {
+   "evidence_id": "citation:145337:2024-09-25:F0761",
+   "survey_date": "2024-09-25",
+   "ftag": "F0761",
+   "deficiency_category": "Pharmacy Service Deficiencies",
+   "scope_severity": "D",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2024-10-04"
+  },
+  {
+   "evidence_id": "citation:145337:2024-09-25:F0813",
+   "survey_date": "2024-09-25",
+   "ftag": "F0813",
+   "deficiency_category": "Nutrition and Dietary Deficiencies",
+   "scope_severity": "E",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2024-10-04"
+  },
+  {
+   "evidence_id": "citation:145337:2024-09-25:F0880",
+   "survey_date": "2024-09-25",
+   "ftag": "F0880",
+   "deficiency_category": "Infection Control Deficiencies",
+   "scope_severity": "D",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2024-10-04"
+  },
+  {
+   "evidence_id": "citation:145337:2024-09-25:F0921",
+   "survey_date": "2024-09-25",
+   "ftag": "F0921",
+   "deficiency_category": "Environmental Deficiencies",
+   "scope_severity": "F",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2024-10-04"
+  },
+  {
+   "evidence_id": "citation:145337:2024-08-02:F0689",
+   "survey_date": "2024-08-02",
+   "ftag": "F0689",
+   "deficiency_category": "Quality of Life and Care Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2024-08-05"
+  },
+  {
+   "evidence_id": "citation:145337:2024-07-18:F0558",
+   "survey_date": "2024-07-18",
+   "ftag": "F0558",
+   "deficiency_category": "Resident Rights Deficiencies",
+   "scope_severity": "E",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2024-07-20"
+  },
+  {
+   "evidence_id": "citation:145337:2024-07-18:F0584",
+   "survey_date": "2024-07-18",
+   "ftag": "F0584",
+   "deficiency_category": "Resident Rights Deficiencies",
+   "scope_severity": "E",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2024-07-19"
+  },
+  {
+   "evidence_id": "citation:145337:2024-07-18:F0677",
+   "survey_date": "2024-07-18",
+   "ftag": "F0677",
+   "deficiency_category": "Quality of Life and Care Deficiencies",
+   "scope_severity": "E",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2024-07-19"
+  },
+  {
+   "evidence_id": "citation:145337:2024-07-18:F0692",
+   "survey_date": "2024-07-18",
+   "ftag": "F0692",
+   "deficiency_category": "Quality of Life and Care Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2024-07-19"
+  },
+  {
+   "evidence_id": "citation:145337:2024-07-18:F0725",
+   "survey_date": "2024-07-18",
+   "ftag": "F0725",
+   "deficiency_category": "Nursing and Physician Services Deficiencies",
+   "scope_severity": "F",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2024-07-19"
+  },
+  {
+   "evidence_id": "citation:145337:2024-06-26:F0808",
+   "survey_date": "2024-06-26",
+   "ftag": "F0808",
+   "deficiency_category": "Nutrition and Dietary Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2024-06-27"
+  },
+  {
+   "evidence_id": "citation:145337:2024-06-06:F0689",
+   "survey_date": "2024-06-06",
+   "ftag": "F0689",
+   "deficiency_category": "Quality of Life and Care Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2024-06-13"
+  },
+  {
+   "evidence_id": "citation:145337:2024-05-15:F0584",
+   "survey_date": "2024-05-15",
+   "ftag": "F0584",
+   "deficiency_category": "Resident Rights Deficiencies",
+   "scope_severity": "F",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2024-05-24"
+  },
+  {
+   "evidence_id": "citation:145337:2024-04-26:F0676",
+   "survey_date": "2024-04-26",
+   "ftag": "F0676",
+   "deficiency_category": "Quality of Life and Care Deficiencies",
+   "scope_severity": "E",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2024-05-06"
+  },
+  {
+   "evidence_id": "citation:145337:2024-04-26:F0689",
+   "survey_date": "2024-04-26",
+   "ftag": "F0689",
+   "deficiency_category": "Quality of Life and Care Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2024-05-06"
+  },
+  {
+   "evidence_id": "citation:145337:2024-04-26:F0804",
+   "survey_date": "2024-04-26",
+   "ftag": "F0804",
+   "deficiency_category": "Nutrition and Dietary Deficiencies",
+   "scope_severity": "F",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2024-05-06"
+  },
+  {
+   "evidence_id": "citation:145337:2024-04-05:F0584",
+   "survey_date": "2024-04-05",
+   "ftag": "F0584",
+   "deficiency_category": "Resident Rights Deficiencies",
+   "scope_severity": "E",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2024-04-15"
+  },
+  {
+   "evidence_id": "citation:145337:2024-04-05:F0609",
+   "survey_date": "2024-04-05",
+   "ftag": "F0609",
+   "deficiency_category": "Freedom from Abuse, Neglect, and Exploitation Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2024-04-06"
+  },
+  {
+   "evidence_id": "citation:145337:2024-04-05:F0610",
+   "survey_date": "2024-04-05",
+   "ftag": "F0610",
+   "deficiency_category": "Freedom from Abuse, Neglect, and Exploitation Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2024-04-06"
+  },
+  {
+   "evidence_id": "citation:145337:2024-02-22:F0584",
+   "survey_date": "2024-02-22",
+   "ftag": "F0584",
+   "deficiency_category": "Resident Rights Deficiencies",
+   "scope_severity": "E",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2024-03-15"
+  },
+  {
+   "evidence_id": "citation:145337:2024-02-02:F0689",
+   "survey_date": "2024-02-02",
+   "ftag": "F0689",
+   "deficiency_category": "Quality of Life and Care Deficiencies",
+   "scope_severity": "G",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2024-02-03"
+  },
+  {
+   "evidence_id": "citation:145337:2023-12-26:F0568",
+   "survey_date": "2023-12-26",
+   "ftag": "F0568",
+   "deficiency_category": "Resident Rights Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2024-01-29"
+  },
+  {
+   "evidence_id": "citation:145337:2023-12-26:F0921",
+   "survey_date": "2023-12-26",
+   "ftag": "F0921",
+   "deficiency_category": "Environmental Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2023-12-27"
+  }
+ ],
+ "penalties": [
+  {
+   "evidence_id": "penalty:145337:2025-06-18:fine:1",
+   "penalty_date": "2025-06-18",
+   "penalty_type": "Fine",
+   "fine_amount": 64643.0,
+   "payment_denial_start_date": null,
+   "payment_denial_length_days": null
+  },
+  {
+   "evidence_id": "penalty:145337:2025-06-18:payment_denial:1",
+   "penalty_date": "2025-06-18",
+   "penalty_type": "Payment Denial",
+   "fine_amount": null,
+   "payment_denial_start_date": "2025-07-18",
+   "payment_denial_length_days": 13.0
+  },
+  {
+   "evidence_id": "penalty:145337:2025-03-25:payment_denial:1",
+   "penalty_date": "2025-03-25",
+   "penalty_type": "Payment Denial",
+   "fine_amount": null,
+   "payment_denial_start_date": "2025-04-16",
+   "payment_denial_length_days": 29.0
+  },
+  {
+   "evidence_id": "penalty:145337:2024-02-20:fine:1",
+   "penalty_date": "2024-02-20",
+   "penalty_type": "Fine",
+   "fine_amount": 4938.0,
+   "payment_denial_start_date": null,
+   "payment_denial_length_days": null
+  },
+  {
+   "evidence_id": "penalty:145337:2024-02-12:fine:1",
+   "penalty_date": "2024-02-12",
+   "penalty_type": "Fine",
+   "fine_amount": 4938.0,
+   "payment_denial_start_date": null,
+   "payment_denial_length_days": null
+  },
+  {
+   "evidence_id": "penalty:145337:2024-01-22:fine:1",
+   "penalty_date": "2024-01-22",
+   "penalty_type": "Fine",
+   "fine_amount": 14814.0,
+   "payment_denial_start_date": null,
+   "payment_denial_length_days": null
+  },
+  {
+   "evidence_id": "penalty:145337:2024-01-08:fine:1",
+   "penalty_date": "2024-01-08",
+   "penalty_type": "Fine",
+   "fine_amount": 4558.0,
+   "payment_denial_start_date": null,
+   "payment_denial_length_days": null
+  },
+  {
+   "evidence_id": "penalty:145337:2024-01-02:fine:1",
+   "penalty_date": "2024-01-02",
+   "penalty_type": "Fine",
+   "fine_amount": 3882.0,
+   "payment_denial_start_date": null,
+   "payment_denial_length_days": null
+  },
+  {
+   "evidence_id": "penalty:145337:2023-12-26:fine:1",
+   "penalty_date": "2023-12-26",
+   "penalty_type": "Fine",
+   "fine_amount": 79170.0,
+   "payment_denial_start_date": null,
+   "payment_denial_length_days": null
+  },
+  {
+   "evidence_id": "penalty:145337:2023-12-26:payment_denial:1",
+   "penalty_date": "2023-12-26",
+   "penalty_type": "Payment Denial",
+   "fine_amount": null,
+   "payment_denial_start_date": "2024-03-02",
+   "payment_denial_length_days": 13.0
+  },
+  {
+   "evidence_id": "penalty:145337:2023-12-11:fine:1",
+   "penalty_date": "2023-12-11",
+   "penalty_type": "Fine",
+   "fine_amount": 9527.0,
+   "payment_denial_start_date": null,
+   "payment_denial_length_days": null
+  }
+ ],
+ "chain": null
+}

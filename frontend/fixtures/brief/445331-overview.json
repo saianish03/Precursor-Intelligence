@@ -1,14 +1,14 @@
 {
  "evidence_ids": [
-  "score:445331:2026-10",
-  "reason:445331:2026-10:raises:1",
-  "reason:445331:2026-10:raises:2",
-  "reason:445331:2026-10:raises:3",
-  "reason:445331:2026-10:raises:4",
-  "reason:445331:2026-10:raises:5",
-  "reason:445331:2026-10:lowers:1",
-  "reason:445331:2026-10:lowers:2",
-  "reason:445331:2026-10:lowers:3",
+  "score:445331:2026-11",
+  "reason:445331:2026-11:raises:1",
+  "reason:445331:2026-11:raises:2",
+  "reason:445331:2026-11:raises:3",
+  "reason:445331:2026-11:raises:4",
+  "reason:445331:2026-11:raises:5",
+  "reason:445331:2026-11:lowers:1",
+  "reason:445331:2026-11:lowers:2",
+  "reason:445331:2026-11:lowers:3",
   "citation:445331:2025-05-13:F0552",
   "citation:445331:2025-05-13:F0578",
   "citation:445331:2025-05-13:F0605",
@@ -47,52 +47,52 @@
  "ccn": "445331",
  "question_type": "overview",
  "risk": {
-  "p": 0.2460247738551674,
+  "p": 0.2379332508834157,
   "risk_decile": 5,
-  "risk_percentile": 59.99591447637206,
-  "evidence_id": "score:445331:2026-10"
+  "risk_percentile": 58.84476534296029,
+  "evidence_id": "score:445331:2026-11"
  },
- "summary": "In decile 5 of 10 this month, at the 60th percentile of facilities, with a 25% chance of a serious health citation within 12 months. Raises the risk: certified beds (240), surveys with harm-level (G–L) citations in the last 36 months (2), days since the last harm-level (G–L) citation (506).",
+ "summary": "In decile 5 of 10 this month, at the 59th percentile of facilities, with a 24% chance of a serious health citation within 12 months. Raises the risk: certified beds (240), surveys with harm-level (G–L) citations in the last 36 months (2), citation severity points in the last 24 months (106).",
  "drivers": [
   {
    "label": "certified beds",
    "direction": "raises",
-   "evidence_id": "reason:445331:2026-10:raises:1"
+   "evidence_id": "reason:445331:2026-11:raises:1"
   },
   {
    "label": "surveys with harm-level (G–L) citations in the last 36 months",
    "direction": "raises",
-   "evidence_id": "reason:445331:2026-10:raises:2"
-  },
-  {
-   "label": "days since the last harm-level (G–L) citation",
-   "direction": "raises",
-   "evidence_id": "reason:445331:2026-10:raises:3"
+   "evidence_id": "reason:445331:2026-11:raises:2"
   },
   {
    "label": "citation severity points in the last 24 months",
    "direction": "raises",
-   "evidence_id": "reason:445331:2026-10:raises:4"
+   "evidence_id": "reason:445331:2026-11:raises:3"
   },
   {
-   "label": "days since the last standard health survey",
+   "label": "days since the last harm-level (G–L) citation",
    "direction": "raises",
-   "evidence_id": "reason:445331:2026-10:raises:5"
+   "evidence_id": "reason:445331:2026-11:raises:4"
+  },
+  {
+   "label": "short-stay residents newly started on antipsychotics (%)",
+   "direction": "raises",
+   "evidence_id": "reason:445331:2026-11:raises:5"
   },
   {
    "label": "state",
    "direction": "lowers",
-   "evidence_id": "reason:445331:2026-10:lowers:1"
+   "evidence_id": "reason:445331:2026-11:lowers:1"
   },
   {
    "label": "share of the state's facilities with harm-level citations in the last 12 months",
    "direction": "lowers",
-   "evidence_id": "reason:445331:2026-10:lowers:2"
+   "evidence_id": "reason:445331:2026-11:lowers:2"
   },
   {
    "label": "complaint surveys with citations in the last 12 months",
    "direction": "lowers",
-   "evidence_id": "reason:445331:2026-10:lowers:3"
+   "evidence_id": "reason:445331:2026-11:lowers:3"
   }
  ],
  "sections": [
@@ -144,17 +144,17 @@
    "title": "What to look at",
    "body": "Review the drivers that raise this facility's risk against its recent citations and penalties.",
    "evidence_ids": [
-    "score:445331:2026-10",
-    "reason:445331:2026-10:raises:1",
-    "reason:445331:2026-10:raises:2",
-    "reason:445331:2026-10:raises:3"
+    "score:445331:2026-11",
+    "reason:445331:2026-11:raises:1",
+    "reason:445331:2026-11:raises:2",
+    "reason:445331:2026-11:raises:3"
    ]
   }
  ],
  "data_as_of": {
-  "v": "2026-10",
-  "score_month": "2026-10-01",
-  "model_version": 2,
-  "gold_run_id": "t25-gold-2"
+  "v": "2026-11",
+  "score_month": "2026-11-01",
+  "model_version": 3,
+  "gold_run_id": "asset_triggered__2026-12-03T22:08:58.760424+00:00_EJ0ShxQW"
  }
 }

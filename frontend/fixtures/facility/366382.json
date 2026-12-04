@@ -1,0 +1,157 @@
+{
+ "data_as_of": {
+  "v": "2026-11",
+  "score_month": "2026-11-01",
+  "model_version": 3,
+  "gold_run_id": "asset_triggered__2026-12-03T22:08:58.760424+00:00_EJ0ShxQW"
+ },
+ "facility": {
+  "ccn": "366382",
+  "name": "SAYBROOK LANDING",
+  "city": "ASHTABULA",
+  "state": "OH",
+  "chain_id": "225",
+  "chain_name": "FOUNDATIONS HEALTH SOLUTIONS",
+  "beds": 95.0,
+  "p": 0.08623055155409952,
+  "risk_percentile": 9.999318847489953,
+  "risk_decile": 10,
+  "address": "2300 CENTER ROAD",
+  "zip": "44004"
+ },
+ "score": {
+  "evidence_id": "score:366382:2026-11",
+  "p": 0.08623055155409952,
+  "risk_percentile": 9.999318847489953,
+  "risk_decile": 10
+ },
+ "reasons": [
+  {
+   "evidence_id": "reason:366382:2026-11:raises:1",
+   "direction": "raises",
+   "rank": 1,
+   "feature": "hprd_lpn",
+   "label": "licensed practical nurse hours per resident per day",
+   "feature_value": "0.91",
+   "contribution_logodds": 0.02015246560850905
+  },
+  {
+   "evidence_id": "reason:366382:2026-11:raises:2",
+   "direction": "raises",
+   "rank": 2,
+   "feature": "n_cit_JL_24m",
+   "label": "immediate-jeopardy (J–L) citations in the last 24 months",
+   "feature_value": "0",
+   "contribution_logodds": 0.010230514904230876
+  },
+  {
+   "evidence_id": "reason:366382:2026-11:raises:3",
+   "direction": "raises",
+   "rank": 3,
+   "feature": "sev_points_per_bed_24m",
+   "label": "citation severity points per certified bed in the last 24 months",
+   "feature_value": "0.00",
+   "contribution_logodds": 0.010090106914994292
+  },
+  {
+   "evidence_id": "reason:366382:2026-11:raises:4",
+   "direction": "raises",
+   "rank": 4,
+   "feature": "hprd_pt",
+   "label": "physical therapist hours per resident per day",
+   "feature_value": "0.03",
+   "contribution_logodds": 0.008504682411387448
+  },
+  {
+   "evidence_id": "reason:366382:2026-11:raises:5",
+   "direction": "raises",
+   "rank": 5,
+   "feature": "qm_ls_weight_loss",
+   "label": "long-stay residents who lost too much weight (%)",
+   "feature_value": "6.3%",
+   "contribution_logodds": 0.007945953755720912
+  },
+  {
+   "evidence_id": "reason:366382:2026-11:lowers:1",
+   "direction": "lowers",
+   "rank": 1,
+   "feature": "n_complaint_surveys_cited_24m",
+   "label": "complaint surveys with citations in the last 24 months",
+   "feature_value": "0",
+   "contribution_logodds": -0.13005378274276794
+  },
+  {
+   "evidence_id": "reason:366382:2026-11:lowers:2",
+   "direction": "lowers",
+   "rank": 2,
+   "feature": "state",
+   "label": "state",
+   "feature_value": "OH",
+   "contribution_logodds": -0.11813991770435738
+  },
+  {
+   "evidence_id": "reason:366382:2026-11:lowers:3",
+   "direction": "lowers",
+   "rank": 3,
+   "feature": "days_since_last_std",
+   "label": "days since the last standard health survey",
+   "feature_value": "52",
+   "contribution_logodds": -0.10254357544249218
+  }
+ ],
+ "citations": [
+  {
+   "evidence_id": "citation:366382:2024-07-25:F0756",
+   "survey_date": "2024-07-25",
+   "ftag": "F0756",
+   "deficiency_category": "Pharmacy Service Deficiencies",
+   "scope_severity": "D",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2024-08-19"
+  },
+  {
+   "evidence_id": "citation:366382:2024-07-25:F0851",
+   "survey_date": "2024-07-25",
+   "ftag": "F0851",
+   "deficiency_category": "Administration Deficiencies",
+   "scope_severity": "F",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2024-08-19"
+  },
+  {
+   "evidence_id": "citation:366382:2024-07-25:F0868",
+   "survey_date": "2024-07-25",
+   "ftag": "F0868",
+   "deficiency_category": "Administration Deficiencies",
+   "scope_severity": "F",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2024-08-19"
+  },
+  {
+   "evidence_id": "citation:366382:2023-11-13:F0689",
+   "survey_date": "2023-11-13",
+   "ftag": "F0689",
+   "deficiency_category": "Quality of Life and Care Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2023-11-21"
+  }
+ ],
+ "penalties": [],
+ "chain": {
+  "evidence_id": "chain:225:2026-11",
+  "chain_id": "225",
+  "n_facilities": 67,
+  "beds": 6417.0,
+  "expected_facilities_with_event": 9.766963874939536,
+  "p_any_event": 0.9999775824938729,
+  "bed_weighted_mean_p": 0.14999712754361352,
+  "max_p": 0.3392016193896229,
+  "worst_ccn": "366353",
+  "share_top_decile": 0.0
+ }
+}

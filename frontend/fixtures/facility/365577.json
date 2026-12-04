@@ -1,0 +1,387 @@
+{
+ "data_as_of": {
+  "v": "2026-11",
+  "score_month": "2026-11-01",
+  "model_version": 3,
+  "gold_run_id": "asset_triggered__2026-12-03T22:08:58.760424+00:00_EJ0ShxQW"
+ },
+ "facility": {
+  "ccn": "365577",
+  "name": "PRESTIGE GARDENS REHABILITATION AND NURSING CENTER",
+  "city": "MARYSVILLE",
+  "state": "OH",
+  "chain_id": "760",
+  "chain_name": "GARDEN HEALTHCARE GROUP",
+  "beds": 98.0,
+  "p": 0.2428496145156697,
+  "risk_percentile": 59.995913084939716,
+  "risk_decile": 5,
+  "address": "755 SOUTH PLUM STREET",
+  "zip": "43040"
+ },
+ "score": {
+  "evidence_id": "score:365577:2026-11",
+  "p": 0.2428496145156697,
+  "risk_percentile": 59.995913084939716,
+  "risk_decile": 5
+ },
+ "reasons": [
+  {
+   "evidence_id": "reason:365577:2026-11:raises:1",
+   "direction": "raises",
+   "rank": 1,
+   "feature": "sev_points_24m",
+   "label": "citation severity points in the last 24 months",
+   "feature_value": "172",
+   "contribution_logodds": 0.06562678574857196
+  },
+  {
+   "evidence_id": "reason:365577:2026-11:raises:2",
+   "direction": "raises",
+   "rank": 2,
+   "feature": "days_since_last_complaint_survey_cited",
+   "label": "days since the last complaint survey with citations",
+   "feature_value": "130",
+   "contribution_logodds": 0.04858587795809159
+  },
+  {
+   "evidence_id": "reason:365577:2026-11:raises:3",
+   "direction": "raises",
+   "rank": 3,
+   "feature": "days_since_last_gplus",
+   "label": "days since the last harm-level (G–L) citation",
+   "feature_value": "537",
+   "contribution_logodds": 0.04501247392842545
+  },
+  {
+   "evidence_id": "reason:365577:2026-11:raises:4",
+   "direction": "raises",
+   "rank": 4,
+   "feature": "days_since_last_std",
+   "label": "days since the last standard health survey",
+   "feature_value": "537",
+   "contribution_logodds": 0.039622022403476724
+  },
+  {
+   "evidence_id": "reason:365577:2026-11:raises:5",
+   "direction": "raises",
+   "rank": 5,
+   "feature": "n_cat_resident_rights_24m",
+   "label": "resident-rights citations in the last 24 months",
+   "feature_value": "7",
+   "contribution_logodds": 0.03806957126514234
+  },
+  {
+   "evidence_id": "reason:365577:2026-11:lowers:1",
+   "direction": "lowers",
+   "rank": 1,
+   "feature": "state",
+   "label": "state",
+   "feature_value": "OH",
+   "contribution_logodds": -0.0898021279606067
+  },
+  {
+   "evidence_id": "reason:365577:2026-11:lowers:2",
+   "direction": "lowers",
+   "rank": 2,
+   "feature": "qm_ls_depressive",
+   "label": "long-stay residents with depressive symptoms (%)",
+   "feature_value": "95.5%",
+   "contribution_logodds": -0.08396198741479545
+  },
+  {
+   "evidence_id": "reason:365577:2026-11:lowers:3",
+   "direction": "lowers",
+   "rank": 3,
+   "feature": "turnover_total",
+   "label": "annual nursing staff turnover (%)",
+   "feature_value": "43%",
+   "contribution_logodds": -0.06871647292331982
+  }
+ ],
+ "citations": [
+  {
+   "evidence_id": "citation:365577:2026-06-24:F0880",
+   "survey_date": "2026-06-24",
+   "ftag": "F0880",
+   "deficiency_category": "Infection Control Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2026-07-13"
+  },
+  {
+   "evidence_id": "citation:365577:2026-04-30:F0558",
+   "survey_date": "2026-04-30",
+   "ftag": "F0558",
+   "deficiency_category": "Resident Rights Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2026-05-22"
+  },
+  {
+   "evidence_id": "citation:365577:2026-04-30:F0689",
+   "survey_date": "2026-04-30",
+   "ftag": "F0689",
+   "deficiency_category": "Quality of Life and Care Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2026-05-22"
+  },
+  {
+   "evidence_id": "citation:365577:2025-05-13:F0550",
+   "survey_date": "2025-05-13",
+   "ftag": "F0550",
+   "deficiency_category": "Resident Rights Deficiencies",
+   "scope_severity": "D",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2025-06-06"
+  },
+  {
+   "evidence_id": "citation:365577:2025-05-13:F0565",
+   "survey_date": "2025-05-13",
+   "ftag": "F0565",
+   "deficiency_category": "Resident Rights Deficiencies",
+   "scope_severity": "E",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2025-06-06"
+  },
+  {
+   "evidence_id": "citation:365577:2025-05-13:F0567",
+   "survey_date": "2025-05-13",
+   "ftag": "F0567",
+   "deficiency_category": "Resident Rights Deficiencies",
+   "scope_severity": "E",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2025-06-06"
+  },
+  {
+   "evidence_id": "citation:365577:2025-05-13:F0584",
+   "survey_date": "2025-05-13",
+   "ftag": "F0584",
+   "deficiency_category": "Resident Rights Deficiencies",
+   "scope_severity": "E",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2025-06-06"
+  },
+  {
+   "evidence_id": "citation:365577:2025-05-13:F0600",
+   "survey_date": "2025-05-13",
+   "ftag": "F0600",
+   "deficiency_category": "Freedom from Abuse, Neglect, and Exploitation Deficiencies",
+   "scope_severity": "D",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2025-06-06"
+  },
+  {
+   "evidence_id": "citation:365577:2025-05-13:F0605",
+   "survey_date": "2025-05-13",
+   "ftag": "F0605",
+   "deficiency_category": "Freedom from Abuse, Neglect, and Exploitation Deficiencies",
+   "scope_severity": "D",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2025-06-06"
+  },
+  {
+   "evidence_id": "citation:365577:2025-05-13:F0607",
+   "survey_date": "2025-05-13",
+   "ftag": "F0607",
+   "deficiency_category": "Freedom from Abuse, Neglect, and Exploitation Deficiencies",
+   "scope_severity": "D",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2025-06-06"
+  },
+  {
+   "evidence_id": "citation:365577:2025-05-13:F0609",
+   "survey_date": "2025-05-13",
+   "ftag": "F0609",
+   "deficiency_category": "Freedom from Abuse, Neglect, and Exploitation Deficiencies",
+   "scope_severity": "D",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2025-06-06"
+  },
+  {
+   "evidence_id": "citation:365577:2025-05-13:F0610",
+   "survey_date": "2025-05-13",
+   "ftag": "F0610",
+   "deficiency_category": "Freedom from Abuse, Neglect, and Exploitation Deficiencies",
+   "scope_severity": "D",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2025-06-06"
+  },
+  {
+   "evidence_id": "citation:365577:2025-05-13:F0627",
+   "survey_date": "2025-05-13",
+   "ftag": "F0627",
+   "deficiency_category": "Resident Rights Deficiencies",
+   "scope_severity": "D",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2025-06-06"
+  },
+  {
+   "evidence_id": "citation:365577:2025-05-13:F0628",
+   "survey_date": "2025-05-13",
+   "ftag": "F0628",
+   "deficiency_category": "Resident Rights Deficiencies",
+   "scope_severity": "D",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2025-06-06"
+  },
+  {
+   "evidence_id": "citation:365577:2025-05-13:F0644",
+   "survey_date": "2025-05-13",
+   "ftag": "F0644",
+   "deficiency_category": "Resident Assessment and Care Planning Deficiencies",
+   "scope_severity": "D",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2025-06-06"
+  },
+  {
+   "evidence_id": "citation:365577:2025-05-13:F0657",
+   "survey_date": "2025-05-13",
+   "ftag": "F0657",
+   "deficiency_category": "Resident Assessment and Care Planning Deficiencies",
+   "scope_severity": "D",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2025-06-06"
+  },
+  {
+   "evidence_id": "citation:365577:2025-05-13:F0686",
+   "survey_date": "2025-05-13",
+   "ftag": "F0686",
+   "deficiency_category": "Quality of Life and Care Deficiencies",
+   "scope_severity": "D",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2025-06-06"
+  },
+  {
+   "evidence_id": "citation:365577:2025-05-13:F0690",
+   "survey_date": "2025-05-13",
+   "ftag": "F0690",
+   "deficiency_category": "Quality of Life and Care Deficiencies",
+   "scope_severity": "D",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2025-06-06"
+  },
+  {
+   "evidence_id": "citation:365577:2025-05-13:F0697",
+   "survey_date": "2025-05-13",
+   "ftag": "F0697",
+   "deficiency_category": "Quality of Life and Care Deficiencies",
+   "scope_severity": "G",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2025-06-06"
+  },
+  {
+   "evidence_id": "citation:365577:2025-05-13:F0804",
+   "survey_date": "2025-05-13",
+   "ftag": "F0804",
+   "deficiency_category": "Nutrition and Dietary Deficiencies",
+   "scope_severity": "F",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2025-06-06"
+  },
+  {
+   "evidence_id": "citation:365577:2025-05-13:F0842",
+   "survey_date": "2025-05-13",
+   "ftag": "F0842",
+   "deficiency_category": "Resident Assessment and Care Planning Deficiencies",
+   "scope_severity": "D",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2025-06-06"
+  },
+  {
+   "evidence_id": "citation:365577:2025-05-13:F0880",
+   "survey_date": "2025-05-13",
+   "ftag": "F0880",
+   "deficiency_category": "Infection Control Deficiencies",
+   "scope_severity": "F",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2025-06-06"
+  },
+  {
+   "evidence_id": "citation:365577:2025-05-13:F0881",
+   "survey_date": "2025-05-13",
+   "ftag": "F0881",
+   "deficiency_category": "Infection Control Deficiencies",
+   "scope_severity": "F",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2025-06-06"
+  },
+  {
+   "evidence_id": "citation:365577:2025-05-13:F0947",
+   "survey_date": "2025-05-13",
+   "ftag": "F0947",
+   "deficiency_category": "Nursing and Physician Services Deficiencies",
+   "scope_severity": "F",
+   "is_standard": true,
+   "is_complaint": false,
+   "correction_date": "2025-06-06"
+  },
+  {
+   "evidence_id": "citation:365577:2024-02-29:F0583",
+   "survey_date": "2024-02-29",
+   "ftag": "F0583",
+   "deficiency_category": "Resident Rights Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2024-03-15"
+  },
+  {
+   "evidence_id": "citation:365577:2023-12-13:F0755",
+   "survey_date": "2023-12-13",
+   "ftag": "F0755",
+   "deficiency_category": "Pharmacy Service Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2024-01-04"
+  },
+  {
+   "evidence_id": "citation:365577:2023-12-13:F0760",
+   "survey_date": "2023-12-13",
+   "ftag": "F0760",
+   "deficiency_category": "Pharmacy Service Deficiencies",
+   "scope_severity": "D",
+   "is_standard": false,
+   "is_complaint": true,
+   "correction_date": "2024-01-04"
+  }
+ ],
+ "penalties": [],
+ "chain": {
+  "evidence_id": "chain:760:2026-11",
+  "chain_id": "760",
+  "n_facilities": 6,
+  "beds": 544.0,
+  "expected_facilities_with_event": 1.4429015933442983,
+  "p_any_event": 0.811979122166465,
+  "bed_weighted_mean_p": 0.2555643837538705,
+  "max_p": 0.3468720510867685,
+  "worst_ccn": "365392",
+  "share_top_decile": 0.0
+ }
+}

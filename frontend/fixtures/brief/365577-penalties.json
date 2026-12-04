@@ -1,0 +1,149 @@
+{
+ "evidence_ids": [
+  "score:365577:2026-11",
+  "reason:365577:2026-11:raises:1",
+  "reason:365577:2026-11:raises:2",
+  "reason:365577:2026-11:raises:3",
+  "reason:365577:2026-11:raises:4",
+  "reason:365577:2026-11:raises:5",
+  "reason:365577:2026-11:lowers:1",
+  "reason:365577:2026-11:lowers:2",
+  "reason:365577:2026-11:lowers:3",
+  "citation:365577:2026-06-24:F0880",
+  "citation:365577:2026-04-30:F0558",
+  "citation:365577:2026-04-30:F0689",
+  "citation:365577:2025-05-13:F0550",
+  "citation:365577:2025-05-13:F0565",
+  "citation:365577:2025-05-13:F0567",
+  "citation:365577:2025-05-13:F0584",
+  "citation:365577:2025-05-13:F0600",
+  "citation:365577:2025-05-13:F0605",
+  "citation:365577:2025-05-13:F0607",
+  "citation:365577:2025-05-13:F0609",
+  "citation:365577:2025-05-13:F0610",
+  "citation:365577:2025-05-13:F0627",
+  "citation:365577:2025-05-13:F0628",
+  "citation:365577:2025-05-13:F0644",
+  "citation:365577:2025-05-13:F0657",
+  "citation:365577:2025-05-13:F0686",
+  "citation:365577:2025-05-13:F0690",
+  "citation:365577:2025-05-13:F0697",
+  "citation:365577:2025-05-13:F0804",
+  "citation:365577:2025-05-13:F0842",
+  "citation:365577:2025-05-13:F0880",
+  "citation:365577:2025-05-13:F0881",
+  "citation:365577:2025-05-13:F0947",
+  "citation:365577:2024-02-29:F0583",
+  "citation:365577:2023-12-13:F0755",
+  "citation:365577:2023-12-13:F0760"
+ ],
+ "caveat": "Regulatory risk, not a claims prediction.",
+ "fallback": true,
+ "ccn": "365577",
+ "question_type": "penalties",
+ "risk": {
+  "p": 0.2428496145156697,
+  "risk_decile": 5,
+  "risk_percentile": 59.995913084939716,
+  "evidence_id": "score:365577:2026-11"
+ },
+ "summary": "In decile 5 of 10 this month, at the 60th percentile of facilities, with a 24% chance of a serious health citation within 12 months. Raises the risk: citation severity points in the last 24 months (172), days since the last complaint survey with citations (130), days since the last harm-level (G–L) citation (537).",
+ "drivers": [
+  {
+   "label": "citation severity points in the last 24 months",
+   "direction": "raises",
+   "evidence_id": "reason:365577:2026-11:raises:1"
+  },
+  {
+   "label": "days since the last complaint survey with citations",
+   "direction": "raises",
+   "evidence_id": "reason:365577:2026-11:raises:2"
+  },
+  {
+   "label": "days since the last harm-level (G–L) citation",
+   "direction": "raises",
+   "evidence_id": "reason:365577:2026-11:raises:3"
+  },
+  {
+   "label": "days since the last standard health survey",
+   "direction": "raises",
+   "evidence_id": "reason:365577:2026-11:raises:4"
+  },
+  {
+   "label": "resident-rights citations in the last 24 months",
+   "direction": "raises",
+   "evidence_id": "reason:365577:2026-11:raises:5"
+  },
+  {
+   "label": "state",
+   "direction": "lowers",
+   "evidence_id": "reason:365577:2026-11:lowers:1"
+  },
+  {
+   "label": "long-stay residents with depressive symptoms (%)",
+   "direction": "lowers",
+   "evidence_id": "reason:365577:2026-11:lowers:2"
+  },
+  {
+   "label": "annual nursing staff turnover (%)",
+   "direction": "lowers",
+   "evidence_id": "reason:365577:2026-11:lowers:3"
+  }
+ ],
+ "sections": [
+  {
+   "title": "Recent citations",
+   "body": "27 health citations in the evidence; the most recent: F0880 at scope and severity D, surveyed 2026-06-24; F0558 at scope and severity D, surveyed 2026-04-30; F0689 at scope and severity D, surveyed 2026-04-30; F0550 at scope and severity D, surveyed 2025-05-13; F0565 at scope and severity E, surveyed 2025-05-13; F0567 at scope and severity E, surveyed 2025-05-13; F0584 at scope and severity E, surveyed 2025-05-13; F0600 at scope and severity D, surveyed 2025-05-13.",
+   "evidence_ids": [
+    "citation:365577:2026-06-24:F0880",
+    "citation:365577:2026-04-30:F0558",
+    "citation:365577:2026-04-30:F0689",
+    "citation:365577:2025-05-13:F0550",
+    "citation:365577:2025-05-13:F0565",
+    "citation:365577:2025-05-13:F0567",
+    "citation:365577:2025-05-13:F0584",
+    "citation:365577:2025-05-13:F0600",
+    "citation:365577:2025-05-13:F0605",
+    "citation:365577:2025-05-13:F0607",
+    "citation:365577:2025-05-13:F0609",
+    "citation:365577:2025-05-13:F0610",
+    "citation:365577:2025-05-13:F0627",
+    "citation:365577:2025-05-13:F0628",
+    "citation:365577:2025-05-13:F0644",
+    "citation:365577:2025-05-13:F0657",
+    "citation:365577:2025-05-13:F0686",
+    "citation:365577:2025-05-13:F0690",
+    "citation:365577:2025-05-13:F0697",
+    "citation:365577:2025-05-13:F0804",
+    "citation:365577:2025-05-13:F0842",
+    "citation:365577:2025-05-13:F0880",
+    "citation:365577:2025-05-13:F0881",
+    "citation:365577:2025-05-13:F0947",
+    "citation:365577:2024-02-29:F0583",
+    "citation:365577:2023-12-13:F0755",
+    "citation:365577:2023-12-13:F0760"
+   ]
+  },
+  {
+   "title": "Penalties",
+   "body": "No fines or payment denials are in the evidence.",
+   "evidence_ids": []
+  },
+  {
+   "title": "What to look at",
+   "body": "Review the drivers that raise this facility's risk against its recent citations and penalties.",
+   "evidence_ids": [
+    "score:365577:2026-11",
+    "reason:365577:2026-11:raises:1",
+    "reason:365577:2026-11:raises:2",
+    "reason:365577:2026-11:raises:3"
+   ]
+  }
+ ],
+ "data_as_of": {
+  "v": "2026-11",
+  "score_month": "2026-11-01",
+  "model_version": 3,
+  "gold_run_id": "asset_triggered__2026-12-03T22:08:58.760424+00:00_EJ0ShxQW"
+ }
+}

@@ -15,7 +15,7 @@ describe("facility profile on recorded data", () => {
   it("shows the facility, its probability and its standing", async () => {
     renderAt("/facilities/145584")
     expect(await screen.findByRole("heading", { level: 1, name: "Palm Garden of Mattoon" })).toBeInTheDocument()
-    expect(screen.getByText("0.910")).toBeInTheDocument()
+    expect(screen.getByText("0.921")).toBeInTheDocument()
     expect(screen.getAllByText("Riskiest tenth").length).toBeGreaterThan(0)
     expect(screen.getByRole("region", { name: "Chain: Pointe Management" })).toBeInTheDocument()
   })
@@ -78,9 +78,9 @@ describe("facility profile on recorded data", () => {
   })
 
   it("says the probability in plain words, against the base rate", async () => {
-    // 0.910 against a base rate of 25.6%: 3.55 times
+    // 0.921 against a base rate of 25.4%: 3.62 times
     renderAt("/facilities/145584")
-    expect(await screen.findByText(/About 9 in 10, 3\.6× the base rate of 25\.6%\./)).toBeInTheDocument()
+    expect(await screen.findByText(/About 9 in 10, 3\.6× the base rate of 25\.4%\./)).toBeInTheDocument()
   })
 
   it("reads each driver in plain words, with its signed contribution as text", async () => {
@@ -88,10 +88,10 @@ describe("facility profile on recorded data", () => {
     const drivers = await screen.findByRole("region", { name: "What moves the score" })
     const state = within(drivers).getByText("Located in").closest("li")!
     expect(state).toHaveTextContent("Located in Illinois")
-    expect(state).toHaveTextContent("+0.700")
+    expect(state).toHaveTextContent("+0.724")
     const fine = within(drivers).getByText(/Largest single fine in the last 24 months/).closest("li")!
     expect(fine).not.toHaveTextContent("($)")
-    expect(fine).toHaveTextContent("−0.019")
+    expect(fine).toHaveTextContent("−0.026")
     expect(within(drivers).getByText(/^Associations, not causes:/)).toBeInTheDocument()
   })
 
@@ -144,24 +144,24 @@ describe("facility profile on recorded data", () => {
   it("previews a chip's record on focus and highlights it, until Escape", async () => {
     const user = userEvent.setup()
     renderAt("/facilities/145584")
-    const chip = await screen.findByRole("button", { name: "score:145584:2026-10" })
+    const chip = await screen.findByRole("button", { name: "score:145584:2026-11" })
     chip.focus()
     const tip = await screen.findByRole("tooltip")
-    expect(tip).toHaveTextContent("Probability 0.910, riskiest tenth")
+    expect(tip).toHaveTextContent("Probability 0.921, riskiest tenth")
     expect(chip).toHaveAccessibleDescription(tip.textContent!)
-    expect(document.getElementById("rec-score_145584_2026-10")).toHaveAttribute("data-peeked", "true")
+    expect(document.getElementById("rec-score_145584_2026-11")).toHaveAttribute("data-peeked", "true")
     await user.keyboard("{Escape}")
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument()
-    expect(document.getElementById("rec-score_145584_2026-10")).not.toHaveAttribute("data-peeked")
+    expect(document.getElementById("rec-score_145584_2026-11")).not.toHaveAttribute("data-peeked")
   })
 
   it("Escape on a preview closes only the preview; the next Escape clears the mark", async () => {
     const user = userEvent.setup()
     renderAt("/facilities/145584")
-    await user.click(await screen.findByRole("button", { name: "chain:776:2026-10" }))
-    const chain = document.getElementById("rec-chain_776_2026-10")!
+    await user.click(await screen.findByRole("button", { name: "chain:776:2026-11" }))
+    const chain = document.getElementById("rec-chain_776_2026-11")!
     expect(chain).toHaveAttribute("data-marked", "true")
-    const score = screen.getByRole("button", { name: "score:145584:2026-10" })
+    const score = screen.getByRole("button", { name: "score:145584:2026-11" })
     score.focus()
     await screen.findByRole("tooltip")
     await user.keyboard("{Escape}")
@@ -184,8 +184,8 @@ describe("facility profile on recorded data", () => {
   it("marks the chain's record from its chip", async () => {
     const user = userEvent.setup()
     renderAt("/facilities/145584")
-    await user.click(await screen.findByRole("button", { name: "chain:776:2026-10" }))
-    expect(document.getElementById("rec-chain_776_2026-10")).toHaveAttribute("data-marked", "true")
+    await user.click(await screen.findByRole("button", { name: "chain:776:2026-11" }))
+    expect(document.getElementById("rec-chain_776_2026-11")).toHaveAttribute("data-marked", "true")
   })
 
   it("filters the citations to G to L", async () => {

@@ -1,9 +1,9 @@
 {
  "data_as_of": {
-  "v": "2026-10",
-  "score_month": "2026-10-01",
-  "model_version": 2,
-  "gold_run_id": "t25-gold-2"
+  "v": "2026-11",
+  "score_month": "2026-11-01",
+  "model_version": 3,
+  "gold_run_id": "asset_triggered__2026-12-03T22:08:58.760424+00:00_EJ0ShxQW"
  },
  "facility": {
   "ccn": "445331",
@@ -13,90 +13,90 @@
   "chain_id": null,
   "chain_name": null,
   "beds": 240.0,
-  "p": 0.2460247738551674,
-  "risk_percentile": 59.99591447637206,
+  "p": 0.2379332508834157,
+  "risk_percentile": 58.84476534296029,
   "risk_decile": 5,
   "address": "1250 FARROW ROAD",
   "zip": "38116"
  },
  "score": {
-  "evidence_id": "score:445331:2026-10",
-  "p": 0.2460247738551674,
-  "risk_percentile": 59.99591447637206,
+  "evidence_id": "score:445331:2026-11",
+  "p": 0.2379332508834157,
+  "risk_percentile": 58.84476534296029,
   "risk_decile": 5
  },
  "reasons": [
   {
-   "evidence_id": "reason:445331:2026-10:raises:1",
+   "evidence_id": "reason:445331:2026-11:raises:1",
    "direction": "raises",
    "rank": 1,
    "feature": "certified_beds",
    "label": "certified beds",
    "feature_value": "240",
-   "contribution_logodds": 0.3282813526493574
+   "contribution_logodds": 0.3362048596293791
   },
   {
-   "evidence_id": "reason:445331:2026-10:raises:2",
+   "evidence_id": "reason:445331:2026-11:raises:2",
    "direction": "raises",
    "rank": 2,
    "feature": "n_gplus_surveys_36m",
    "label": "surveys with harm-level (G–L) citations in the last 36 months",
    "feature_value": "2",
-   "contribution_logodds": 0.07578639051200085
+   "contribution_logodds": 0.084132716360632
   },
   {
-   "evidence_id": "reason:445331:2026-10:raises:3",
+   "evidence_id": "reason:445331:2026-11:raises:3",
    "direction": "raises",
    "rank": 3,
-   "feature": "days_since_last_gplus",
-   "label": "days since the last harm-level (G–L) citation",
-   "feature_value": "506",
-   "contribution_logodds": 0.04524829355078165
-  },
-  {
-   "evidence_id": "reason:445331:2026-10:raises:4",
-   "direction": "raises",
-   "rank": 4,
    "feature": "sev_points_24m",
    "label": "citation severity points in the last 24 months",
    "feature_value": "106",
-   "contribution_logodds": 0.04243482959977718
+   "contribution_logodds": 0.05476705342170004
   },
   {
-   "evidence_id": "reason:445331:2026-10:raises:5",
+   "evidence_id": "reason:445331:2026-11:raises:4",
+   "direction": "raises",
+   "rank": 4,
+   "feature": "days_since_last_gplus",
+   "label": "days since the last harm-level (G–L) citation",
+   "feature_value": "537",
+   "contribution_logodds": 0.04050726787934868
+  },
+  {
+   "evidence_id": "reason:445331:2026-11:raises:5",
    "direction": "raises",
    "rank": 5,
-   "feature": "days_since_last_std",
-   "label": "days since the last standard health survey",
-   "feature_value": "506",
-   "contribution_logodds": 0.04218275770842511
+   "feature": "qm_ss_new_antipsychotic",
+   "label": "short-stay residents newly started on antipsychotics (%)",
+   "feature_value": "3.5%",
+   "contribution_logodds": 0.03881140639697576
   },
   {
-   "evidence_id": "reason:445331:2026-10:lowers:1",
+   "evidence_id": "reason:445331:2026-11:lowers:1",
    "direction": "lowers",
    "rank": 1,
    "feature": "state",
    "label": "state",
    "feature_value": "TN",
-   "contribution_logodds": -0.4660513481543015
+   "contribution_logodds": -0.5005462700775365
   },
   {
-   "evidence_id": "reason:445331:2026-10:lowers:2",
+   "evidence_id": "reason:445331:2026-11:lowers:2",
    "direction": "lowers",
    "rank": 2,
    "feature": "state_gplus_rate_12m",
    "label": "share of the state's facilities with harm-level citations in the last 12 months",
    "feature_value": "10%",
-   "contribution_logodds": -0.10649023710026526
+   "contribution_logodds": -0.11779811212666812
   },
   {
-   "evidence_id": "reason:445331:2026-10:lowers:3",
+   "evidence_id": "reason:445331:2026-11:lowers:3",
    "direction": "lowers",
    "rank": 3,
    "feature": "n_complaint_surveys_cited_12m",
    "label": "complaint surveys with citations in the last 12 months",
    "feature_value": "0",
-   "contribution_logodds": -0.026368863515187503
+   "contribution_logodds": -0.028209805704453035
   }
  ],
  "citations": [

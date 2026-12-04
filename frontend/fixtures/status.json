@@ -1,18 +1,18 @@
 {
- "v": "2026-10",
- "score_month": "2026-10-01",
- "model_version": 2,
- "gold_run_id": "t25-gold-2",
+ "v": "2026-11",
+ "score_month": "2026-11-01",
+ "model_version": 3,
+ "gold_run_id": "asset_triggered__2026-12-03T22:08:58.760424+00:00_EJ0ShxQW",
  "model_name": "precursor_y_g12",
  "candidate": "lgbm",
- "scored_at": "2026-12-01T05:33:57Z",
- "gold_verified": false,
+ "scored_at": "2026-12-03T22:52:28Z",
+ "gold_verified": true,
  "stale_refresh": false,
- "n_facilities": 14686,
+ "n_facilities": 14681,
  "flags": [
   "skew:state_gplus_rate_12m",
   "skew:staffing_rating_fn"
  ],
  "decision": "RETRAIN",
- "base_rate": 0.25609506248719527
+ "base_rate": 0.25444797322678686
 }
