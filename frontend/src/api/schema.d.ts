@@ -470,8 +470,8 @@ export interface components {
             offset: number;
             limit: number;
             data_as_of: components["schemas"]["DataAsOf"];
-            /** @description Only with ccns, in the order given; the requested CCNs that have no score this month. */
-            missing_ccns?: string[];
+            /** @description Only with ccns, in the order given; the requested CCNs that have no score this month. null without ccns. */
+            missing_ccns?: string[] | null;
         };
         Chain: {
             evidence_id?: string;

@@ -205,7 +205,7 @@ export function parseBook(text: string) {
 }
 
 /** A book of facilities: paste CCNs, and the list shows only those, saying which aren't scored this month. */
-function Book({ ccns, missing, onBook }: { ccns?: string; missing?: string[]; onBook: (ccns: string) => void }) {
+function Book({ ccns, missing, onBook }: { ccns?: string; missing?: string[] | null; onBook: (ccns: string) => void }) {
   const [open, setOpen] = useState(false)
   const [note, setNote] = useState<string[]>([])
   const count = ccns?.split(",").length ?? 0
@@ -215,7 +215,8 @@ function Book({ ccns, missing, onBook }: { ccns?: string; missing?: string[]; on
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <p className="font-semibold">
             Book of {fmtInt(count)} CCNs:{" "}
-            {missing === undefined
+            {/* null until the book's own page arrives: the list keeps the last page (no book) meanwhile */}
+            {missing == null
               ? "checking…"
               : missing.length === 0
                 ? "all scored this month."
