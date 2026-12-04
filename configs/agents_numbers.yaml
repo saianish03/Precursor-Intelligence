@@ -42,6 +42,8 @@ kinds:
 # "AL" holds no number.
 fields:
   p: probability
+  p_prev: probability    # Agent 4's top movers: last month's score and the rise since
+  p_change: probability
   mean_p: probability
   max_p: probability
   p_any_event: probability

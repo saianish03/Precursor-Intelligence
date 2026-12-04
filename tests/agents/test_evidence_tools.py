@@ -96,6 +96,49 @@ def test_chain(tools):
         run(tools.get_chain("  "))
 
 
+def test_portfolio_top_movers_are_the_largest_rises_since_the_previous_month(store):
+    # p 0.42, 0.10, 0.25, 0.05 this month; 015009 rose 0.12, 450123 rose 0.05, 01A193 fell, 450124 has no p_prev
+    tables = toy_tables()
+    tables["facility_scores"] = tables["facility_scores"].with_columns(
+        p_prev=pl.Series([0.30, 0.20, 0.20, None])
+    )
+    write_evidence(store, tables, manifest_overrides={"prev_v": "2026-09"})
+    tools = EvidenceTools(ParquetEvidenceSource.open(store, PREFIX), timeout_s=5)
+    stats = run(tools.portfolio_stats(["015009", "01A193", "450123", "450124"], top_n=2))
+    assert stats.prev_v == "2026-09"
+    assert [(m.ccn, m.p_prev, round(m.p_change, 4)) for m in stats.movers] == [
+        ("015009", 0.30, 0.12),
+        ("450123", 0.20, 0.05),
+    ]
+    assert stats.movers[0].evidence_id == f"score:015009:{V}"
+    # Agent 1's score record doesn't carry it: its prompt and golden set know nothing of last month
+    assert "p_prev" not in run(tools.get_facility_score("015009")).model_dump()
+
+
+def test_a_rise_under_a_percentage_point_is_no_mover(store):
+    tables = toy_tables()
+    tables["facility_scores"] = tables["facility_scores"].with_columns(
+        p_prev=pl.Series([0.4196, 0.05, 0.24, None])  # rises of 0.0004, 0.05 and 0.01
+    )
+    write_evidence(store, tables, manifest_overrides={"prev_v": "2026-09"})
+    tools = EvidenceTools(ParquetEvidenceSource.open(store, PREFIX), timeout_s=5)
+    stats = run(tools.portfolio_stats(["015009", "01A193", "450123", "450124"], top_n=2))
+    assert [m.ccn for m in stats.movers] == ["01A193", "450123"]
+
+
+def test_a_previous_score_of_the_wrong_type_is_refused_when_the_evidence_opens(store):
+    tables = toy_tables()
+    tables["facility_scores"] = tables["facility_scores"].with_columns(p_prev=pl.lit("0.3"))
+    write_evidence(store, tables)
+    with pytest.raises(EvidenceError, match="p_prev"):
+        ParquetEvidenceSource.open(store, PREFIX)
+
+
+def test_without_previous_scores_there_are_no_movers(tools):
+    stats = run(tools.portfolio_stats(["015009", "450123"], top_n=2))
+    assert stats.prev_v is None and stats.movers == []
+
+
 def test_portfolio_counts(tools):
     stats = run(tools.portfolio_stats(["450123", "015009", "015009", "01a193", "123456"], top_n=2))
     assert stats.n_requested == 4  # duplicates count once

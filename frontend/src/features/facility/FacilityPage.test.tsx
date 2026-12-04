@@ -197,6 +197,35 @@ describe("facility profile on recorded data", () => {
     expect(letters.every((l) => l! >= "G" && l! <= "L")).toBe(true)
   })
 
+  it("doesn't carry a written brief over to the next facility", async () => {
+    // A brief that isn't pre-built is a live Agent 1 run against the daily cap: opening another facility mustn't start one.
+    // 145427 is opened first so its profile is cached: going back to it then renders the page without a loading state.
+    const briefs: string[] = []
+    const watch = {
+      onRequest: ({ request }: { request: Request }) => {
+        const path = new URL(request.url).pathname
+        if (path.endsWith("/brief")) briefs.push(path)
+        return request
+      },
+    }
+    api.use(watch)
+    const user = userEvent.setup()
+    const { router } = renderAt("/facilities/145427")
+    expect(await screen.findByRole("heading", { level: 1, name: profile145427.facility.name })).toBeInTheDocument()
+    await router.navigate("/facilities/145584")
+    expect(await screen.findByRole("heading", { level: 1, name: "Palm Garden of Mattoon" })).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Write the brief" }))
+    await screen.findByRole("article")
+    await router.navigate("/facilities/145427")
+    expect(await screen.findByRole("heading", { level: 1, name: profile145427.facility.name })).toBeInTheDocument()
+    // the panel is back at its start, not writing or showing a brief
+    expect(screen.getByText(/A brief already prepared returns at once/)).toBeInTheDocument()
+    expect(screen.queryByRole("article")).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Write the brief" })).toBeEnabled()
+    api.eject(watch)
+    expect(briefs).toEqual(["/api/v1/facilities/145584/brief"])
+  })
+
   it("says plainly when a CCN isn't scored this month", async () => {
     renderAt("/facilities/ZZZZZZ")
     expect(await screen.findByText("No scored facility with CCN ZZZZZZ this month")).toBeInTheDocument()

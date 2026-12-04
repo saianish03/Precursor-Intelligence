@@ -1,32 +1,46 @@
 """Record the frontend's fixtures from real data: the API responses the React app reads (frontend/src/api/openapi.yaml),
 built from one scored month in GCS. Run on a laptop with read access to the data bucket:
 
-    uv run --extra pipeline python scripts/record_ui_fixtures.py --root precursor-intel-mlops-data --v 2026-10
+    uv run --extra pipeline --extra agents python scripts/record_ui_fixtures.py --root precursor-intel-mlops-data --v 2026-10
 
-It only reads GCS and writes frontend/fixtures/. The model page's data (status, evaluation, gates) comes from the
+It only reads GCS and writes frontend/fixtures/, and calls no model. The model page's data (status, evaluation, gates) comes from the
 agents' current evidence build (agents/evidence/_current.json, written by build-evidence), the files the API serves. The ids follow the evidence tools (agents/tools/evidence.py) so a
-fixture's evidence ids are the ones the live API returns. Agent responses are not recorded here: they come from the
-agents' fallback templates once those exist (docs/AGENTS_PLAN.md B9).
+fixture's evidence ids are the ones the live API returns. Agent 1's briefs (``brief/<ccn>-<question type>.json``)
+are the ones ``POST /facilities/{ccn}/brief`` serves when the model's answer fails its checks: the fallback template
+(B9) over the same evidence build, through ``run_agent`` with a scripted model that never answers, so they are real
+records and cost nothing (``fallback`` is true in every one).
 """
 
 from __future__ import annotations
 
 import argparse
+import asyncio
 import hashlib
 import json
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 import gcsfs
 import polars as pl
 
-from precursorintelligence.common.config import load_ml_config
+from precursorintelligence.agents.cache import InMemoryAnswerCache
+from precursorintelligence.agents.counter import InMemoryDailyCounter
+from precursorintelligence.agents.evidence_holder import EvidenceHolder
+from precursorintelligence.agents.facility_investigation import QuestionType, brief_request
+from precursorintelligence.agents.model import ModelPair
+from precursorintelligence.agents.runner import Runtime, run_agent
+from precursorintelligence.agents.settings import load_agents_settings
+from precursorintelligence.agents.testing import ScriptedChatModel, say
+from precursorintelligence.common.config import load_agents_config, load_ml_config
+from precursorintelligence.common.io.object_store import FsspecObjectStore
 from precursorintelligence.evidence.ops_view import ops_view
 
 OUT = Path(__file__).resolve().parents[1] / "frontend" / "fixtures"
 LIST_ROWS = 500  # the facility list fixture keeps the riskiest rows only; the README says so
-MONTHS = 36  # dated in (cutoff - 36 months, cutoff], as build-evidence (configs/agents.yaml evidence)
+MONTHS = (
+    36  # dated in (cutoff - 36 months, cutoff], as build-evidence (configs/agents.yaml evidence)
+)
 
 
 def months_before(d: date, months: int) -> date:
@@ -173,11 +187,13 @@ def main() -> None:
     median = rows.filter(pl.col("risk_decile") == 5).row(0, named=True)["ccn"]
     low = rows.filter(pl.col("risk_decile") == 10).row(0, named=True)["ccn"]
     no_chain = rows.filter(pl.col("chain_id").is_null()).row(0, named=True)["ccn"]
-    for ccn in dict.fromkeys([*rows["ccn"].head(3).to_list(), median, low, no_chain, *a.ccn]):
+    profiled = list(dict.fromkeys([*rows["ccn"].head(3).to_list(), median, low, no_chain, *a.ccn]))
+    for ccn in profiled:
         r = rows.filter(pl.col("ccn") == ccn).row(0, named=True)
         write(
             f"facility/{ccn}.json", profile(r, item(r), reasons, cites, pens, chains, data_as_of, v)
         )
+    asyncio.run(record_briefs(root, profiled, data_as_of))
 
     oe_abs_max = load_ml_config().bias.oe_abs_max
     write(
@@ -185,6 +201,46 @@ def main() -> None:
         ops_view(status, evaluation, gates, oe_abs_max=oe_abs_max),
     )
     print(f"wrote {OUT} for {v}: {len(listed)} list rows of {rows.height}")
+
+
+async def record_briefs(root: str, ccns: list[str], data_as_of: dict[str, Any]) -> None:
+    """Each facility's brief for every question type, as the endpoint's body (``FacilityBrief.of``: the answer's
+    fields with the full data version). The current evidence build was checked against these scores above."""
+    settings = load_agents_settings()
+    never_answers = ScriptedChatModel(steps={"*": [say("No answer.")] * 1000})
+    runtime = Runtime(
+        settings=settings,
+        model=ModelPair(primary=never_answers, primary_id=settings.model.primary),
+        cache=InMemoryAnswerCache(),
+        counter=InMemoryDailyCounter(run_cap=1000, spend_stop_usd=1.0),
+    )
+    holder = EvidenceHolder(
+        FsspecObjectStore(f"gs://{root}"),
+        load_agents_config().evidence.prefix,
+        timeout_s=60,
+        recheck_s=3600,
+    )
+    evidence = await holder.get()
+    for ccn in ccns:
+        for question_type in get_args(QuestionType):
+            req = brief_request(evidence.tools, evidence.data, ccn, question_type)
+            out = await run_agent(
+                runtime,
+                req.definition,
+                req.raw_input,
+                data=req.data,
+                tools=req.tools,
+                request_id="fixture",
+            )
+            if not out.output.fallback:
+                raise SystemExit(
+                    f"the brief of {ccn} ({question_type}) isn't the fallback template's"
+                )
+            body = {
+                **out.output.model_dump(mode="json", exclude={"data_as_of"}),
+                "data_as_of": data_as_of,
+            }
+            write(f"brief/{ccn}-{question_type}.json", body)
 
 
 def read_beds(fs: gcsfs.GCSFileSystem, root: str, v: str) -> pl.DataFrame:

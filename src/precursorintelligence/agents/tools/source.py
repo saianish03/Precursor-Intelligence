@@ -29,6 +29,7 @@ from ...evidence.contract import (
     CURRENT,
     EVIDENCE_MANIFEST,
     OPS_FILES,
+    OPTIONAL_COLUMNS,
     TABLE_COLUMNS,
     V_PATTERN,
     CurrentPointer,
@@ -195,9 +196,13 @@ def _load(store: ObjectStore, m: EvidenceManifest, table: Table) -> pl.DataFrame
     missing = [c for c in TABLE_COLUMNS[table] if c not in df.columns]
     if missing:
         raise EvidenceError(f"{key} lacks the columns {missing}")
+    present = [
+        *TABLE_COLUMNS[table],
+        *(c for c in OPTIONAL_COLUMNS.get(table, ()) if c in df.columns),
+    ]
     wrong = {
         c: str(df.schema[c])
-        for c in TABLE_COLUMNS[table]
+        for c in present
         if c in COLUMN_TYPES and df.schema[c] not in (COLUMN_TYPES[c], pl.Null)
     }
     if wrong:

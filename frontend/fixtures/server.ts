@@ -9,6 +9,9 @@ import overview from "./overview.json"
 import status from "./status.json"
 
 const profiles = import.meta.glob<{ default: unknown }>("./facility/*.json", { eager: true })
+// Agent 1's briefs, one per facility and question type: the fallback template's (fallback is true in every one)
+const briefs = import.meta.glob<{ default: unknown }>("./brief/*.json", { eager: true })
+const QUESTION_TYPES = ["overview", "citations", "penalties"]
 
 const dataAsOf = overview.data_as_of
 type Row = (typeof facilities.items)[number]
@@ -56,6 +59,14 @@ export async function fixtureFetch(input: RequestInfo | URL): Promise<Response> 
   if (path === "/api/v1/overview") return json(overview)
   if (path === "/api/v1/ops") return json(ops)
   if (path === "/api/v1/facilities") return json(listFacilities(url.searchParams))
+  const briefOf = path.match(/^\/api\/v1\/facilities\/([0-9A-Z]{6})\/brief$/)?.[1]
+  if (briefOf && input instanceof Request && input.method === "POST") {
+    const text = await input.text()
+    const question = (text ? JSON.parse(text).question_type : undefined) ?? "overview"
+    if (!QUESTION_TYPES.includes(question)) return error(400, "bad_request", "question_type isn't one of the questions.")
+    const brief = briefs[`./brief/${briefOf}-${question}.json`]
+    return brief ? json(brief.default) : error(404, "not_found", `No brief for CCN ${briefOf} in the fixtures.`)
+  }
   const ccn = path.match(/^\/api\/v1\/facilities\/([0-9A-Z]{6})$/)?.[1]
   if (ccn) {
     const profile = profiles[`./facility/${ccn}.json`]

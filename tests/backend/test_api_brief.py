@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 from backend.app.main import create_app
+from backend.app.schemas.agents import BriefRequest
 from backend.app.settings import ApiSettings
 from fastapi.testclient import TestClient
 
@@ -30,6 +31,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from evidence_fakes import GOLD, PREFIX, VERSION, V, write_evidence  # noqa: E402
 from test_api_data import MODEL_FIELDS, OPS, error_of, fake_verifier  # noqa: E402
+from test_api_ops_report import contract_fields  # noqa: E402
 from test_facility_investigation_agent import CCN, SCORE, brief, investigate  # noqa: E402
 
 DAY = date(2026, 12, 1)
@@ -113,6 +115,9 @@ def test_the_brief_is_agent_1s_answer_with_the_full_data_version(tmp_path):
         "caveat",
         "fallback",
     }
+    # the frontend's contract (frontend/src/api/openapi.yaml) names the same fields, the request's too
+    assert set(body) == contract_fields("FacilityBrief")
+    assert set(BriefRequest.model_fields) == contract_fields("BriefRequest")
     assert body["data_as_of"] == {
         "v": V,
         "score_month": f"{V}-01",

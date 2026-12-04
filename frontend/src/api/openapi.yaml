@@ -6,7 +6,7 @@ info:
     The contract the React app codes against, proposed in docs/adr/0001-ui-hosting-and-auth.md. Paths are under
     /api/v1 so they never collide with the app's own routes on the same origin. Every endpoint needs a Google ID
     token (Authorization: Bearer) except /api/v1/health. Agent endpoints (K3-K5) join once their output models exist:
-    /api/v1/evidence/search (K4) and /api/v1/ops/report (K5) have.
+    /api/v1/facilities/{ccn}/brief (K3), /api/v1/evidence/search (K4) and /api/v1/ops/report (K5) have.
     When the FastAPI app exists, `npm run gen:api` points at its /openapi.json instead of this file.
 paths:
   /api/v1/status:
@@ -49,6 +49,23 @@ paths:
       responses:
         "200": {description: OK, content: {application/json: {schema: {$ref: "#/components/schemas/FacilityProfile"}}}}
         default: {$ref: "#/components/responses/Error"}
+  /api/v1/facilities/{ccn}/brief:
+    post:
+      summary: Agent 1's brief on why one facility is risky, an AI answer (K3)
+      description: >
+        Agent 1 reads the facility's records and writes a summary and three sections, each with the records it rests on.
+        An overview L11 pre-built (the month's riskiest and the demo book) comes back at once; a new brief takes 40 to
+        60 s. fallback true marks a brief the fixed template wrote from the records, because the model's answer didn't
+        pass the checks. 404 for a CCN not scored this month (before any model call), 429 past the daily cap of AI
+        answers, 503 when the evidence or the cap can't be read. No body is an overview.
+      parameters:
+        - {name: ccn, in: path, required: true, schema: {type: string, pattern: "^[0-9A-Z]{6}$"}}
+      requestBody:
+        required: false
+        content: {application/json: {schema: {$ref: "#/components/schemas/BriefRequest"}}}
+      responses:
+        "200": {description: OK, content: {application/json: {schema: {$ref: "#/components/schemas/FacilityBrief"}}}}
+        default: {$ref: "#/components/responses/Error"}
   /api/v1/ops:
     get:
       summary: The ops evidence of the scoring model, no LLM (proposed, G5)
@@ -78,6 +95,21 @@ paths:
         `missing`. Unlike /api/v1/ops, which answers 503 whenever the gates or the evaluation file is missing.
       responses:
         "200": {description: OK, content: {application/json: {schema: {$ref: "#/components/schemas/OpsReport"}}}}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/portfolio/brief:
+    post:
+      summary: The Portfolio Briefing agent's brief on how risky an insurer's book is, an AI answer (K3, Agent 4)
+      description: >
+        One agent run over the book's records. The facts (book, chains, top, movers) come from the month's evidence in
+        code; summary and the three sections are written by the model, or by a fixed template when fallback is true.
+        The top facilities are summarised from their cached facility briefs, never from new ones: a top facility with
+        none cached yet has briefed false and no summary. Unscored CCNs are part of the answer. 400 for a bad book (a
+        malformed CCN, none, more than 500), 429 past the daily cap of AI answers, 503 when the month can't be read.
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/PortfolioBriefRequest"}}}
+      responses:
+        "200": {description: OK, content: {application/json: {schema: {$ref: "#/components/schemas/PortfolioBrief"}}}}
         default: {$ref: "#/components/responses/Error"}
 components:
   responses:
@@ -226,6 +258,53 @@ components:
         citations: {type: array, items: {$ref: "#/components/schemas/Citation"}, description: last 36 months, newest first}
         penalties: {type: array, items: {$ref: "#/components/schemas/Penalty"}, description: last 36 months, newest first}
         chain: {oneOf: [{$ref: "#/components/schemas/Chain"}, {type: "null"}]}
+    BriefRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        question_type:
+          type: string
+          enum: [overview, citations, penalties]
+          default: overview
+          description: overview covers everything evenly; citations and penalties give that section more depth
+    FacilityBrief:
+      type: object
+      description: >
+        Agent 1's answer. risk and drivers are copied from the facility's score and reason records; summary and sections
+        are written by the model, or by a fixed template when fallback is true.
+      required: [ccn, question_type, risk, summary, drivers, sections, evidence_ids, data_as_of, caveat, fallback]
+      properties:
+        ccn: {type: string}
+        question_type: {type: string, enum: [overview, citations, penalties]}
+        risk:
+          description: copied from the facility's score record
+          oneOf:
+            - type: "null"
+            - type: object
+              required: [p, risk_decile, risk_percentile, evidence_id]
+              properties:
+                p: {type: number}
+                risk_decile: {type: integer, description: 1 is the riskiest tenth of the month}
+                risk_percentile: {type: number}
+                evidence_id: {type: string}
+        summary: {type: string}
+        drivers:
+          type: array
+          items:
+            type: object
+            required: [label, direction, evidence_id]
+            properties:
+              label: {type: string, description: "the reason record's own wording, copied from it"}
+              direction: {type: string, enum: [raises, lowers]}
+              evidence_id: {type: string}
+        sections:
+          type: array
+          description: '"Recent citations", "Penalties" and "What to look at", in that order, each with the records it rests on'
+          items: {$ref: "#/components/schemas/Section"}
+        evidence_ids: {type: array, items: {type: string}}
+        data_as_of: {$ref: "#/components/schemas/DataAsOf"}
+        caveat: {type: string}
+        fallback: {type: boolean, description: true when the fixed template wrote the brief from the records (B9)}
     EvidenceSearchRequest:
       type: object
       additionalProperties: false
@@ -403,3 +482,67 @@ components:
         caveat: {type: string}
         fallback: {type: boolean, description: true when the fixed template wrote the summary and section}
         data_as_of: {$ref: "#/components/schemas/DataAsOf"}
+    PortfolioBriefRequest:
+      type: object
+      required: [ccns]
+      properties:
+        ccns: {type: array, minItems: 1, maxItems: 500, items: {type: string, pattern: "^[0-9A-Za-z]{6}$"}, description: "the book; repeats count once"}
+    PortfolioBook:
+      type: object
+      required: [n_requested, n_scored, n_unscored, unscored_ccns, decile_counts, mean_p, expected_facilities_with_event, prev_v, evidence_id]
+      properties:
+        n_requested: {type: integer}
+        n_scored: {type: integer}
+        n_unscored: {type: integer}
+        unscored_ccns: {type: array, items: {type: string}}
+        decile_counts: {type: object, additionalProperties: {type: integer}, description: "facilities per decile, keys 1-10; 1 is the riskiest tenth"}
+        mean_p: {type: [number, "null"]}
+        expected_facilities_with_event: {type: number}
+        prev_v: {type: [string, "null"], description: "the month the movers are measured from; null without one"}
+        evidence_id: {type: string}
+    PortfolioChain:
+      type: object
+      required: [chain_id, facilities_in_book, n_facilities, evidence_id]
+      properties:
+        chain_id: {type: string}
+        facilities_in_book: {type: integer}
+        n_facilities: {type: [integer, "null"], description: "the whole chain's; null without its roll-up"}
+        evidence_id: {type: string}
+    PortfolioTopFacility:
+      type: object
+      required: [ccn, p, risk_decile, risk_percentile, briefed, summary, evidence_id, brief_id]
+      properties:
+        ccn: {type: string}
+        p: {type: number}
+        risk_decile: {type: integer}
+        risk_percentile: {type: number}
+        briefed: {type: boolean, description: "false when no facility brief is cached for it yet"}
+        summary: {type: [string, "null"]}
+        evidence_id: {type: string}
+        brief_id: {type: [string, "null"]}
+    PortfolioMover:
+      type: object
+      required: [ccn, p, p_prev, p_change, evidence_id]
+      properties:
+        ccn: {type: string}
+        p: {type: number}
+        p_prev: {type: number}
+        p_change: {type: number, description: "p - p_prev, at least 0.01"}
+        evidence_id: {type: string}
+    PortfolioBrief:
+      type: object
+      description: >
+        The facts (book, chains, top, movers) come from the month's records in code; summary and sections are written
+        by the model, or by a fixed template when fallback is true.
+      required: [book, chains, top, movers, summary, sections, evidence_ids, data_as_of, caveat, fallback]
+      properties:
+        book: {oneOf: [{$ref: "#/components/schemas/PortfolioBook"}, {type: "null"}]}
+        chains: {type: array, items: {$ref: "#/components/schemas/PortfolioChain"}}
+        top: {type: array, items: {$ref: "#/components/schemas/PortfolioTopFacility"}}
+        movers: {type: array, items: {$ref: "#/components/schemas/PortfolioMover"}}
+        summary: {type: string}
+        sections: {type: array, items: {$ref: "#/components/schemas/Section"}, description: '"Risk mix", "Riskiest facilities" and "Chains"'}
+        evidence_ids: {type: array, items: {type: string}}
+        data_as_of: {$ref: "#/components/schemas/DataAsOf"}
+        caveat: {type: string}
+        fallback: {type: boolean}

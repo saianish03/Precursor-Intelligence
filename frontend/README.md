@@ -38,11 +38,13 @@ fixtures/       recorded API responses and the fixture server (dev and tests onl
 ## Fixtures
 Real data, recorded by `scripts/record_ui_fixtures.py` from one scored month in GCS; never edit them by hand:
 ```bash
-uv run --extra pipeline python scripts/record_ui_fixtures.py --root precursor-intel-mlops-data --v 2026-10
+uv run --extra pipeline --extra agents python scripts/record_ui_fixtures.py --root precursor-intel-mlops-data --v 2026-10
 ```
 The list holds the 500 riskiest facilities, and five facilities have full profiles (the three riskiest, one in the
 5th tenth and one in the least risky tenth). The model page's status, evaluation and gates come from the current
 `build-evidence` build (`agents/evidence/_current.json`), the same files the API serves; the month must match it.
+Agent 1's briefs (`brief/<ccn>-<question type>.json`, for the five profiles) are the fallback template's over that same
+build, recorded through the agent runner with no model call, so `fallback` is true in each.
 
 ## Design
 The product brief is `PRODUCT.md` at the repo root; the visual direction ("The Register": every claim ends in a
