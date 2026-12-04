@@ -27,10 +27,11 @@ model:
 agents:
   facility_investigation:
     # A long citation history can take the model past 4000 tokens of reasoning before it answers: an empty reply cut
-    # at the limit, which sends the run to json_schema's answer call (#203, 056039 in T26). That call's JSON is about
-    # 900 tokens, but gpt-oss can pad it with whitespace up to its limit, so it gets its own, smaller cap
+    # at the limit, which sends the run to json_schema's answer call (#203, 056039 in T26). That call's JSON is 760 to
+    # 1,383 tokens (R4's 60 briefs), sometimes after some reasoning (145480: 2,510 tokens, valid), but gpt-oss can pad it
+    # with whitespace up to its limit, so it gets its own, smaller cap
     max_tokens: 8000
-    answer_max_tokens: 2500
+    answer_max_tokens: 3000
     temperature: 0.2
   evidence_retriever:
     max_tokens: 2000
@@ -47,7 +48,7 @@ agents:
 limits:
   request_limit: 6
   input_tokens_limit: 200000
-  output_tokens_limit: 12000
+  output_tokens_limit: 16000       # one 8000-token call, a capped answer call and the retry still fit (#203)
   tool_calls_limit: 20
   max_subagent_calls: 2            # k: Agent 2 calls per Agent 1 run
 
@@ -100,11 +101,11 @@ prebuild:
   book_top_n: 12                   # the whole demo book (12 facilities), so every one the demo opens is pre-built
   concurrency: 5
   # The whole run's estimated cost, never passed (estimated at D4's token limits, checked after each reply): a brief
-  # starts only if it fits at its most (1 + k runs at D4's limits, about $0.11, the safe side) beside the briefs in
+  # starts only if it fits at its most (1 + k runs at D4's limits, about $0.12, the safe side) beside the briefs in
   # flight; the first that can't is skipped with every later one (exit 0). 60 briefs cost about $0.60-1.10
-  # (section 7). Without Agent 2 a brief is one run, at most about $0.037, so 60 are at most about $2.23 and the stop
-  # skips nothing; once Agent 2 joins (1 + k runs, about $6.70 for 60 at D4's ceiling) it skips the tail of the
-  # month's riskiest, never the demo book (12 x $0.11 = $1.34).
+  # (section 7). Without Agent 2 a brief is one run, at most about $0.040, so 60 are at most about $2.38 and the stop
+  # skips nothing; once Agent 2 joins (1 + k runs, about $7.13 for 60 at D4's ceiling) it skips the tail of the
+  # month's riskiest, never the demo book (12 x $0.12 = $1.43).
   spend_stop_usd: 3.0
 
 # The traces (C1, agents/tracing.py). none (the default: tests and local runs) sends nothing; Cloud Run sets

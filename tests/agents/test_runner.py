@@ -532,10 +532,15 @@ def test_under_json_schema_the_answer_call_has_its_own_token_cap(
     # #203: a tool phase cut off at max_tokens (an empty reply: the budget went on reasoning) goes to the answer call,
     # where gpt-oss can pad with whitespace up to its limit. The tool phase keeps max_tokens for its reasoning; the
     # answer call, whose JSON is short, gets answer_max_tokens when set
+    # sent with no token counts, so each call is priced at its own cap (the nit in #209's review)
     model = scripted(
-        get_score=[call_tool("get_score", ccn="015009"), say(""), brief("ok", score_id("015009"))]
+        get_score=[
+            without_usage(call_tool("get_score", ccn="015009")),
+            without_usage(say("")),
+            without_usage(brief("ok", score_id("015009"))),
+        ]
     )
-    rt, _ = runtime(tmp_path, model, method="json_schema")
+    rt, hooks = runtime(tmp_path, model, method="json_schema")
     rt.settings.agents["demo"] = AgentCfg(
         max_tokens=500, temperature=0.0, answer_max_tokens=answer_max_tokens
     )
@@ -545,6 +550,7 @@ def test_under_json_schema_the_answer_call_has_its_own_token_cap(
     assert [sent["max_tokens"] for _, sent in tool_phase] == [500, 500]
     assert messages[-1].content == ANSWER_NOW and "response_format" in answer["extra_body"]
     assert answer["max_tokens"] == answer_cap
+    assert hooks.lines[0].output_tokens == 2 * 500 + answer_cap
 
 
 def test_under_json_schema_a_failed_answer_goes_back_to_the_tool_phase(tmp_path):

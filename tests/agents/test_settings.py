@@ -27,7 +27,7 @@ def test_repo_file_loads_with_the_plan_limits():
     s = load_agents_settings()
     assert s.limits.request_limit == 6
     assert s.limits.input_tokens_limit == 200_000
-    assert s.limits.output_tokens_limit == 12_000
+    assert s.limits.output_tokens_limit == 16_000  # #203
     assert s.limits.max_subagent_calls >= 1
     assert s.cost_control.daily_run_cap == 100
     assert s.cost_control.daily_spend_stop_usd == 2.0
