@@ -37,6 +37,7 @@ from precursorintelligence.agents.runner import (
     Runtime,
     _output_schema,
     build_cache_key,
+    leaked_tool_call,
     run_agent,
     subagent_tool,
 )
@@ -587,6 +588,57 @@ def test_under_json_schema_a_made_up_evidence_id_is_rejected(tmp_path):
     assert out.output.summary == "fixed"
     last = model.calls[-1][0][-1]
     assert isinstance(last, HumanMessage) and "score:999999:2026-10" in str(last.content)
+
+
+# #210: Vertex sometimes returns gpt-oss's tool call as raw harmony text, with no parsed tool call
+LEAKED_056039 = (
+    "<|start|>assistant<|channel|>commentary to=functions.get_chain<|message|>{}<|call|>"
+)
+
+
+def harmony(name: str, args: str) -> str:
+    return f"<|start|>assistant<|channel|>commentary to=functions.{name}<|message|>{args}<|call|>"
+
+
+def test_the_leaked_harmony_call_from_056039_is_read_as_that_tool_call():
+    assert leaked_tool_call(LEAKED_056039, {"get_chain"}) == ("get_chain", {})
+    assert leaked_tool_call(LEAKED_056039, {"get_score"}) is None  # not an offered tool
+
+
+def test_under_json_schema_a_tool_call_leaked_as_harmony_text_is_run(tmp_path, caplog):
+    model = scripted(
+        get_score=[say(harmony("get_score", '{"ccn": "015009"}')), brief("ok", score_id("015009"))]
+    )
+    rt, _ = runtime(tmp_path, model, method="json_schema")
+    backend = Backend()
+    with caplog.at_level("WARNING", logger="precursorintelligence.agents.runner"):
+        out = run(rt, {"ccn": "015009"}, backend)
+    assert out.output.summary == "ok" and not out.fallback and backend.reads == 1
+    assert len(model.calls) == 2  # still in the tool phase: no answer call was needed
+    messages, sent = model.calls[-1]
+    assert _offered(sent) == ["get_score"]
+    assistant, result = messages[-2], messages[-1]
+    assert assistant.tool_calls[0]["name"] == "get_score" and assistant.content == ""
+    assert isinstance(result, ToolMessage) and result.tool_call_id == assistant.tool_calls[0]["id"]
+    assert any("harmony" in r.getMessage() for r in caplog.records)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I will call to=functions.get_score next.",  # a mention, not a call
+        harmony("get_secret", '{"ccn": "015009"}'),  # not an offered tool
+        harmony("get_score", "ccn=015009"),  # arguments that aren't JSON
+        harmony("get_score", '["015009"]'),  # JSON, but not an object
+    ],
+)
+def test_text_that_is_not_an_offered_tools_harmony_call_is_not_run(tmp_path, text):
+    model = scripted(get_score=[say(text), brief("no evidence")])
+    rt, _ = runtime(tmp_path, model, method="json_schema")
+    backend = Backend()
+    out = run(rt, {"ccn": "015009"}, backend)
+    assert not out.fallback and backend.reads == 0  # the text ran no tool
+    assert model.calls[1][0][-1].content == ANSWER_NOW  # it ended the tool phase, as before
 
 
 # ----------------------------------------------------------------------------- gather: evidence fetched in code

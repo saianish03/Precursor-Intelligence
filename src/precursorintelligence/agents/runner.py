@@ -63,10 +63,12 @@ In order:
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import math
+import re
 import time
-from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
@@ -75,7 +77,7 @@ from pathlib import Path
 from typing import Any, Generic, Literal, TypeVar
 
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.messages.tool import ToolCall
 from langchain_core.runnables import Runnable
 from langchain_core.tools import BaseTool
@@ -791,6 +793,26 @@ def _parses(output_type: type[BaseModel], text: str) -> bool:
     return True
 
 
+_HARMONY_CALL = re.compile(
+    r"(?:<\|start\|>assistant)?(?:<\|channel\|>commentary)?\s*to=functions\.(?P<name>[\w-]+)\s*"
+    r"(?:<\|constrain\|>\s*json\s*)?<\|message\|>(?P<args>.*)<\|call\|>",
+    re.DOTALL,
+)
+
+
+def leaked_tool_call(text: str, offered: Collection[str]) -> tuple[str, dict[str, Any]] | None:
+    """``(name, args)`` when the whole of ``text`` is gpt-oss's harmony tool call for an offered tool with JSON object
+    arguments, which Vertex sometimes returns as text with no parsed call (#210); otherwise None."""
+    m = _HARMONY_CALL.fullmatch(text.strip())
+    if m is None or m["name"] not in offered:
+        return None
+    try:
+        args = json.loads(m["args"])
+    except json.JSONDecodeError:
+        return None
+    return (m["name"], args) if isinstance(args, dict) else None
+
+
 def copy_from_records(value: Any, ledger: EvidenceLedger, path: str = "") -> tuple[Any, list[str]]:
     """``value`` with every field marked ``FROM_RECORD`` copied from the record its item cites by ``evidence_id``
     (a ``Driver``'s label from its ``Reason``), and a problem for each item that cites a record without that field.
@@ -1012,6 +1034,17 @@ async def _converse(
         )
         _check_limits(usage, settings)
         reply = answer.message
+        if tool_phase and not reply.tool_calls and (leak := leaked_tool_call(reply.text, tools)):
+            name, args = leak
+            log.warning(
+                "request %s: %s's call to %s came back as harmony text; running it",
+                deps.request_id,
+                definition.name,
+                name,
+            )
+            # the call goes back to the model as a parsed one, so the tool result follows a real tool call
+            call_id = f"harmony_{usage.requests}"
+            reply = AIMessage(content="", tool_calls=[{"name": name, "args": args, "id": call_id}])
         messages.append(reply)
 
         calls = reply.tool_calls
