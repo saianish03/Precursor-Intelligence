@@ -26,9 +26,9 @@ Update this table in every PR you open: set its status and add its link.
 
 | PR | Owner | Branch | Scope | Can start | Can merge | Status | Link |
 |---|---|---|---|---|---|---|---|
-| 1 | Tanoj | `feat/ui-foundation` | Colours, dark theme, `AiPanel`, theme helper | now | when its checks pass | In review | [#220](https://github.com/saianish03/Precursor-Intelligence/pull/220) |
+| 1 | Tanoj | `feat/ui-foundation` | Colours, dark theme, `AiPanel`, theme helper | now | when its checks pass | Merged | [#220](https://github.com/saianish03/Precursor-Intelligence/pull/220) |
 | 2 | Nishanth | `feat/ui-shell` | Shell, routes, shared pieces, stubs | now | after PR 1 merges | Not started | |
-| 3 | Tanoj | `feat/ui-landing-ai` | Landing, sign-in, the five AI panels, Regulations, AI agents, Methodology | after PR 2 merges | any time | Not started | |
+| 3 | Tanoj | `feat/ui-landing-ai` | Landing, sign-in, the five AI panels, Regulations, AI agents, Methodology | after PR 2 merges | any time | In progress | |
 | 4 | Nishanth | `feat/ui-screens` | Overview, Facilities, Your watchlist, facility page | after PR 2 merges | any time | Not started | |
 | 5 | Anish | `feat/ui-map-citations` | Holographic map, citations chart and table, Model health | after PR 2 merges | any time | Not started | |
 | 6 | Anish | `feat/ui-final-checks` | Final checks across the app | after PRs 3, 4, 5 merge | when its checks pass | Not started | |
@@ -609,7 +609,7 @@ become a backend ticket later.
 | Columns on the landing map, "Illinois holds 449 ..." | `/public/summary` has no per-state figures | The map without columns, a general headline | 3.2 |
 | "65.2% of our top 5% were cited" | The summary has precision at 10%, not 5% | The 10% figure, captioned as such | 3.2 |
 | Executive brief with an "AI interpretation" | No agent writes a whole-month brief | A white panel of figures, no AI part | 3.7 |
-| Request access form | No endpoint receives a request | The line "Ask the Precursor team for access." | 3.4 |
+| Request access form | No endpoint receives a request yet ([#221](https://github.com/saianish03/Precursor-Intelligence/pull/221) adds one; still open) | The line "Ask the Precursor team for access." | 3.4 |
 | Signing-in checklist | We can't see those steps | Left out | 3.4 |
 | Watchlist saved to your account | No server storage | Saved in this browser only | 4.3 |
 | One column per home on the map (Illinois) | Rows have city and state, no coordinates | States only | 5.1 |
