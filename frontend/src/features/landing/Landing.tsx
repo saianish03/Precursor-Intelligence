@@ -3,9 +3,11 @@ import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type 
 import type { Schemas } from "@/api/client"
 import { usePublicSummary } from "@/api/queries"
 import { LogoMark } from "@/app/Wordmark"
+import { HoloMap } from "@/components/HoloMap"
+import { CountUp } from "@/components/ui"
 import { cn, fmtInt, fmtMonth } from "@/lib/format"
 import { Intro } from "./Intro"
-import { prefersReducedMotion, useCountUp, useSeen } from "./motion"
+import { prefersReducedMotion, useSeen } from "./motion"
 import { Street } from "./Street"
 import { Tour } from "./Tour"
 
@@ -107,7 +109,7 @@ export function Landing({ onSignIn, intro = false }: { onSignIn: () => void; int
               tenth.
             </p>
           </div>
-          <MapStandIn onOpen={onSignIn} />
+          <LandingMap onOpen={onSignIn} action="Sign in to explore it" />
           <p className="pb-20 text-sm text-on-navy/70">Sign in to see each state's share of the riskiest homes.</p>
         </section>
 
@@ -280,13 +282,11 @@ function Hero({
  * can't be read.
  */
 function Figures({ s, failed, ready }: { s: Summary | undefined; failed: boolean; ready: boolean }) {
-  const ref = useRef<HTMLElement>(null)
-  const seen = useSeen(ref)
   if (failed) return null
   const pct = (n: number) => `${n.toFixed(1)}%`
   const figures = s ? figuresOf(s, pct) : null
   return (
-    <section ref={ref} aria-label="Key figures" className="border-b border-accent-teal/10 bg-night-2">
+    <section aria-label="Key figures" className="border-b border-accent-teal/10 bg-night-2">
       <dl className={cn(wrap, "grid grid-cols-2 min-[900px]:grid-cols-4")}>
         {figures
           ? figures.map((f) => (
@@ -301,7 +301,8 @@ function Figures({ s, failed, ready }: { s: Summary | undefined; failed: boolean
                     f.risk ? "text-accent-coral" : "text-on-navy",
                   )}
                 >
-                  <Count value={f.value} format={f.format} run={seen && ready} />
+                  {/* mounted once the intro has gone, so the count is seen */}
+                  {ready && <CountUp value={f.value} format={f.format} />}
                 </dd>
               </div>
             ))
@@ -332,35 +333,25 @@ function figuresOf(s: Summary, pct: (n: number) => string) {
   ]
 }
 
-/** A figure counting up; a screen reader gets only the final value. */
-function Count({ value, format, run }: { value: number; format: (n: number) => string; run: boolean }) {
-  const shown = useCountUp(value, run)
-  return (
-    <>
-      <span aria-hidden>{format(shown)}</span>
-      <span className="sr-only">{format(value)}</span>
-    </>
-  )
-}
-
 /**
- * Stands in for the risk map until the shared map component lands (PR 2's HoloMap stub, then PR 5's map): then this
- * becomes <HoloMap states={[]} ctrlZoom autoSway />. The signed-out map has no columns: the public summary has no
- * per-state figures. Clicking it opens sign-in.
+ * The risk map. Signed out it has no columns: the public summary has no per-state figures (TASKS.md, Known gaps).
+ * A click anywhere on it opens sign-in; the button is the way in for the keyboard (its click bubbles to the frame).
  */
-function MapStandIn({ onOpen }: { onOpen: () => void }) {
+function LandingMap({ onOpen, action }: { onOpen: () => void; action: string }) {
   return (
-    <button
-      type="button"
+    <div
       onClick={onOpen}
-      aria-label="Risk map: sign in to explore it"
-      className="group mx-auto mt-6 mb-3 flex min-h-[300px] w-full max-w-[1200px] flex-1 flex-col items-center justify-center gap-3 rounded-panel border border-dashed border-accent-teal/25 bg-night-2/50 transition-colors hover:border-accent-teal/50"
+      className="relative mx-auto mt-6 mb-3 flex min-h-[300px] w-full max-w-[1200px] flex-1 cursor-pointer flex-col overflow-hidden rounded-panel border border-accent-teal/15"
     >
-      <span className="font-mono text-xs tracking-[0.12em] text-on-navy/60 uppercase">Risk map</span>
-      <span className="rounded-full border border-on-navy/25 px-4 py-2 text-sm font-semibold text-on-navy transition-colors group-hover:border-on-navy/60">
-        Sign in to explore it →
-      </span>
-    </button>
+      <HoloMap states={[]} ctrlZoom autoSway className="h-auto min-h-[300px] flex-1" />
+      <button
+        type="button"
+        aria-label={`Risk map: ${action.toLowerCase()}`}
+        className="absolute bottom-5 left-1/2 -translate-x-1/2 rounded-full border border-on-navy/25 bg-night/80 px-4 py-2 text-sm font-semibold whitespace-nowrap text-on-navy backdrop-blur-sm hover:border-on-navy/60"
+      >
+        {action} →
+      </button>
+    </div>
   )
 }
 

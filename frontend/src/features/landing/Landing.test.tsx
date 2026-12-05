@@ -25,6 +25,14 @@ function renderLanding() {
 const s = publicSummary()
 const pct = (x: number) => `${(x * 100).toFixed(1)}%`
 
+/** The page's text with a space between text nodes, so a caption and the number after it don't run together. */
+function words(root: Node) {
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  const out: string[] = []
+  while (walk.nextNode()) out.push(walk.currentNode.textContent ?? "")
+  return out.join(" ")
+}
+
 describe("Landing", () => {
   beforeEach(() => {
     server.answer = null
@@ -40,11 +48,11 @@ describe("Landing", () => {
     const figures = screen.getByRole("region", { name: "Key figures" })
     const top = s.deciles.find((d) => d.risk_decile === 1)!
     expect(within(figures).getByText("nursing homes scored, Nov 2026")).toBeInTheDocument()
-    expect(within(figures).getByText("14,681")).toBeInTheDocument()
-    expect(within(figures).getByText(pct(top.mean_p))).toBeInTheDocument()
-    expect(within(figures).getByText(pct(s.evaluation.ranking.precision_at_10))).toBeInTheDocument()
+    expect(figures).toHaveTextContent("14,681")
+    expect(figures).toHaveTextContent(pct(top.mean_p))
+    expect(figures).toHaveTextContent(pct(s.evaluation.ranking.precision_at_10))
     expect(within(figures).getByText("of our riskiest 10% were cited within 12 months")).toBeInTheDocument()
-    expect(within(figures).getByText(`${s.evaluation.ranking.lift_at_10.toFixed(2)}×`)).toBeInTheDocument()
+    expect(figures).toHaveTextContent(`${s.evaluation.ranking.lift_at_10.toFixed(2)}×`)
     expect(
       screen.getByText(`On held-out months, ${pct(s.evaluation.ranking.base_rate)} of homes got one.`, { exact: false }),
     ).toBeInTheDocument()
@@ -63,8 +71,9 @@ describe("Landing", () => {
     expect(screen.getByText("Sign in to see each state's share of the riskiest homes.")).toBeInTheDocument()
     expect(screen.getByText("Illustrative scores")).toBeInTheDocument()
     // a CCN is six digits; the riskiest homes' names are in the overview, never here
-    expect(document.body.textContent).not.toMatch(/\b\d{6}\b/)
-    expect(document.body.textContent).not.toMatch(/Palm Garden|Illinois holds/)
+    const text = words(document.body)
+    expect(text).not.toMatch(/\b\d{6}\b/)
+    expect(text).not.toMatch(/Palm Garden|Illinois holds/)
   })
 
   it("opens sign-in from every sign-in button, card and the map", async () => {

@@ -5,7 +5,7 @@ import { useEvidenceSearch } from "@/api/queries"
 import { AgentError, AnswerFoot, AnswerHeading, AnswerText, Cites, NotePill, readable, Writing } from "@/components/agent"
 import { AiPanel } from "@/components/AiPanel"
 import { EvidenceProvider, MarkBar, useRecord } from "@/components/evidence"
-import { useDocumentTitle } from "@/components/ui"
+import { button, PageHead, Panel } from "@/components/ui"
 import { cn, fmtMonth } from "@/lib/format"
 import { passageOf } from "./links"
 
@@ -28,7 +28,6 @@ const passageLabel = (id: string) => passageOf(id).tag
  * the daily cap, so only the reader's own submit asks.
  */
 export function RegulationsPage() {
-  useDocumentTitle("Regulations")
   const [params, setParams] = useSearchParams()
   const [draft, setDraft] = useState(params.get("q") ?? "")
   const [asked, setAsked] = useState<string | null>(null)
@@ -43,15 +42,16 @@ export function RegulationsPage() {
   }
   return (
     <>
-      {/* PR 2's PageHead and Panel replace this header and panel's classes once they exist */}
-      <header className="mb-5 animate-rise">
-        <h1 className="text-3xl font-bold tracking-[-0.02em]">Regulations</h1>
-        <p className="mt-1 max-w-[760px] text-[0.9375rem] text-muted">
-          Ask what the CMS nursing-home requirements say about a question or a claim. The answer quotes CMS's
-          deficiency-tag descriptions word for word, or says they don't answer it.
-        </p>
-      </header>
-      <div className="animate-rise rounded-panel border border-rule-soft bg-paper px-[18px] pt-3.5 pb-4 shadow-panel">
+      <PageHead
+        title="Regulations"
+        sub={
+          <p className="max-w-[760px] text-[0.9375rem]">
+            Ask what the CMS nursing-home requirements say about a question or a claim. The answer quotes CMS's
+            deficiency-tag descriptions word for word, or says they don't answer it.
+          </p>
+        }
+      />
+      <Panel>
         <form
           role="search"
           onSubmit={(e) => {
@@ -81,7 +81,7 @@ export function RegulationsPage() {
           <button
             type="submit"
             disabled={search.isFetching}
-            className="mt-2.5 inline-flex items-center rounded-[7px] bg-accent-teal-2 px-4 py-2 font-semibold text-on-accent transition-colors hover:bg-accent-teal-2/90 active:scale-[0.98] disabled:opacity-60"
+            className={cn(button("primary"), "mt-2.5")}
           >
             Search the requirements
           </button>
@@ -101,7 +101,7 @@ export function RegulationsPage() {
             </li>
           ))}
         </ul>
-      </div>
+      </Panel>
       {asked !== null && (
         <AiPanel title="Answer" source="AI, quoting the CMS requirements" className="mt-[18px] animate-rise">
           {search.isFetching ? (
