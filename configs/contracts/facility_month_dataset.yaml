@@ -154,10 +154,10 @@ columns:
   penalty_regime_2025_10: {dtype: Boolean, nullable: true}
   y_g12: {dtype: Int8, nullable: true, min: 0, max: 1}  # hand: as configs/contracts/labels.yaml
   status_g12: {dtype: String, nullable: false, allowed: [positive, negative, censored, immature]}  # hand: as configs/contracts/labels.yaml
-  split_g12: {dtype: String, nullable: false, allowed: [train, calib, purge, test, score]}  # hand: as configs/contracts/labels.yaml
   y_g6: {dtype: Int8, nullable: true, min: 0, max: 1}  # hand: as configs/contracts/labels.yaml
   status_g6: {dtype: String, nullable: false, allowed: [positive, negative, censored, immature]}  # hand: as configs/contracts/labels.yaml
-  split_g6: {dtype: String, nullable: false, allowed: [train, calib, purge, test, score]}  # hand: as configs/contracts/labels.yaml
   y_pen12: {dtype: Int8, nullable: true, min: 0, max: 1}  # hand: as configs/contracts/labels.yaml
   status_pen12: {dtype: String, nullable: false, allowed: [positive, negative, censored, immature]}  # hand: as configs/contracts/labels.yaml
+  split_g12: {dtype: String, nullable: false, allowed: [train, calib, purge, test, score]}  # hand: as configs/contracts/labels.yaml
+  split_g6: {dtype: String, nullable: false, allowed: [train, calib, purge, test, score]}  # hand: as configs/contracts/labels.yaml
   split_pen12: {dtype: String, nullable: false, allowed: [train, calib, purge, test, score]}  # hand: as configs/contracts/labels.yaml

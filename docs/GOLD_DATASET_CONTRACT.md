@@ -48,7 +48,7 @@ files into its run folder (`training/data.py: pin_gold`) and reads only that cop
 |---|---|---|---|---|
 | Keys | `ccn`, `t`, `cutoff_date` | String, String, Date | no | as `configs/contracts/spine.yaml` |
 | Features | the 136 registry features, in registry order: `survey_timing` 9, `citations` 26, `enforcement` 7, `facility_staffing` 47, `quality` 41, `context` 6 | the registry's `dtype` (f64 → Float64, i64 → Int64, bool → Boolean, str → String) | **yes, all** | see below |
-| Labels | `y_<n>`, `status_<n>`, `split_<n>` for `n` in `g12`, `g6`, `pen12` | Int8, String, String | `y` yes; `status`, `split` no | as `configs/contracts/labels.yaml` |
+| Labels | `y_<n>`, `status_<n>` for `n` in `g12`, `g6`, `pen12`, then `split_g12`, `split_g6`, `split_pen12` last | Int8, String, String | `y` yes; `status`, `split` no | as `configs/contracts/labels.yaml` |
 
 Every feature may be null: `assemble` left-joins each family onto the spine, and a home with no row in a source
 at `t` has no value. Counts and sums found nowhere are 0, not null (`gold/features/common.py: fill_zero`). Which

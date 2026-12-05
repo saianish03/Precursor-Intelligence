@@ -22,7 +22,7 @@ from precursorintelligence.common.io.object_store import LocalObjectStore
 from precursorintelligence.gold.build import CURRENT_KEY, read_current_gold, run_gold
 from precursorintelligence.gold.dataset import DATASET, KEYS, MANIFEST_NAME, MERGED
 from precursorintelligence.gold.splits import SPLITS
-from precursorintelligence.gold.verify import KEY_COLUMNS, LABEL_PREFIXES
+from precursorintelligence.gold.verify import KEY_COLUMNS
 from precursorintelligence.ingestion.context import build_context, new_run_id
 from precursorintelligence.validation.schema import load_schema
 from precursorintelligence.validation.validate import check_month, check_schema, pandera_schema
@@ -34,7 +34,9 @@ LABELS = list(load_labels_config().labels)
 
 
 def label_columns() -> list[str]:
-    return [f"{p}_{n}" for n in LABELS for p in LABEL_PREFIXES]
+    # build_labels() writes y_<n>, status_<n> per label (gold/labels.py); add_splits() then appends every
+    # split_<n> after them (gold/splits.py), so the three split columns come last.
+    return [f"{p}_{n}" for n in LABELS for p in ("y", "status")] + [f"split_{n}" for n in LABELS]
 
 
 def test_the_contract_loads_as_a_validate_baseline_for_the_gold_dataset():
@@ -111,6 +113,7 @@ def read(root: Path, key: str) -> pl.DataFrame:
 
 def test_the_toy_gold_satisfies_the_contract_in_every_month(toy):
     ds = read(toy, f"gold/{MERGED}")
+    assert ds.columns == list(CONTRACT.columns)  # names and order, as assemble() writes them
     months = sorted(ds["t"].unique())
     assert len(months) > 1
     found = []
