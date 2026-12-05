@@ -4,34 +4,76 @@
 @import "@fontsource/roboto-mono/latin-400.css";
 @import "@fontsource/roboto-mono/latin-500.css";
 
-/* The Register: GPO navy rail, cool ground, white work surfaces, oxblood only for risk and G-L severity. */
+/*
+ * A white app with crisp colour (DESIGN.md): teal, coral and amber live in lines, pills, badges and numbers, never in
+ * glows or washes behind content. What an agent wrote sits in a blue panel (.ai-panel, components/AiPanel.tsx).
+ * Dark mode is neutral charcoal, set by <html data-theme="dark"> (lib/theme.ts). Use the tokens as Tailwind classes,
+ * never a raw colour, and dark mode follows by itself.
+ */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
 @theme {
   --font-sans: "Public Sans Variable", "Public Sans", system-ui, sans-serif;
   --font-serif: "Merriweather", Georgia, serif;
   --font-mono: "Roboto Mono", ui-monospace, monospace;
 
+  /* The rail. Type on it is on-navy, which stays white in both themes (paper turns dark in dark mode). */
   --color-navy: #14284b;
-  --color-navy-2: #1d3560;
+  --color-navy-2: #1f3a68;
   --color-rail-text: #d3dceb;
-  --color-ground: #f6f7f5;
+  --color-on-navy: #ffffff;
+  /* The signed-out pages and the Overview's map panel: navy in both themes */
+  --color-brand: #14284b;
+  --color-night: #08142a;
+  --color-night-2: #0d1f3d;
+
+  --color-ground: #f7f7f5;
   --color-paper: #ffffff;
-  --color-ink: #16191d;
-  --color-muted: #55606e;
-  --color-rule: #c9ced6;
-  --color-rule-soft: #e5e8ec;
-  --color-link: #1a5dab;
-  --color-link-tint: #eaf1fa;
-  --color-risk: #8a2b1f;
-  --color-risk-tint: #f3deda;
-  --color-lowers: #4f6b8a;
-  --color-attn: #8a5a00;
+  --color-ink: #14181f;
+  --color-muted: #59606b; /* 6.2:1 on paper */
+  --color-rule: #dcdcd8;
+  --color-rule-soft: #ececea;
+  --color-link: #0f766e; /* teal, 5.5:1 on paper */
+  --color-link-tint: #e1f2ef;
+  --color-risk: #c2361f; /* risk numbers as text and G to L severity, 5.1:1 on paper */
+  --color-risk-tint: #fde4dd;
+  --color-lowers: #22a06b;
+  --color-attn: #965700; /* 5.0:1 on attn-tint, 5.7:1 on paper */
   --color-attn-tint: #fbefd6;
   --color-mark: #fff4c2;
   --color-mark-edge: #c99a00;
-  --color-sev-low: #e3e6ea;
-  --color-survey: #6b7686; /* 4.6:1 on paper: interactive marks need 3:1 (WCAG 1.4.11) */
+  --color-sev-low: #e9e9e6;
+  --color-survey: #6b717b; /* 4.9:1 on paper: interactive marks need 3:1 (WCAG 1.4.11) */
 
-  /* Three sizes carry the app; rank comes from weight and rule. The probability is the one display figure. */
+  /* Citation marks by worst severity */
+  --color-sev-ij: #e2412b; /* J to L, immediate jeopardy */
+  --color-sev-harm: #8e2a1e; /* G to I, actual harm */
+  --color-sev-mid: #c07a1e; /* D to F, 3.5:1 on paper (a mark needs 3:1) */
+  --color-sev-min: #3b6ea5; /* A to C */
+
+  /* Bright accents for lines, bars, pills, badges and big numbers. Small text uses link, risk or attn instead. */
+  --color-accent-teal: #14b8a6;
+  --color-accent-teal-2: #0f766e;
+  --color-accent-coral: #ff6b4a;
+  --color-accent-red: #e2412b;
+  --color-accent-amber: #f5a524;
+  --color-accent-rose: #ff5d7a;
+  --color-accent-green: #22a06b;
+  /* Text on a filled accent (the primary button) or on risk (a G to L badge): white here, near-black in dark mode */
+  --color-on-accent: #ffffff;
+
+  /* The AI panel: the same blue in both themes */
+  --color-ai-from: #0b2152;
+  --color-ai-via: #0e2d6a;
+  --color-ai-to: #123b85;
+  --color-ai-ink: #eaf3ff;
+  --color-ai-muted: #a8c2e8;
+  --color-ai-chip: #8fe4ff;
+  --color-ai-accent: #5cd6ff;
+  --color-ai-edge: rgb(110 185 255 / 0.42);
+  --color-ai-line: rgb(130 190 255 / 0.18);
+
+  /* Tables and prose run on 13px and 14px; page titles and KPI figures step up to text-3xl. */
   --text-sm: 0.8125rem;
   --text-sm--line-height: 1.45;
   --text-base: 0.875rem;
@@ -43,21 +85,94 @@
 
   --radius-sm: 3px;
   --radius: 4px;
+  --radius-panel: 14px;
+  /* The only two shadows: a resting panel, and what floats above the page (the mark bar, a chip's preview) */
+  --shadow-panel:
+    0 1px 2px rgb(20 24 31 / 0.04), 0 10px 28px rgb(20 24 31 / 0.06);
   --shadow-overlay: 0 6px 24px -6px rgb(20 40 75 / 0.25);
+
+  /* Motion. Every one stops under reduced motion (the base layer). */
+  --animate-rise: rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  --animate-flow: flow 8s linear infinite;
+  --animate-ai-scan: ai-scan 3.6s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+  --animate-ai-pulse: ai-pulse 2s ease-out infinite;
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+  }
+  @keyframes flow {
+    to {
+      background-position: 300% 0;
+    }
+  }
+  @keyframes ai-scan {
+    to {
+      background-position: 140% 0;
+    }
+  }
+  @keyframes ai-pulse {
+    0% {
+      box-shadow: 0 0 0 0 rgb(92 214 255 / 0.6);
+    }
+    80%,
+    100% {
+      box-shadow: 0 0 0 7px rgb(92 214 255 / 0);
+    }
+  }
 }
 
 @layer base {
   html {
     color-scheme: light;
-    accent-color: var(--color-navy);
+    accent-color: var(--color-link);
     scrollbar-color: var(--color-rule) transparent;
+  }
+  /* Dark: neutral charcoal; the accents a step lighter where they carry text; brand, night and the AI panel unchanged.
+     Screen only: a page printed from dark mode prints light. */
+  @media screen {
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --color-navy: #121417;
+      --color-navy-2: #1d2126;
+      --color-rail-text: #c4c9cf;
+      --color-ground: #0f1113;
+      --color-paper: #171a1e;
+      --color-ink: #e8eaed;
+      --color-muted: #a0a6ae;
+      --color-rule: #353a42;
+      --color-rule-soft: #262a30;
+      --color-link: #2dd4bf;
+      --color-link-tint: rgb(45 212 191 / 0.14);
+      --color-risk: #ff7a66;
+      --color-risk-tint: rgb(255 122 102 / 0.16);
+      --color-lowers: #6fcf97;
+      --color-attn: #f0b45a;
+      --color-attn-tint: rgb(240 180 90 / 0.14);
+      --color-mark: #4a3d12;
+      --color-mark-edge: #f6c453;
+      --color-sev-low: #2a2e34;
+      --color-survey: #8d939c;
+      --color-sev-ij: #ff6b4a;
+      --color-sev-harm: #d4554a;
+      --color-sev-mid: #e0a050;
+      --color-sev-min: #6f9fd8;
+      --color-accent-teal: #2dd4bf;
+      --color-accent-teal-2: #5eead4;
+    --color-on-accent: #0f1113;
+      --shadow-panel:
+        inset 0 1px 0 rgb(255 255 255 / 0.03), 0 10px 28px rgb(0 0 0 / 0.35);
+      --shadow-overlay: 0 6px 24px -6px rgb(0 0 0 / 0.6);
+    }
   }
   body {
     @apply bg-ground font-sans text-base text-ink antialiased;
     font-variant-numeric: tabular-nums;
     caret-color: var(--color-link);
   }
-  /* Tailwind's default placeholder is 3.4:1 on paper; desk grey is 6.4:1 (WCAG 1.4.3) */
+  /* Tailwind's default placeholder is too faint; muted is 6.2:1 on paper (WCAG 1.4.3) */
   ::placeholder {
     color: var(--color-muted);
     opacity: 1;
@@ -78,13 +193,13 @@
     @apply font-mono;
     font-size: 0.92em;
   }
-  /* On paper: white, and the colour that carries meaning (severity tiles, bars, the decile meter) kept, not dropped */
+  /* On paper: always light, and the colour that carries meaning (severity tiles, bars, the decile meter) kept */
   @media print {
     html {
       print-color-adjust: exact;
     }
     body {
-      background: var(--color-paper);
+      background: #fff;
     }
     /* a record stays whole on one page */
     tr,
@@ -99,6 +214,156 @@
       transition-duration: 0.01ms !important;
       animation-duration: 0.01ms !important;
       scroll-behavior: auto !important;
+    }
+    /* a loop squeezed to 0.01ms would flicker, so the loops stop outright */
+    .animate-flow,
+    .ai-panel::after,
+    .ai-panel .ai-dot {
+      animation: none !important;
+    }
+  }
+}
+
+/*
+ * The AI panel (components/AiPanel.tsx): what an agent wrote, in electric blue so it stands apart from the records.
+ * Inside it the app's tokens are re-set for the blue, so chips, links, rules, marks and muted text read correctly
+ * without extra classes.
+ */
+@layer components {
+  .ai-panel {
+    --color-ink: var(--color-ai-ink);
+    --color-muted: var(--color-ai-muted);
+    --color-paper: rgb(4 16 42 / 0.55);
+    --color-ground: rgb(255 255 255 / 0.05);
+    --color-rule: rgb(130 190 255 / 0.3);
+    --color-rule-soft: var(--color-ai-line);
+    --color-link: var(--color-ai-chip);
+    --color-link-tint: rgb(92 214 255 / 0.13);
+    --color-mark: rgb(246 196 83 / 0.22);
+    --color-mark-edge: #f6c453;
+    --color-attn: #f6cf86;
+    --color-attn-tint: rgb(240 180 90 / 0.16);
+    --color-risk: #ff9a88;
+    --color-risk-tint: rgb(255 122 102 / 0.18);
+    --color-sev-low: rgb(255 255 255 / 0.1);
+    --color-survey: var(--color-ai-muted);
+    color-scheme: dark;
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    color: var(--color-ink);
+    border: 1px solid var(--color-ai-edge);
+    border-radius: var(--radius-panel);
+    /* the light patches are part of the panel's own fill, inside its border */
+    background:
+      radial-gradient(
+        ellipse 70% 90% at 100% 0%,
+        rgb(64 156 255 / 0.28),
+        transparent 60%
+      ),
+      radial-gradient(
+        ellipse 60% 70% at 0% 100%,
+        rgb(40 210 255 / 0.12),
+        transparent 65%
+      ),
+      linear-gradient(
+        155deg,
+        var(--color-ai-from) 0%,
+        var(--color-ai-via) 50%,
+        var(--color-ai-to) 100%
+      );
+    box-shadow:
+      var(--shadow-panel),
+      inset 0 1px 0 rgb(255 255 255 / 0.1);
+  }
+  /* a faint grid, fading toward the bottom */
+  .ai-panel::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image:
+      linear-gradient(rgb(140 200 255 / 0.07) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(140 200 255 / 0.07) 1px, transparent 1px);
+    background-size: 22px 22px;
+    mask-image: linear-gradient(
+      180deg,
+      #000 0%,
+      rgb(0 0 0 / 0.35) 70%,
+      transparent 100%
+    );
+  }
+  /* a light running along the top edge */
+  .ai-panel::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 2px;
+    pointer-events: none;
+    background: linear-gradient(
+        90deg,
+        transparent 30%,
+        var(--color-ai-chip) 50%,
+        transparent 70%
+      )
+      no-repeat;
+    background-size: 40% 100%;
+    background-position: -40% 0;
+    animation: var(--animate-ai-scan);
+  }
+  .ai-panel .ai-badge {
+    font: 700 0.65625rem/1 var(--font-mono);
+    letter-spacing: 0.03em;
+    color: #062044;
+    background: linear-gradient(135deg, var(--color-ai-chip), #4aa8ff);
+    padding: 4px 6px;
+    border-radius: var(--radius);
+  }
+  .ai-panel .ai-dot {
+    width: 6px;
+    height: 6px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--color-ai-accent);
+    animation: var(--animate-ai-pulse);
+  }
+  /* the one filled button in a panel ("Write the brief") */
+  .ai-panel .ai-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border-radius: var(--radius);
+    padding: 6px 12px;
+    font-weight: 650;
+    color: #04173a;
+    background: linear-gradient(135deg, var(--color-ai-accent), #3b8cff);
+    cursor: pointer;
+  }
+  .ai-panel .ai-button:hover {
+    background: linear-gradient(135deg, var(--color-ai-chip), #5aa0ff);
+  }
+  .ai-panel .ai-button:disabled {
+    cursor: default;
+    opacity: 0.6;
+  }
+  .ai-panel :focus-visible {
+    outline-color: var(--color-ai-chip);
+  }
+  @media print {
+    /* on paper an AI answer is plain dark text on white, marked by its title and source line */
+    .ai-panel {
+      --color-ink: #14181f;
+      --color-muted: #59606b;
+      --color-link: #0f766e;
+      --color-rule-soft: #ececea;
+      background: #fff;
+      border-color: #dcdcd8;
+      box-shadow: none;
+    }
+    .ai-panel::before,
+    .ai-panel::after {
+      display: none;
     }
   }
 }

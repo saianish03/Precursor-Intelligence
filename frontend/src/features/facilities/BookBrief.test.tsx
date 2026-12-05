@@ -1,6 +1,9 @@
-import { act, screen, waitFor, within } from "@testing-library/react"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { act, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { createMemoryRouter, RouterProvider } from "react-router"
 import { renderAt } from "@/test/render"
+import { BookBrief } from "./BookBrief"
 import book from "../../../fixtures/portfolio_book.json"
 import recorded from "../../../fixtures/portfolio_brief.json"
 
@@ -153,6 +156,26 @@ describe("the book brief on the facilities page", () => {
     await act(() => router.navigate("/facilities?ccns=145584,145938"))
     expect(await screen.findByRole("button", { name: "Write the book brief" })).toBeEnabled()
     expect(screen.queryByRole("article")).not.toBeInTheDocument()
+    expect(server.briefs).toBe(1)
+  })
+})
+
+describe("a book brief the reader already asked for", () => {
+  beforeEach(() => {
+    server.answer = null
+    server.briefs = 0
+  })
+
+  it("is written at once with autoStart, with no second ask", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const router = createMemoryRouter([{ path: "/", element: <BookBrief ccns={book.join(",")} autoStart /> }])
+    render(
+      <QueryClientProvider client={client}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    )
+    expect(await screen.findByRole("article")).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Write the book brief" })).not.toBeInTheDocument()
     expect(server.briefs).toBe(1)
   })
 })

@@ -26,7 +26,7 @@ Update this table in every PR you open: set its status and add its link.
 
 | PR | Owner | Branch | Scope | Can start | Can merge | Status | Link |
 |---|---|---|---|---|---|---|---|
-| 1 | Tanoj | `feat/ui-foundation` | Colours, dark theme, `AiPanel`, theme helper | now | when its checks pass | In progress | |
+| 1 | Tanoj | `feat/ui-foundation` | Colours, dark theme, `AiPanel`, theme helper | now | when its checks pass | In review | [#220](https://github.com/saianish03/Precursor-Intelligence/pull/220) |
 | 2 | Nishanth | `feat/ui-shell` | Shell, routes, shared pieces, stubs | now | after PR 1 merges | Not started | |
 | 3 | Tanoj | `feat/ui-landing-ai` | Landing, sign-in, the five AI panels, Regulations, AI agents, Methodology | after PR 2 merges | any time | Not started | |
 | 4 | Nishanth | `feat/ui-screens` | Overview, Facilities, Your watchlist, facility page | after PR 2 merges | any time | Not started | |
@@ -137,19 +137,20 @@ opacity like `bg-risk/20`.
 | `risk` | `#c2361f` | `#ff7a66` | risk numbers as text, G to L severity |
 | `risk-tint` | `#fde4dd` | coral at 16% | light background behind risk |
 | `lowers` | `#22a06b` | `#6fcf97` | bars for features that lower risk |
-| `attn`, `attn-tint` | `#a35f00`, `#fbefd6` | `#f0b45a`, amber at 14% | warning pills: "Gold data not verified", "Differs from the training data" |
+| `attn`, `attn-tint` | `#965700`, `#fbefd6` | `#f0b45a`, amber at 14% | warning pills: "Gold data not verified", "Differs from the training data" |
 | `mark`, `mark-edge` | `#fff4c2`, `#c99a00` | `#4a3d12`, `#f6c453` | a marked record (the evidence chips' highlight) |
 | `sev-low` | `#e9e9e6` | `#2a2e34` | A to F severity badge background |
 | `survey` | `#6b717b` | `#8d939c` | grey marks that must stay visible (3:1) |
 | `sev-ij` | `#e2412b` | `#ff6b4a` | citation dots and keys: immediate jeopardy, J to L |
 | `sev-harm` | `#8e2a1e` | `#d4554a` | actual harm, G to I |
-| `sev-mid` | `#d08a2c` | `#e0a050` | D to F |
+| `sev-mid` | `#c07a1e` | `#e0a050` | D to F |
 | `sev-min` | `#3b6ea5` | `#6f9fd8` | A to C |
 | `accent-teal`, `accent-teal-2` | `#14b8a6`, `#0f766e` | `#2dd4bf`, `#5eead4` | primary buttons, KPI 1's line, the top bar's moving line |
 | `accent-coral`, `accent-red` | `#ff6b4a`, `#e2412b` | same | rank badges 1 and 2, KPI 2 and 4 lines, raising bars, the probability gradient |
 | `accent-amber` | `#f5a524` | same | rank badge 3, KPI 3's line, the "watch" pill |
 | `accent-rose` | `#ff5d7a` | same | KPI 4's line |
 | `accent-green` | `#22a06b` | same | the "low" pill |
+| `on-accent` | `#ffffff` | `#0f1113` | text on a filled accent (the primary button) or on `risk` (a G to L badge) |
 | `ai-from`, `ai-via`, `ai-to` | `#0b2152`, `#0e2d6a`, `#123b85` | same | the AI panel's gradient (you never need these: use `AiPanel`) |
 | `ai-ink`, `ai-muted`, `ai-chip`, `ai-accent` | `#eaf3ff`, `#a8c2e8`, `#8fe4ff`, `#5cd6ff` | same | text, notes, chips and the pulsing dot on the AI panel |
 | `ai-edge`, `ai-line` | light blue at 42%, at 18% | same | the AI panel's border and inner lines |
@@ -200,7 +201,7 @@ an agent wrote. Never for text the code builds from records (Case in brief, Exec
 | `RankBadge` | `{ rank: number }` | 1 and 2 coral-to-red, 3 amber, others grey |
 | `RiskMeter` | `{ p: number }` | the thin bar under a probability, 0 to 100% |
 | `Probability` | `{ p: number }` | the percentage in the orange-to-red gradient text, then a `RiskMeter` |
-| `button` | `(variant: "primary" \| "line" \| "text") => string` | class names for a `<button>`, `<a>` or `<Link>`: primary teal fill, line white with a border, text a teal link |
+| `button` | `(variant: "primary" \| "line" \| "text") => string` | class names for a `<button>`, `<a>` or `<Link>`: primary `bg-accent-teal-2 text-on-accent`, line white with a border, text a teal link |
 | `PageHead` | `{ title: string; sub?: ReactNode; actions?: ReactNode }` | the page title block at the top of every page |
 | `CountUp` | `{ value: number; format: (n: number) => string }` | a number counting up once when shown (instant under reduced motion). Screen readers get only the final value: the moving number is `aria-hidden` and `format(value)` sits beside it in `sr-only` text |
 
@@ -302,7 +303,8 @@ Done when: searching the stylesheet finds no `radial-gradient` outside `.ai-pane
 **1.3 Theme helper.**
 Build: the inline script in `index.html` (reads `precursor-theme`, sets `data-theme` before the app loads, light if
 missing or unreadable) and `src/lib/theme.ts` with `useTheme()` as described under Theme.
-Done when: a test shows `toggle()` flips the attribute and the saved value, and that a saved `"dark"` is used on load.
+Done when: a test shows `toggle()` flips the attribute and the saved value, and the hook follows the attribute when
+the `index.html` script (the only place that reads the saved theme) sets it.
 
 **1.4 `AiPanel`.**
 Build: the component as described above. Its CSS (in `index.css`, class `.ai-panel`): gradient `ai-from` to `ai-via`
