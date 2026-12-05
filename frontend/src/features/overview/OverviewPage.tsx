@@ -161,6 +161,7 @@ function RiskOverview({ states, s }: { states: StateRow[]; s?: Schemas["Status"]
           onPickState={setPicked}
           selected={picked}
           autoSway
+          ctrlZoom
           className="rounded-none"
         />
         <div className="border-t border-on-navy/10 p-5 lg:border-t-0 lg:border-l">
@@ -169,7 +170,7 @@ function RiskOverview({ states, s }: { states: StateRow[]; s?: Schemas["Status"]
           ) : (
             <>
               <p className="mb-2 font-mono text-[0.625rem] tracking-[0.13em] text-rail-text/80 uppercase">Highest share</p>
-              <ul className="grid gap-1">
+              <ul aria-label="Highest share" className="grid gap-1">
                 {side.map((r) => (
                   <li key={r.state}>
                     <button
