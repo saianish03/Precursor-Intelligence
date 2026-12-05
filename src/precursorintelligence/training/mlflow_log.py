@@ -5,7 +5,7 @@ together; a run that raises ends FAILED. Tracking is on only when ``MLFLOW_TRACK
 helper here is a no-op, so local runs and tests need no server.
 
 Nothing secret reaches MLflow (§20): ``log_params`` refuses secret-looking keys, and of the ``PI_*`` environment
-only ``PI_GIT_SHA`` and ``PI_PIPELINE_IMAGE`` are ever read into tags.
+only ``PI_GIT_SHA``, ``PI_GIT_DIRTY`` and ``PI_PIPELINE_IMAGE`` are ever read into tags.
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ import mlflow
 import pandas as pd
 from pydantic import BaseModel
 
+from ..common.build_info import image_git_dirty
 from ..common.config import FeatureSpec, MlConfig, project_root
 from .contracts import DecisionName, InputManifest, Mode
 from .ensemble import PrecursorModel
@@ -95,6 +96,9 @@ def tracking_enabled() -> bool:
     return bool(os.environ.get("MLFLOW_TRACKING_URI", "").strip())
 
 
+_DIRTY_TAG = {True: "true", False: "false", None: ""}
+
+
 def base_tags(
     manifest: InputManifest,
     *,
@@ -113,6 +117,7 @@ def base_tags(
         "gold_verified": "true" if manifest.verified else "false",
         "gold_merged_sha256": manifest.merged_sha256,
         "git_sha": os.environ.get("PI_GIT_SHA", ""),
+        "git_dirty": _DIRTY_TAG[image_git_dirty()],  # PI_GIT_DIRTY; "" if unknown
         "image": os.environ.get("PI_PIPELINE_IMAGE", ""),
         "recipe_hash": recipe_hash,
         "decision": decision,

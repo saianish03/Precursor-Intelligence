@@ -460,7 +460,7 @@ vintage_month = YYYY-MM(Processing Date)            vintage_source = processing_
 
 Both files are written to `reports/step1/run=<run_id>/` and to `reports/step1/latest/`. `latest/` is replaced by every run; `run=<run_id>/` is rewritten only when a task of the same run is retried (Airflow retries keep the run id). Each CLI process also uploads its own JSON log as `reports/step1/run=<run_id>/logs/<command>_<timestamp>-<hex>.jsonl`, so parallel tasks of one run never overwrite each other's log.
 
-**Run manifest (D11).** `report` also writes `metadata/ingestion/run_date=<UTC date>/ingestion_run_<run_id>_<ts>-<hex>.json`: run id, env, `code_version` (`PI_GIT_SHA`, set by the image build), the sha256 of the parsed `sources.yaml`, V, counts (this run's downloads by status, selected files, duplicates, anomalies by kind), gaps, and every selected file with `zip_sha256`, `member_path`, `extracted_key`, `header_hash` and `row_count`. A retry adds a new manifest; none is overwritten.
+**Run manifest (D11).** `report` also writes `metadata/ingestion/run_date=<UTC date>/ingestion_run_<run_id>_<ts>-<hex>.json`: run id, env, `code_version` (`PI_GIT_SHA`, set by the image build), `code_dirty` (`PI_GIT_DIRTY`: whether that build had uncommitted changes; null if unknown), the sha256 of the parsed `sources.yaml`, V, counts (this run's downloads by status, selected files, duplicates, anomalies by kind), gaps, and every selected file with `zip_sha256`, `member_path`, `extracted_key`, `header_hash` and `row_count`. A retry adds a new manifest; none is overwritten.
 
 ---
 

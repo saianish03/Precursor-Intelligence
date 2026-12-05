@@ -169,7 +169,7 @@ jobs:
 
       - name: Build the pipeline image
         if: steps.changes.outputs.build == 'true'
-        run: docker build -f docker/pipeline.Dockerfile --build-arg PI_GIT_SHA="$GITHUB_SHA" -t precursor-pipeline:ci .
+        run: docker build -f docker/pipeline.Dockerfile --build-arg PI_GIT_SHA="$GITHUB_SHA" --build-arg PI_GIT_DIRTY=false -t precursor-pipeline:ci .
 
       - name: Build the Airflow image
         if: steps.changes.outputs.build == 'true'
@@ -177,13 +177,13 @@ jobs:
 
       - name: Build the MLflow image
         if: steps.changes.outputs.build == 'true'
-        run: docker build -f docker/mlflow.Dockerfile --build-arg PI_GIT_SHA="$GITHUB_SHA" -t precursor-mlflow:ci .
+        run: docker build -f docker/mlflow.Dockerfile --build-arg PI_GIT_SHA="$GITHUB_SHA" --build-arg PI_GIT_DIRTY=false -t precursor-mlflow:ci .
 
       # The React build and the API in one image, as Cloud Run runs it (L7). No VITE_GOOGLE_CLIENT_ID: the app
       # builds and serves without one; only sign-in can't start.
       - name: Build the API image
         if: steps.changes.outputs.build == 'true'
-        run: docker build -f docker/backend.Dockerfile --build-arg PI_GIT_SHA="$GITHUB_SHA" -t precursor-api:ci .
+        run: docker build -f docker/backend.Dockerfile --build-arg PI_GIT_SHA="$GITHUB_SHA" --build-arg PI_GIT_DIRTY=false -t precursor-api:ci .
 
       # precursor-pipeline --help imports every node's CLI, so a dependency missing from the pipeline extra fails here.
       - name: The pipeline image runs its CLIs and records the commit
@@ -193,6 +193,7 @@ jobs:
           docker run --rm precursor-pipeline:ci precursor-pipeline --help > /dev/null
           docker run --rm precursor-pipeline:ci python -c "import fairlearn, lightgbm, mlflow, optuna, shap, sklearn"
           test "$(docker run --rm precursor-pipeline:ci printenv PI_GIT_SHA)" = "$GITHUB_SHA"
+          test "$(docker run --rm precursor-pipeline:ci printenv PI_GIT_DIRTY)" = false
 
       # The server's flags exist in this MLflow version (the compose command uses them), and so do its two drivers.
       - name: The MLflow image has the server, the GCS client and the Postgres driver
@@ -223,6 +224,7 @@ jobs:
           docker run --rm precursor-api:ci test -f /app/frontend/dist/index.html
           test "$(docker run --rm precursor-api:ci id -u)" = 10001
           test "$(docker run --rm precursor-api:ci printenv PI_GIT_SHA)" = "$GITHUB_SHA"
+          test "$(docker run --rm precursor-api:ci printenv PI_GIT_DIRTY)" = false
 
       # The service as Cloud Run runs it: its own CMD, PORT 8080, no Google credentials, and the two sign-in variables
       # it refuses to start without (any non-empty values do). /api/v1/health must answer 200 and / must serve the

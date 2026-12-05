@@ -18,20 +18,24 @@ DAG task → PipelineDockerOperator → precursor-pipeline container on the comp
 ```
 
 ## 1. Build the images (from the repo root)
+`DIRTY` records whether the working tree had uncommitted changes; gold's manifest records it next to the commit.
 ```bash
-docker build -f docker/pipeline.Dockerfile --build-arg PI_GIT_SHA=$(git rev-parse HEAD) -t precursor-pipeline:latest .   # full SHA: gold's manifest records it
+DIRTY=$(test -z "$(git status --porcelain)" && echo false || echo true)
+docker build -f docker/pipeline.Dockerfile --build-arg PI_GIT_SHA=$(git rev-parse HEAD) --build-arg PI_GIT_DIRTY=$DIRTY -t precursor-pipeline:latest .
 docker build -f docker/airflow.Dockerfile -t precursor-airflow:latest .
-docker build -f docker/mlflow.Dockerfile --build-arg PI_GIT_SHA=$(git rev-parse HEAD) -t precursor-mlflow:latest .
+docker build -f docker/mlflow.Dockerfile --build-arg PI_GIT_SHA=$(git rev-parse HEAD) --build-arg PI_GIT_DIRTY=$DIRTY -t precursor-mlflow:latest .
 ```
 Rebuild `precursor-pipeline` after any change to `src/` or `configs/`; a task runs whatever the image holds. `precursor-airflow` contains the DAGs too, but on a laptop `docker-compose.override.yaml` (loaded automatically by `docker compose` in `docker/airflow-local/`) mounts the working tree over them, so a DAG edit needs no rebuild. If you run compose with `-f`, name both files: `-f docker-compose.yaml -f docker-compose.override.yaml`. Rebuild `precursor-airflow` after any change to `docker/airflow.Dockerfile`, and **once after the DAGs moved into the image**: `PYTHONPATH` now comes from the image, so an older `precursor-airflow` fails to import the DAG (`airflow dags list-import-errors` shows `No module named 'precursorintelligence'`).
 
 ## 2. Configure and start
 ```bash
 cd docker/airflow-local
-cp .env.example .env && chmod 600 .env   # set the 5 secrets (required; commands in the file), PI_HOST_DATA_DIR
+cp .env.example .env && chmod 600 .env
 mkdir -p "$PI_HOST_DATA_DIR"
-docker compose up -d --wait --pull never     # --pull never: the three precursor-* images are local builds
+docker compose up -d --wait --pull never
 ```
+- **`.env`:** set the 5 secrets (required; the commands are in the file) and `PI_HOST_DATA_DIR`.
+- **`--pull never`:** the three `precursor-*` images are local builds.
 - **UI:** http://localhost:8080. User `admin`; the password is in the `airflow-config` volume:
   `docker compose exec airflow-apiserver cat /opt/airflow/config/simple_auth_manager_passwords.json`
 - **Nothing runs on its own:** `cms_nh_pipeline` starts only from the `cms_nh_release` asset, which only `cms_nh_release_check` emits, and that DAG is created paused. Keep it paused on a laptop and trigger runs by hand.
@@ -84,10 +88,11 @@ Each layer gets its own folder in one bucket: `gs://precursor-intel-mlops-data/{
    ```bash
    gcloud auth login
    gcloud config set project precursor-intel-mlops
-   gcloud auth application-default login     # writes ~/.config/gcloud/application_default_credentials.json
+   gcloud auth application-default login
    gcloud auth application-default set-quota-project precursor-intel-mlops
-   gcloud storage ls gs://precursor-intel-mlops-data/      # access check
+   gcloud storage ls gs://precursor-intel-mlops-data/
    ```
+   `application-default login` writes `~/.config/gcloud/application_default_credentials.json`. The last command checks your access.
 2. **In `.env`:**
    - `PI_PIPELINE_ENV=prod`
    - `PI_HOST_DATA_DIR=` (empty)
@@ -249,18 +254,22 @@ The VM `pi-airflow` and its Postgres data disk are in Terraform (T19; `infra/REA
 
 ## 6. Tests
 ```bash
-uv run pytest      # repo tests, incl. tests/alerts; tests/dags is skipped (Airflow is not a repo dependency)
+uv run pytest
 docker compose run --rm --no-deps --entrypoint "" airflow-scheduler \
-  python -m pytest -p no:cacheprovider /opt/airflow/tests/dags     # DAG integrity, exit codes, alert callbacks
+  python -m pytest -p no:cacheprovider /opt/airflow/tests/dags
 ```
+`uv run pytest` runs the repo tests, incl. `tests/alerts`. It skips `tests/dags`, because Airflow is not a repo dependency. The second command runs those DAG tests (DAG integrity, exit codes, alert callbacks) in the Airflow image.
+
 CI (job `images` in `.github/workflows/ci.yml`) builds both images on every PR that touches them or the DAGs, and runs the same DAG tests in the fresh Airflow image, against the DAGs baked into it (only `tests/dags` is mounted).
 
 ## 7. Stop and clean up
 ```bash
-docker compose down            # keep the databases
-docker compose down -v         # also delete Postgres + Airflow volumes (metadata is lost)
-rm -rf "$PI_HOST_DATA_DIR"     # the local bucket (landing files are chmod 444: chmod -R u+w first)
+docker compose down
+docker compose down -v
+rm -rf "$PI_HOST_DATA_DIR"
 ```
+- **`down`** keeps the databases. **`down -v`** also deletes the Postgres and Airflow volumes, so the metadata is lost.
+- **`rm -rf`** deletes the local bucket. Landing files are chmod 444, so run `chmod -R u+w` first.
 - **A lock left by a killed run** is taken over automatically after 12 h. To look at it sooner, use the pipeline CLI on the compose network:
   ```bash
   docker run --rm --network pi-airflow-tasks -e PI_DATABASE_URL=… precursor-pipeline:latest precursor-ingest lock status

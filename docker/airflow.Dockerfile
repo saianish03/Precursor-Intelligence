@@ -43,5 +43,7 @@ USER airflow
 # (and checks it before pushing); a laptop build may leave it empty. Both labels replace the base image's, which name
 # Apache's repository and commit. Last, so changing the sha rebuilds no other layer.
 ARG PI_GIT_SHA=""
+ARG PI_GIT_DIRTY=""
 LABEL org.opencontainers.image.source=https://github.com/saianish03/Precursor-Intelligence \
-      org.opencontainers.image.revision=${PI_GIT_SHA}
+      org.opencontainers.image.revision=${PI_GIT_SHA} \
+      io.precursor.git-dirty=${PI_GIT_DIRTY}

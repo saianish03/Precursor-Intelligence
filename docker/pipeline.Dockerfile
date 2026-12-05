@@ -2,6 +2,7 @@
 # (`precursor-ingest …`, `precursor-pipeline bronze|silver|gold|ml …`). Same image locally and on the VM.
 #
 #   docker build -f docker/pipeline.Dockerfile --build-arg PI_GIT_SHA=$(git rev-parse HEAD) \
+#     --build-arg PI_GIT_DIRTY=$(test -z "$(git status --porcelain)" && echo false || echo true) \
 #     -t precursor-pipeline:<tag> .
 # Base images by tag and digest (L10): rebuilds start from the same bytes; Dependabot proposes digest updates.
 FROM python:3.12.12-slim-bookworm@sha256:593bd06efe90efa80dc4eee3948be7c0fde4134606dd40d8dd8dbcade98e669c
@@ -43,12 +44,17 @@ RUN useradd --create-home --uid 10001 pipeline \
 USER pipeline
 
 ARG PI_GIT_SHA
-# The build must name its commit: gold's dataset manifest records PI_GIT_COMMIT (the image carries no .git).
+# Whether the build had uncommitted changes: true or false. CI and CD build clean checkouts and pass false;
+# left empty, gold's manifest records git_dirty as unknown (null).
+ARG PI_GIT_DIRTY=""
+# The build must name its commit: gold's dataset manifest records PI_GIT_SHA and PI_GIT_DIRTY (no .git here).
 RUN test -n "$PI_GIT_SHA" || { echo 'build with --build-arg PI_GIT_SHA=$(git rev-parse HEAD)' >&2; exit 1; }
+RUN case "$PI_GIT_DIRTY" in true|false|"") ;; *) echo "PI_GIT_DIRTY must be true, false or empty" >&2; exit 1;; esac
 ENV PI_GIT_SHA=${PI_GIT_SHA} \
-    PI_GIT_COMMIT=${PI_GIT_SHA}
+    PI_GIT_DIRTY=${PI_GIT_DIRTY}
 # The standard labels, so a pulled or retagged image still says which commit it is (CD checks it before pushing).
 LABEL org.opencontainers.image.source=https://github.com/saianish03/Precursor-Intelligence \
-      org.opencontainers.image.revision=${PI_GIT_SHA}
+      org.opencontainers.image.revision=${PI_GIT_SHA} \
+      io.precursor.git-dirty=${PI_GIT_DIRTY}
 
 CMD ["precursor-ingest", "--help"]

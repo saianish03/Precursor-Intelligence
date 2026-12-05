@@ -59,8 +59,9 @@ snapshot of unchanged data gets the same tag again; it already exists, so there 
   `--checks report`), so nothing should train on it. Rebuild it; `--allow-unverified` overrides (tag suffix `-unverified`):
   say so in the commit message and the PR.
 - **Built from a dirty tree** (`git_dirty: true`): the manifest's commit does not name the code. Rebuild from a clean checkout.
-  `--allow-dirty` overrides it (tag suffix `-dirty`); `--allow-unverified` does not. `git_dirty: null` (gold built in the
-  pipeline image, which has no `.git`) is reported, not refused: the image's commit comes from `PI_GIT_SHA`.
+  `--allow-dirty` overrides it (tag suffix `-dirty`); `--allow-unverified` does not. In the pipeline image (no `.git`) both come
+  from the build: the commit from `PI_GIT_SHA`, the flag from `PI_GIT_DIRTY`. `git_dirty: null` (an image built without
+  `PI_GIT_DIRTY`) is reported, not refused.
 - **"lists no facility_month_dataset.parquet":** that gold was built before the merged file existed (#32). Rerun gold with the current code.
 - **Gold changed after publishing, or not current:** a file no longer matches its sha256 in `_current.json`. Rerun gold.
 - **Gold changed while snapshotting:** a gold run promoted between the checks and the copy. Run `snapshot-gold` again.

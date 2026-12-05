@@ -439,9 +439,11 @@ free disk for the sample runs below (25 GB for a full-archive run). People who n
 pinned versions as `uv.lock` (`pip install -r requirements.txt`); CI fails if the two drift apart.
 
 ```bash
-uv sync --all-extras                   # exact versions from uv.lock, every extra, dev tools
-uv run python --version                # must be 3.12.x
+uv sync --all-extras
+uv run python --version
 ```
+
+`uv sync --all-extras` installs the exact versions from `uv.lock`, with every extra and the dev tools. `uv run python --version` must print 3.12.x.
 
 > **Start with a sample.** With no filter, ingestion fetches every in-scope zip: 66 monthly archive zips plus the current
 > release, about 2.5 GB downloaded and 18 GB extracted, 20+ minutes. Select zips with `--zip-dates` or `--entry-ids`
@@ -452,27 +454,35 @@ uv run python --version                # must be 3.12.x
 Local disk under `./data` (git-ignored), process logs under `./logs/`; each step is one DAG task:
 
 ```bash
-uv run precursor-ingest step1 --zip-dates 2025-07-30,2025-09-24   # two releases: discover, download, extract, inventory, resolve, report
-uv run precursor-pipeline bronze                                    # landing → bronze
-uv run precursor-pipeline silver                                    # bronze → silver (--calibrate in a backfill)
-uv run precursor-pipeline validate --layer silver                   # schema + drift checks
-uv run precursor-pipeline gold                                      # silver → gold, behind the gate
+uv run precursor-ingest step1 --zip-dates 2025-07-30,2025-09-24
+uv run precursor-pipeline bronze
+uv run precursor-pipeline silver
+uv run precursor-pipeline validate --layer silver
+uv run precursor-pipeline gold
 uv run precursor-pipeline validate --layer gold
-uv run precursor-pipeline bias-report                               # → reports/bias/
+uv run precursor-pipeline bias-report
 ```
+
+- `step1` takes two releases: discover, download, extract, inventory, resolve, report.
+- `bronze`: landing → bronze.
+- `silver`: bronze → silver (add `--calibrate` in a backfill).
+- `validate --layer silver`: schema and drift checks.
+- `gold`: silver → gold, behind the gate.
+- `bias-report`: writes to `reports/bias/`.
 
 Gold needs enough history for a training month, so with only two zips it stops at its gate (exit 2, nothing published, by
 design). The Airflow sample below (14, then 19 zips) reaches a published gold.
 
 ### 10.2 Run it in Airflow (laptop, real CMS downloads, about 1 GB)
 
-Build the three images from the repo root (the pipeline and MLflow images need the commit they were built from), then create
+Build the three images from the repo root (the pipeline and MLflow images need the commit they were built from, and `DIRTY` records whether the working tree had uncommitted changes), then create
 `docker/airflow-local/.env` with fresh secrets and start the stack:
 
 ```bash
-docker build -f docker/pipeline.Dockerfile --build-arg PI_GIT_SHA=$(git rev-parse HEAD) -t precursor-pipeline:latest .
+DIRTY=$(test -z "$(git status --porcelain)" && echo false || echo true)
+docker build -f docker/pipeline.Dockerfile --build-arg PI_GIT_SHA=$(git rev-parse HEAD) --build-arg PI_GIT_DIRTY=$DIRTY -t precursor-pipeline:latest .
 docker build -f docker/airflow.Dockerfile -t precursor-airflow:latest .
-docker build -f docker/mlflow.Dockerfile --build-arg PI_GIT_SHA=$(git rev-parse HEAD) -t precursor-mlflow:latest .
+docker build -f docker/mlflow.Dockerfile --build-arg PI_GIT_SHA=$(git rev-parse HEAD) --build-arg PI_GIT_DIRTY=$DIRTY -t precursor-mlflow:latest .
 cd docker/airflow-local
 cat > .env <<EOF
 AIRFLOW_DB_PASSWORD=$(openssl rand -hex 16)
@@ -537,9 +547,11 @@ Windows file names).
 ### 10.4 Run the ML pipeline
 
 ```bash
-uv run dvc repro --force --single-item toy_ml    # the whole ML chain offline on a synthetic gold: no credentials
-uv run dvc repro --force --single-item toy_evidence  # then the agents' evidence from its published month (E2)
+uv run dvc repro --force --single-item toy_ml
+uv run dvc repro --force --single-item toy_evidence
 ```
+
+The first command runs the whole ML chain offline on a synthetic gold, with no credentials. The second then builds the agents' evidence from its published month (E2).
 
 On the real gold step by step (`precursor-pipeline ml prepare | train | evaluate | gate ...`), and in Airflow
 (DAG `cms_nh_ml`: `retrain`, `promote` after Checkpoint ML-A, rollback, `retune`):
@@ -551,11 +563,12 @@ On the real gold step by step (`precursor-pipeline ml prepare | train | evaluate
 
 ```bash
 uv run ruff check src tests && uv run mypy src
-uv run pytest                          # 1,500+ offline tests; live CMS tests are skipped
-uv run pytest -n auto --dist loadfile  # the same on all cores (CI runs 4 workers)
-uv run pytest tests/leakage            # the leakage suite
+uv run pytest
+uv run pytest -n auto --dist loadfile
+uv run pytest tests/leakage
 ```
 
+- **The commands:** `uv run pytest` runs the 1,500+ offline tests; live CMS tests are skipped. `-n auto --dist loadfile` runs the same on all cores (CI runs 4 workers). `tests/leakage` is the leakage suite.
 - **CI (GitHub Actions, `.github/workflows/ci.yml`):** ruff, the offline suite on 4 workers and `dvc repro` of the
   test pipelines, on Python 3.12, running only the tests a PR needs: none for docs or infra changes, the ML
   tests for ML-only changes, everything otherwise (about 7 to 8 minutes). The `toy_ml` stage (on 3.12) trains,
@@ -578,21 +591,32 @@ What DVC tracks here is the **test pipeline**: a small silver world (`tests/gold
 file `data/toy/gold/facility_month_dataset.parquet`, and `uv.lock` is one of its inputs (parquet files record the writer's library version). It needs no network or credentials, so anyone can rebuild it. (The stage, folder and file names still say `toy`: `toy_gold`, `data/toy/`, `metrics/toy_gold.json`.) A second stage, `toy_ml`, runs the whole ML chain on a synthetic ML gold (`tests/ml/make_ml_gold.py`) into `data/toy_ml/` and summarises each step in `metrics/toy_ml.json` (`scripts/dvc_toy_ml.py`; only the facts that are the same on every machine, so it does not move between a laptop and CI).
 
 ```bash
-uv sync --all-extras        # includes dvc[gs]
-uv run dvc repro            # runs only the stages whose code, configs or inputs changed
-uv run dvc status           # "Data and pipelines are up to date" when nothing is stale
-uv run dvc dag              # toy_gold -> toy_summary; toy_ml -> toy_evidence
-uv run dvc metrics show     # row and file counts per gold table
+uv sync --all-extras
+uv run dvc repro
+uv run dvc status
+uv run dvc dag
+uv run dvc metrics show
 ```
+
+- `uv sync --all-extras` includes `dvc[gs]`.
+- `dvc repro` runs only the stages whose code, configs or inputs changed.
+- `dvc status` prints "Data and pipelines are up to date" when nothing is stale.
+- `dvc dag` shows `toy_gold -> toy_summary` and `toy_ml -> toy_evidence`.
+- `dvc metrics show` prints row and file counts per gold table.
 
 Share or restore data (needs write or read access to the DVC bucket: `gcloud auth application-default login`):
 
 ```bash
-uv run dvc push             # upload the cached outputs to the remote
-uv run dvc pull             # download the outputs that dvc.lock points to
-git checkout <rev> -- dvc.lock && uv run dvc checkout   # restore the data of an older commit
-uv run dvc metrics diff <rev>                           # compare the counts with that commit
+uv run dvc push
+uv run dvc pull
+git checkout <rev> -- dvc.lock && uv run dvc checkout
+uv run dvc metrics diff <rev>
 ```
+
+- `dvc push` uploads the cached outputs to the remote.
+- `dvc pull` downloads the outputs that `dvc.lock` points to.
+- `git checkout <rev> -- dvc.lock && uv run dvc checkout` restores the data of an older commit.
+- `dvc metrics diff <rev>` compares the counts with that commit.
 
 The outputs are byte-stable, so a rebuild on any machine gives the same hashes in `dvc.lock`; CI rebuilds the test pipeline on every PR and warns if `dvc.lock` or `metrics/` changed. If you change anything listed under `deps:` in `dvc.yaml`, run `uv run dvc repro` and commit the new `dvc.lock`, `metrics/toy_gold.json` and `metrics/toy_ml.json` in the same PR, then run `uv run dvc push` (it needs write access to the DVC bucket) so teammates' `dvc pull` finds the new data. CI only runs `dvc repro`, so a missing push is not caught there. `dvc.lock` is deterministic, so if it conflicts on a merge, take either side, run `uv run dvc repro`, and commit the result. On Windows, run `dvc repro` in a checkout with LF line endings (`git -c core.autocrlf=false worktree add …`): DVC hashes raw bytes, and CRLF files give hashes CI does not reproduce.
 
