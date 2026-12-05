@@ -159,7 +159,10 @@ export function Severity({ letter }: { letter: string }) {
 export function Bar({ value, max, color = "var(--color-risk)" }: { value: number; max: number; color?: string }) {
   return (
     <span aria-hidden className="block h-2 overflow-hidden rounded-full bg-rule-soft">
-      <span className="block h-full rounded-full" style={{ width: `${Math.min(100, (Math.abs(value) / max) * 100)}%`, background: color }} />
+      {/* grows in from 0 the first time it's drawn (@starting-style), at once under reduced motion */}
+      <span
+        className="block h-full origin-left rounded-full transition-transform duration-900 ease-out starting:scale-x-0 motion-reduce:transition-none"
+        style={{ width: `${Math.min(100, (Math.abs(value) / max) * 100)}%`, background: color }} />
     </span>
   )
 }
@@ -214,9 +217,12 @@ export function Panel({
   )
 }
 
-/** The page's title block: the level-1 heading, a line under it, and the page's actions on the right. */
-export function PageHead({ title, sub, actions }: { title: string; sub?: ReactNode; actions?: ReactNode }) {
-  useDocumentTitle(title)
+/**
+ * The page's title block: the level-1 heading, a line under it, and the page's actions on the right. `tab` names the
+ * browser tab when the heading isn't a good name for it (a month, say).
+ */
+export function PageHead({ title, sub, actions, tab }: { title: string; sub?: ReactNode; actions?: ReactNode; tab?: string }) {
+  useDocumentTitle(tab ?? title)
   return (
     <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0 max-w-4xl">

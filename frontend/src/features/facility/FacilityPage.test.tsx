@@ -15,8 +15,10 @@ describe("facility profile on recorded data", () => {
   it("shows the facility, its probability and its standing", async () => {
     renderAt("/facilities/145584")
     expect(await screen.findByRole("heading", { level: 1, name: "Palm Garden of Mattoon" })).toBeInTheDocument()
-    expect(screen.getByText("0.921")).toBeInTheDocument()
-    expect(screen.getAllByText("Riskiest tenth").length).toBeGreaterThan(0)
+    const score = screen.getByText("92.1%").parentElement!
+    expect(within(score).getByText("Riskiest tenth, percentile 100.0")).toBeInTheDocument()
+    // opened directly, not from a list: the way back is Facilities
+    expect(within(screen.getByRole("navigation", { name: "Breadcrumb" })).getByRole("link")).toHaveTextContent("Facilities")
     expect(screen.getByRole("region", { name: "Chain: Pointe Management" })).toBeInTheDocument()
   })
 
