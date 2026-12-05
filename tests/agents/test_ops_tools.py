@@ -202,3 +202,6 @@ def test_a_records_floats_are_rounded_as_a_report_writes_them():
         values={"lift_ratio": 0.9463696651308796, "n": 5, "ok": True},
     )
     assert g.values == {"lift_ratio": 0.946, "n": 5, "ok": True} and type(g.values["n"]) is int
+    # rounding never makes a failing value equal its limit (#218 review): both keep their digits
+    g = GateCheck(gate="G6", status="fail", reason="r", values={"lift_ratio": 0.89996, "min": 0.9})
+    assert g.values == {"lift_ratio": 0.89996, "min": 0.9}

@@ -31,7 +31,7 @@ import re
 from collections.abc import Callable
 from typing import Annotated, Any, Literal, TypeVar
 
-from pydantic import AfterValidator, BaseModel, ConfigDict
+from pydantic import AfterValidator, BaseModel, ConfigDict, field_validator
 
 from .evidence import Record, ToolTimeout
 from .source import EvidenceSource
@@ -106,7 +106,21 @@ class GateCheck(_Item):
     gate: str
     status: Literal["pass", "fail", "skip"]
     reason: str
-    values: dict[str, Shown | int | str | bool | None] = {}
+    values: dict[str, float | int | str | bool | None] = {}
+
+    @field_validator("values")
+    @classmethod
+    def _shown(cls, values: dict[str, Any]) -> dict[str, Any]:
+        """Floats rounded by ``shown``, except where rounding would make two different values equal: a failing
+        0.89996 would read as its 0.9 limit, so both keep their digits (#218 review)."""
+        floats = {k: v for k, v in values.items() if isinstance(v, float)}
+        return {
+            k: shown(v)
+            if k in floats
+            and not any(j != k and w != v and shown(w) == shown(v) for j, w in floats.items())
+            else v
+            for k, v in values.items()
+        }
 
 
 class GateResults(Record):
