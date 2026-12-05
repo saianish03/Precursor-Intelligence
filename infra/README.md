@@ -207,15 +207,16 @@ first. `agents_daily_budget_usd` must equal the YAML value (`tests/agents/test_o
 alert's 24 hours roll, while D3's counter resets at midnight UTC, so they don't line up exactly: spend split across two
 UTC days can fire the alert without either day reaching the stop.
 
-**Where alerts go.** `alert_notification_channels` is empty, so an alert opens an incident in the console (Monitoring >
-Alerting) and notifies no one. To get email: create an email channel by hand in the console (addresses stay out of this
-repository), then set the variable's default to its ID, `projects/precursor-intel-mlops/notificationChannels/<id>`.
+**Where alerts go.** `alert_notification_channels` lists the team's five email channels, the ones the `pi-vertex`
+budget uses, so every alert emails the team and opens an incident in the console (Monitoring > Alerting). The channels
+are made by hand in the console (addresses stay out of this repository); to add or remove someone, change the list of
+IDs, `projects/precursor-intel-mlops/notificationChannels/<id>` (`docs/runbooks/gcp-bootstrap.md` says how to list
+them without printing an address).
 
 **Checking that the alerts fire.** Run this right after apply, before `precursor-api` has real traffic: a
 log-based metric keeps what it counted, so the fake lines stay in the dashboard's totals (cost per day, runs by
 outcome, the fallback rate), not only under agent `c4-test`; with no real traffic yet, the spike is clearly the test.
-Until `alert_notification_channels` is set, the alerts open incidents in the console and notify no one, so set a
-channel before demo week. These lines look like `precursor-api`'s to the metrics; agent
+The test-fire emails the whole team, so say so first. These lines look like `precursor-api`'s to the metrics; agent
 `c4-test` keeps them apart on the dashboard. 19 answered runs and 2 fallbacks (21 runs, 9.5%) open the fallback alert
 within a few minutes; one $1.60 call opens the spend alert. Both close on their own (after 1 hour and 24 hours).
 
