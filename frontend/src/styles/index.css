@@ -240,6 +240,7 @@
     }
     /* a loop squeezed to 0.01ms would flicker, so the loops stop outright */
     .animate-flow,
+    .animate-pulse,
     .ai-panel::after,
     .ai-panel .ai-dot,
     .ai-panel .ai-skeleton,

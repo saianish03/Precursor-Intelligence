@@ -313,6 +313,30 @@ export function Kpi({
   )
 }
 
+/** A value still loading, inline and the height of the text around it: placed where the value will be, so the line
+ * wraps the same way before and after (no layout shift). */
+export const Gap = ({ className }: { className?: string }) => (
+  <span aria-hidden className={cn("inline-block h-[1em] w-16 animate-pulse rounded bg-rule-soft align-[-0.15em]", className)} />
+)
+
+/** A Kpi while its figures load: the same card and the same three lines, so the tile doesn't change height. Below
+ * `sm` the tiles sit two to a row and their label and line wrap to two lines, so the placeholders take two. */
+export function KpiSkeleton() {
+  return (
+    <div aria-hidden className={cn(card, "relative overflow-hidden p-5")}>
+      <p className="text-sm font-semibold max-sm:min-h-[2lh]">
+        <Gap className="w-full max-w-36" />
+      </p>
+      <p className="mt-1 text-3xl font-bold tracking-[-0.02em]">
+        <Gap className="w-full max-w-28" />
+      </p>
+      <p className="mt-0.5 text-sm max-sm:min-h-[2lh]">
+        <Gap className="w-full max-w-40" />
+      </p>
+    </div>
+  )
+}
+
 // Filled pills and rank badges take night type: white on these accents is 2 to 3.3:1, night 4.4 to 9:1, in both themes.
 const PILL = {
   risk: "bg-linear-135 from-accent-coral to-accent-red text-night",

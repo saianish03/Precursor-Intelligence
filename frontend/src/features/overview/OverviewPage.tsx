@@ -4,7 +4,7 @@ import type { Schemas } from "@/api/client"
 import { useFacilities, useOverview, useStatus } from "@/api/queries"
 import { HoloMap } from "@/components/HoloMap"
 import { ErrorPanel, Skeleton, TableSkeleton } from "@/components/states"
-import { Bar, button, decileColor, Kpi, PageHead, Panel, td, th } from "@/components/ui"
+import { Bar, button, decileColor, Gap, Kpi, KpiSkeleton, PageHead, Panel, td, th } from "@/components/ui"
 import { FacilityTable, type FromList } from "@/features/facilities/FacilityTable"
 import { decileLabel, displayName, fmtDate, fmtInt, fmtMonth, fmtPct, titleCase } from "@/lib/format"
 import { stateName } from "@/lib/states"
@@ -17,7 +17,8 @@ const homes = (s: StateRow) => `${fmtInt(s.n_top_decile)} of ${fmtInt(s.n)} home
 
 export function OverviewPage() {
   const overview = useOverview()
-  const s = useStatus().data
+  const status = useStatus()
+  const s = status.data
   const o = overview.data
   // a null state can't be named or mapped; it stays out of everything here
   const states = (o?.states ?? []).filter((r): r is StateRow => r.state !== null)
@@ -28,9 +29,18 @@ export function OverviewPage() {
         title={o ? fmtMonth(o.data_as_of.score_month) : "This month"}
         tab="Portfolio overview"
         sub={
-          s
-            ? `${fmtInt(s.n_facilities)} facilities scored by model v${s.model_version}. Each probability is the model's estimate of a G to L citation in the next 12 months; on the held-out test month, ${fmtPct(s.base_rate)} of facilities had one.`
-            : "The month's scores, the riskiest facilities, and where risk concentrates."
+          s ? (
+            `${fmtInt(s.n_facilities)} facilities scored by model v${s.model_version}. Each probability is the model's estimate of a G to L citation in the next 12 months; on the held-out test month, ${fmtPct(s.base_rate)} of facilities had one.`
+          ) : status.isPending ? (
+            // the same sentence with placeholder values, so it wraps the same way when they arrive
+            <>
+              <Gap className="w-14" /> facilities scored by model v<Gap className="w-3" />. Each probability is the model's
+              estimate of a G to L citation in the next 12 months; on the held-out test month, <Gap className="w-11" /> of
+              facilities had one.
+            </>
+          ) : (
+            "The month's scores, the riskiest facilities, and where risk concentrates."
+          )
         }
       />
       {overview.isError ? (
@@ -38,7 +48,7 @@ export function OverviewPage() {
       ) : (
         <>
           <Kpis o={o} s={s} top={top[0]} />
-          <RiskOverview states={states} s={s} />
+          <RiskOverview states={states} s={s} loading={!o} />
           <div className="mt-5 grid gap-5 lg:grid-cols-12">
             <Panel
               title="Riskiest facilities"
@@ -93,7 +103,7 @@ function Kpis({ o, s, top }: { o?: Schemas["Overview"]; s?: Schemas["Status"]; t
     return (
       <div className="mb-5 grid grid-cols-2 gap-4 lg:grid-cols-4">
         {Array.from({ length: 4 }, (_, i) => (
-          <Skeleton key={i} className="h-32 rounded-panel" />
+          <KpiSkeleton key={i} />
         ))}
       </div>
     )
@@ -135,7 +145,7 @@ function Kpis({ o, s, top }: { o?: Schemas["Overview"]; s?: Schemas["Status"]; t
  * The map, and beside it the 5 states with the largest share of their homes in the riskiest tenth, or a picked state's
  * 5 riskiest homes.
  */
-function RiskOverview({ states, s }: { states: StateRow[]; s?: Schemas["Status"] }) {
+function RiskOverview({ states, s, loading }: { states: StateRow[]; s?: Schemas["Status"]; loading: boolean }) {
   const [picked, setPicked] = useState<string | null>(null)
   const pickedRow = states.find((r) => r.state === picked)
   // a share of fewer than 20 homes swings on one home, so small states stay off the list (not off the map)
@@ -185,6 +195,22 @@ function RiskOverview({ states, s }: { states: StateRow[]; s?: Schemas["Status"]
                     </button>
                   </li>
                 ))}
+                {/* five rows the size of the real ones while the month loads, so the panel keeps its height */}
+                {loading &&
+                  Array.from({ length: 5 }, (_, i) => (
+                    <li key={i} aria-hidden className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 px-2 py-2">
+                      <span className="font-semibold">
+                        <Gap className="w-28 bg-on-navy/10" />
+                      </span>
+                      <span className="font-bold">
+                        <Gap className="w-12 bg-on-navy/10" />
+                      </span>
+                      <SideBar value={0} />
+                      <span className="col-span-2 text-sm">
+                        <Gap className="w-48 bg-on-navy/10" />
+                      </span>
+                    </li>
+                  ))}
               </ul>
               <p className="mt-4 text-sm">
                 <b className="text-on-navy">Read it:</b> a state's share of homes in the national riskiest tenth. Click a
