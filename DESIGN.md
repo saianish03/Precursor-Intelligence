@@ -284,8 +284,8 @@ The signed-out pages use larger display sizes for their headlines (up to about 4
 From 768px the shell is a 248px sticky rail and the content column; below it the rail becomes a top bar with a menu
 button. The top bar holds the freshness line, the search box, the "Recorded data" pill in fixture mode, the theme
 switch, the user's initials and Sign out. Pages use a 12-column grid with 18px gaps: 8/4 and 6/6 on Overview, 7/5 on
-Model health. The facility page is a header panel, then two columns (evidence on the left, the briefs and "About this
-score" on the right); nothing is sticky. Panels have 20px padding; table cells 6px by 8px.
+Model health. The facility page is a header panel, then two columns from 1280px (evidence on the left, the briefs and "About
+this score" on the right) and one column below that, so the citation table keeps its width; nothing is sticky. Panels have 20px padding; table cells 6px by 8px.
 
 ## Elevation and depth
 
