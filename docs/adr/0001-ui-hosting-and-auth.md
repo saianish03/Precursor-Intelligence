@@ -26,10 +26,11 @@ before the app could be built: where it is served, how users sign in, and where 
      alternative; it goes stale with every monthly release.
    - **Amended 2026-12-05 (Anish):** `/api/v1/access-requests` (POST) is open too, so a signed-out visitor can ask for
      access: a work email and a company, stored as one object under `access_requests/` in the agents bucket, never
-     read back by the API, at most 30 an hour per instance. The signed-in `/api/v1/watchlist` (GET, PUT) keeps each
-     user's watched CCNs in the same bucket, `watchlists/<sha256 of the email>.json`. That bucket deletes every
-     object 45 days after it was written, so a watchlist lasts 45 days from its last save; the answer says when it
-     expires and, 5 days before, asks the app to remind the user to save it again.
+     read back by the API, at most 3 an hour from one address and 30 in all per instance; each logs an
+     `access_request_received` line (no email) that an alert fires on, and docs/runbooks/agents.md says how to read
+     them. The signed-in `/api/v1/watchlist` (GET, PUT) keeps each user's watched CCNs in the same bucket,
+     `watchlists/<sha256 of the email>.json`. That bucket deletes every object 45 days after it was written, so the app
+     saves the same list again once a day when the user visits: a watchlist lasts 45 days after the last visit.
 3. **Google sign-in, checked in FastAPI.** The app loads Google Identity Services, gets an ID token, keeps it in
    memory only (never in `localStorage`), and sends it as `Authorization: Bearer` on every call. FastAPI verifies it
    (`google.oauth2.id_token`) against the OAuth client ID and an email allowlist in Secret Manager; the allowlist

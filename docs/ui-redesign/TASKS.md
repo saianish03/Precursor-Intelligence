@@ -228,9 +228,10 @@ nothing but show the toast "Your watchlist holds up to 100 facilities". Every co
 changes (also across browser tabs, via the `storage` event).
 Until PR 4 merges, the rail's watchlist count (PR 2) shows nothing.
 **Saved to the account** (`GET` and `PUT /api/v1/watchlist`, the accounts PR, `feat/api-accounts`): the hook reads
-the list from the API instead of `localStorage` and saves the whole list on each change, with the same interface plus
-`expiresAt: string | null`, `resaveDue: boolean` and `resave(): void` (saves the same list). The API keeps a list 45
-days after its last save (the agents bucket's lifecycle), and `resaveDue` turns true 5 days before it expires.
+the list from the API instead of `localStorage` and saves the whole list on each change, with the same interface. The
+API keeps a list 45 days after its last save (the agents bucket's lifecycle), so the hook also saves the same list once
+a day when the user visits (when `saved_at` is before today): a watchlist lasts 45 days after the last visit, and
+nobody is asked to save anything.
 
 **`FromList`** (exists in `FacilityTable.tsx`): `{ back: string; list: string[] }`, passed as router state when a
 facility is opened from a list. The facility page uses it for the back link and Previous / Next.
@@ -510,9 +511,7 @@ from your watchlist". The rail's count reads `useWatchlist().ccns.length` (wire 
 Done when: starring anywhere updates the rail count and survives a reload.
 
 **4.4 Your watchlist (`/watchlist`).**
-Re-save reminder: while `resaveDue`, a banner at the top: "Your watchlist is kept until {fmtDate(expiresAt)}. Save it
-again to keep it 45 more days." with a "Save again" button (`resave()`). Dismissing it hides it until the next day, so
-it shows on each of the last 5 days.
+Under the title: "Saved to your account; kept 45 days after your last visit."
 Build: `PageHead` "Your watchlist" with the sentence, "Saved in this browser." (not the prototype's "the live app
 saves it to your account"), "Download CSV" and "Write a book brief for these". Empty: the empty panel with "Add this
 month's 5 riskiest homes" (from `overview.riskiest`) and "Browse facilities". Otherwise: four KPIs (data table);
@@ -617,7 +616,7 @@ become a backend ticket later.
 | Executive brief with an "AI interpretation" | No agent writes a whole-month brief | A white panel of figures, no AI part | 3.7 |
 | Request access form | ~~No endpoint receives a request~~ Backed by `POST /api/v1/access-requests` (accounts PR) | The prototype's form | 3.4 |
 | Signing-in checklist | We can't see those steps | Left out | 3.4 |
-| Watchlist saved to your account | ~~No server storage~~ Backed by `GET`/`PUT /api/v1/watchlist` (accounts PR): kept 45 days after its last save | Saved to the account, with the re-save reminder | 4.3, 4.4 |
+| Watchlist saved to your account | ~~No server storage~~ Backed by `GET`/`PUT /api/v1/watchlist` (accounts PR): kept 45 days after its last save, saved again on each day's visit | Saved to the account | 4.3, 4.4 |
 | One column per home on the map (Illinois) | Rows have city and state, no coordinates | States only | 5.1 |
 | A book brief for any list in fixture mode | The fixture server answers the demo book only | Works for any list on the real API; demo book only in fixtures | 3.6 |
 | AI agents and Methodology pages from data | No API behind them | Text written into the app | 3.9 |

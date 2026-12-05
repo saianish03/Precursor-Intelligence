@@ -426,7 +426,7 @@ export interface paths {
         };
         /**
          * The signed-in user's watchlist, and when it needs saving again
-         * @description The watched CCNs, newest first, at most 100. Stored in the agents bucket, which deletes it 45 days after its last save: expires_at says when, and from resave_from (5 days before) resave_due is true so the app can ask for a save; saving the same list keeps it for another 45 days. Never saved, or deleted: an empty list with nulls. 503 when the bucket can't be reached.
+         * @description The watched CCNs, newest first, at most 100. Stored in the agents bucket, which deletes it 45 days after its last save (expires_at); the app saves the same list again once a day when the user visits, so it lasts 45 days after their last visit. Never saved, or deleted: an empty list and nulls. 503 when the bucket can't be reached.
          */
         get: {
             parameters: {
@@ -496,7 +496,7 @@ export interface paths {
         put?: never;
         /**
          * Ask the Precursor team for access, no sign-in
-         * @description Open, like /api/v1/public/summary. Stores the work email and company for the team; nothing is sent back but received. 400 for a malformed email or company, 429 past 30 requests an hour (Retry-After), 503 when the request can't be stored.
+         * @description Open, like /api/v1/public/summary. Stores the work email and company for the team; nothing is sent back but received. 400 for a malformed email or company, 429 past 3 requests an hour from one address or 30 in all (Retry-After), 503 when the request can't be stored.
          */
         post: {
             parameters: {
@@ -975,16 +975,9 @@ export interface components {
             saved_at: string | null;
             /**
              * Format: date-time
-             * @description when the bucket deletes it: 45 days after it was last saved
+             * @description when the bucket would delete it: 45 days after it was last saved
              */
             expires_at: string | null;
-            /**
-             * Format: date-time
-             * @description 5 days before expires_at; from then on the app asks for a save
-             */
-            resave_from: string | null;
-            /** @description now is past resave_from: show the reminder to save it again */
-            resave_due: boolean;
         };
         WatchlistUpdate: {
             /** @description the whole list, newest first; repeats count once */

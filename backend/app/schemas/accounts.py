@@ -10,8 +10,6 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 KEEP_DAYS = 45
 """The agents bucket deletes every object this many days after it was written (``module.agents_cache_bucket`` in
 infra/terraform/envs/prod/main.tf; a test keeps the two equal)."""
-RESAVE_DAYS = 5
-"""How many days before it expires a watchlist asks to be saved again."""
 WATCHLIST_MAX = 100
 """The most CCNs a watchlist holds: the API's page size, so the app loads it in one request."""
 
@@ -24,13 +22,8 @@ class Watchlist(BaseModel):
         description="when it was last saved; null before the first save"
     )
     expires_at: datetime | None = Field(
-        description=f"when the bucket deletes it: {KEEP_DAYS} days after it was last saved"
-    )
-    resave_from: datetime | None = Field(
-        description=f"{RESAVE_DAYS} days before expires_at; from then on the app asks for a save (the same list keeps it)"
-    )
-    resave_due: bool = Field(
-        description="now is past resave_from: show the reminder to save it again"
+        description=f"when the bucket would delete it: {KEEP_DAYS} days after it was last saved; the app saves it"
+        " again once a day when the user visits"
     )
 
 
