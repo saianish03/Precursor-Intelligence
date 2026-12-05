@@ -320,13 +320,13 @@ or one the G to L filter hides, with a line saying so), scrolls it to the centre
 ("Marked `id`" with Clear), a live region that announces each mark. The mark stays until Escape or Clear, which return
 focus to what made it. Hovering or focusing a chip outside its record previews the record in one line beside the chip
 (paper, rule border, overlay shadow; Escape closes it) and tints the record half mark yellow where it sits. A driver
-cites the records it counts (its surveys, citations or fine) as chips, the first three shown, only when they add up to
+cites the records it counts (its surveys, citations or fine) as chips, the first three shown (all four when there are four), only when they add up to
 its value. The colour change takes 200ms and is disabled when reduced motion is set.
 
 ### Case in Brief
 The facility's case in up to four sentences, counted in code from the page's own records: the top three raising
 drivers, the 36-month citation history (G to L count, immediate jeopardy versus actual harm, surveys, the latest),
-the fines and payment denials, and the chain. Every clause ends in its chips, the first three then "n more"; a
+the fines and payment denials, and the chain. Every clause ends in its chips, the first three then "n more" (never "1 more": four show whole); a
 sentence with nothing to cite (an independent facility's chain) is left out, never stated uncited. Its note says
 "from this month's records, no AI", and it is set in Public Sans: it is the record, and Merriweather stays for the AI's
 reading of it, which sits below when it ships. It heads the right column on wide screens and comes straight after the
@@ -338,7 +338,7 @@ titled "Investigation brief" with the note "AI, from this page's records". A que
 citations in depth, Penalties in depth) and the one filled button, "Write the brief": it never runs on load, since a
 brief that isn't pre-built is a live run against the daily cap. Writing shows the elapsed seconds (not announced) and
 prose-shaped skeleton lines. The answer is the summary and its three sections in Merriweather, each section's records
-as chips, the first three then "n more", and a footer with the caveat, the question, the data month and the model
+as chips, the first three then "n more" (four show whole), and a footer with the caveat, the question, the data month and the model
 version. A fallback answer carries an amber "Written by the fixed template" flag and says why. The daily cap (429) is
 an amber notice with when it lifts and no retry; any other failure is the error panel with "Try again". On paper it
 prints only once there is a brief.

@@ -1,5 +1,6 @@
 import { createContext, useEffect, useState, type ReactNode } from "react"
 import { flushSync } from "react-dom"
+import { useRecord } from "@/components/evidence"
 import { cn, decileLabel, isHarm } from "@/lib/format"
 
 const APP = "Precursor Intelligence"
@@ -48,28 +49,58 @@ export function Section({
   title,
   note,
   id,
+  record,
   children,
   className,
 }: {
   title: string
   note?: ReactNode
   id?: string
+  /** The evidence record this section shows, so an answer's chip can mark it: its heading carries the mark. */
+  record?: { id: string; summary: string }
   children: ReactNode
   className?: string
 }) {
+  const heading = (
+    <>
+      {title}
+      {note && (
+        <>
+          {" "}
+          <span className="ml-1 font-normal text-muted">{note}</span>
+        </>
+      )}
+    </>
+  )
+  const style = "mb-2.5 border-b border-ink pb-1.5 text-base font-bold"
   return (
     <section id={id} aria-label={title} className={cn("min-w-0 scroll-mt-6", className)}>
-      <h2 className="mb-2.5 border-b border-ink pb-1.5 text-base font-bold">
-        {title}
-        {note && (
-          <>
-            {" "}
-            <span className="ml-1 font-normal text-muted">{note}</span>
-          </>
-        )}
-      </h2>
+      {record ? (
+        <RecordHeading record={record} className={style}>
+          {heading}
+        </RecordHeading>
+      ) : (
+        <h2 className={style}>{heading}</h2>
+      )}
       {children}
     </section>
+  )
+}
+
+function RecordHeading({
+  record,
+  className,
+  children,
+}: {
+  record: { id: string; summary: string }
+  className: string
+  children: ReactNode
+}) {
+  const props = useRecord(record.id, record.summary)
+  return (
+    <h2 {...props} className={cn(className, props.className)}>
+      {children}
+    </h2>
   )
 }
 

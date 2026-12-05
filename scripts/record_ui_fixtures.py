@@ -8,7 +8,8 @@ agents' current evidence build (agents/evidence/_current.json, written by build-
 fixture's evidence ids are the ones the live API returns. Agent 1's briefs (``brief/<ccn>-<question type>.json``)
 are the ones ``POST /facilities/{ccn}/brief`` serves when the model's answer fails its checks: the fallback template
 (B9) over the same evidence build, through ``run_agent`` with a scripted model that never answers, so they are real
-records and cost nothing (``fallback`` is true in every one).
+records and cost nothing (``fallback`` is true in every one). Agent 3's report (``ops_report.json``, what
+``GET /ops/report`` serves) is recorded the same way.
 """
 
 from __future__ import annotations
@@ -29,9 +30,11 @@ from precursorintelligence.agents.counter import InMemoryDailyCounter
 from precursorintelligence.agents.evidence_holder import EvidenceHolder
 from precursorintelligence.agents.facility_investigation import QuestionType, brief_request
 from precursorintelligence.agents.model import ModelPair
+from precursorintelligence.agents.model_ops import model_ops
 from precursorintelligence.agents.runner import Runtime, run_agent
 from precursorintelligence.agents.settings import load_agents_settings
 from precursorintelligence.agents.testing import ScriptedChatModel, say
+from precursorintelligence.agents.tools.ops import OpsTools
 from precursorintelligence.common.config import load_agents_config, load_ml_config
 from precursorintelligence.common.io.object_store import FsspecObjectStore
 from precursorintelligence.evidence.ops_view import ops_view
@@ -197,7 +200,7 @@ def main() -> None:
         write(
             f"facility/{ccn}.json", profile(r, item(r), reasons, cites, pens, chains, data_as_of, v)
         )
-    asyncio.run(record_briefs(root, profiled, data_as_of))
+    asyncio.run(record_answers(root, profiled, data_as_of))
 
     oe_abs_max = load_ml_config().bias.oe_abs_max
     write(
@@ -207,9 +210,10 @@ def main() -> None:
     print(f"wrote {OUT} for {v}: {len(listed)} list rows of {rows.height}")
 
 
-async def record_briefs(root: str, ccns: list[str], data_as_of: dict[str, Any]) -> None:
-    """Each facility's brief for every question type, as the endpoint's body (``FacilityBrief.of``: the answer's
-    fields with the full data version). The current evidence build was checked against these scores above."""
+async def record_answers(root: str, ccns: list[str], data_as_of: dict[str, Any]) -> None:
+    """The agents' fallback answers, each as its endpoint's body (``FacilityBrief.of``, ``OpsReportBody.of``: the
+    answer's fields with the full data version): each facility's brief for every question type, and Agent 3's report
+    (``ops_report.json``). The current evidence build was checked against these scores above."""
     settings = load_agents_settings()
     never_answers = ScriptedChatModel(steps={"*": [say("No answer.")] * 1000})
     runtime = Runtime(
@@ -240,11 +244,22 @@ async def record_briefs(root: str, ccns: list[str], data_as_of: dict[str, Any]) 
                 raise SystemExit(
                     f"the brief of {ccn} ({question_type}) isn't the fallback template's"
                 )
-            body = {
-                **out.output.model_dump(mode="json", exclude={"data_as_of"}),
-                "data_as_of": data_as_of,
-            }
-            write(f"brief/{ccn}-{question_type}.json", body)
+            write(f"brief/{ccn}-{question_type}.json", answer_body(out.output, data_as_of))
+    report = await run_agent(
+        runtime,
+        model_ops(),
+        {},
+        data=evidence.data,
+        tools=OpsTools(evidence.source, timeout_s=60),
+        request_id="fixture",
+    )
+    if not report.output.fallback:
+        raise SystemExit("the ops report isn't the fallback template's")
+    write("ops_report.json", answer_body(report.output, data_as_of))
+
+
+def answer_body(output: Any, data_as_of: dict[str, Any]) -> dict[str, Any]:
+    return {**output.model_dump(mode="json", exclude={"data_as_of"}), "data_as_of": data_as_of}
 
 
 def read_beds(fs: gcsfs.GCSFileSystem, root: str, v: str) -> pl.DataFrame:

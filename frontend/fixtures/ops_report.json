@@ -1,0 +1,102 @@
+{
+ "evidence_ids": [
+  "ops:status:2026-11",
+  "ops:gates:2026-11",
+  "ops:card:2026-11",
+  "ops:drift:2026-11"
+ ],
+ "caveat": "Explains the model's state from this month's ops evidence; decisions about the model are a person's.",
+ "fallback": true,
+ "champion": {
+  "version": 3,
+  "age_months": 0,
+  "registered_v": "2026-11",
+  "evidence_id": "ops:status:2026-11"
+ },
+ "last_decision": {
+  "decision": "RETRAIN",
+  "gate_outcome": "pass",
+  "status_v": "2026-11",
+  "status_from_other_month": false,
+  "retune_requested": false,
+  "evidence_id": "ops:status:2026-11"
+ },
+ "gates": [
+  {
+   "gate": "G1",
+   "status": "pass",
+   "why": "input checks passed; gold verified",
+   "evidence_id": "ops:gates:2026-11"
+  },
+  {
+   "gate": "G2",
+   "status": "pass",
+   "why": "no leakage flag; sanity checks in range (shuffled-label ROC-AUC 0.4847 (mean of 10: 0.4470, 0.5036, 0.5169, 0.4795, 0.4824, 0.5427, 0.4350, 0.4652, 0.4902, 0.4842) in [0.44, 0.56])",
+   "evidence_id": "ops:gates:2026-11"
+  },
+  {
+   "gate": "G3",
+   "status": "pass",
+   "why": "beats the prior-G+ rule by +0.1627 PR-AUC",
+   "evidence_id": "ops:gates:2026-11"
+  },
+  {
+   "gate": "G4",
+   "status": "pass",
+   "why": "ECE 0.0280, slope 0.841",
+   "evidence_id": "ops:gates:2026-11"
+  },
+  {
+   "gate": "G5",
+   "status": "pass",
+   "why": "not worse than the champion",
+   "evidence_id": "ops:gates:2026-11"
+  },
+  {
+   "gate": "G6",
+   "status": "pass",
+   "why": "lift ratio 0.946, mean score 0.246, Spearman 0.918",
+   "evidence_id": "ops:gates:2026-11"
+  },
+  {
+   "gate": "G7",
+   "status": "pass",
+   "why": "no slice clearly miscalibrated; vs champion: 38 slice values compared, 76 tests, 14 rejected by BH at 5%",
+   "evidence_id": "ops:gates:2026-11"
+  }
+ ],
+ "drift": {
+  "checked": true,
+  "feature_drift": [],
+  "skew": [
+   "state_gplus_rate_12m",
+   "staffing_rating_fn"
+  ],
+  "regime": [],
+  "score_drift_flags": [],
+  "lift_drop_months": [],
+  "stale_champion_lag_months": null,
+  "evidence_id": "ops:drift:2026-11"
+ },
+ "missing": [],
+ "gold_verified": true,
+ "summary": "Version 3 is the champion, 0 months old (registered in 2026-11). The monitor's last decision was RETRAIN. On its gates, 7 gates passed; the gate outcome was pass. On its test months the champion had a PR-AUC of 0.47 (0.45 to 0.49), a lift of 1.85 over the base rate and a Brier score of 0.17. The monitor flagged training-to-scoring skew in state_gplus_rate_12m and staffing_rating_fn (the ops evidence doesn't say which of these the model uses: the monitor also watches features the model excludes).",
+ "sections": [
+  {
+   "title": "What a person should check",
+   "body": "Check next month's monitor status for new flags.",
+   "evidence_ids": [
+    "ops:status:2026-11",
+    "ops:gates:2026-11",
+    "ops:card:2026-11",
+    "ops:drift:2026-11"
+   ]
+  }
+ ],
+ "data_as_of": {
+  "v": "2026-11",
+  "score_month": "2026-11-01",
+  "model_version": 3,
+  "gold_run_id": "asset_triggered__2026-12-03T22:08:58.760424+00:00_EJ0ShxQW"
+ }
+}

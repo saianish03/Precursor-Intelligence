@@ -77,3 +77,13 @@ export const usePublicSummary = () =>
 
 export const useOps = () =>
   useQuery({ queryKey: ["ops"], queryFn: () => call(api.GET("/api/v1/ops")), ...monthly, retry })
+
+/** Agent 3's report on the scoring model: fetched only once the reader asks, since one not cached is a live run. */
+export const useOpsReport = (asked: boolean) =>
+  useQuery({
+    queryKey: ["ops-report"],
+    queryFn: ({ signal }) => call(api.GET("/api/v1/ops/report", { signal })),
+    enabled: asked,
+    ...monthly,
+    retry: false,
+  })

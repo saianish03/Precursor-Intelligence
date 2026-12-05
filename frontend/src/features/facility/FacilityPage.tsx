@@ -11,7 +11,7 @@ import type { FromList } from "../facilities/FacilityTable"
 import { CitationStrip, CitationTable, PenaltyTable, SeverityGrid } from "./Citations"
 import { BriefPanel } from "./BriefPanel"
 import { CaseBrief } from "./CaseBrief"
-import { driverRecords, driverText, FIRST_CITED, type Cited } from "./driverRecords"
+import { driverRecords, driverText, firstCited, type Cited } from "./driverRecords"
 
 export function FacilityPage() {
   const { ccn = "" } = useParams()
@@ -206,7 +206,7 @@ function DriverRow({ r, max, color }: { r: Driver; max: number; color: string })
   const rec = useRecord(r.evidence_id, `${label} ${value}`)
   const [all, setAll] = useState(false)
   const expand = useContext(ExpandAll)
-  const cited = all || expand ? r.cited : r.cited.slice(0, FIRST_CITED)
+  const cited = firstCited(r.cited, all || expand)
   return (
     <li
       {...rec}

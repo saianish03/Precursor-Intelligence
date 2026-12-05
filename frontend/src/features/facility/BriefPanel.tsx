@@ -1,11 +1,10 @@
-import { useEffect, useState } from "react"
-import { ApiError, type Schemas } from "@/api/client"
+import { useState } from "react"
+import type { Schemas } from "@/api/client"
 import { type QuestionType, useBrief } from "@/api/queries"
-import { EvidenceChip, shortId } from "@/components/evidence"
-import { ErrorPanel, Skeleton } from "@/components/states"
+import { AgentError, AnswerText, Cites, TemplateNote, Writing } from "@/components/agent"
+import { shortId } from "@/components/evidence"
 import { Section } from "@/components/ui"
-import { cn, fmtMonth, fmtWait } from "@/lib/format"
-import { FIRST_CITED } from "./driverRecords"
+import { cn, fmtMonth } from "@/lib/format"
 
 export const QUESTIONS: Record<QuestionType, string> = {
   overview: "Overview",
@@ -64,9 +63,12 @@ export function BriefPanel({ ccn, className }: { ccn: string; className?: string
           brief that cites each record. A brief already prepared returns at once; a new one takes up to a minute.
         </p>
       ) : brief.isFetching ? (
-        <Writing question={asked} />
+        <Writing
+          title={`Writing the brief: ${QUESTIONS[asked].toLowerCase()}`}
+          note="A new brief takes up to a minute."
+        />
       ) : brief.error ? (
-        <BriefError error={brief.error} onRetry={() => void brief.refetch()} />
+        <AgentError error={brief.error} what="the brief" answers="briefs" onRetry={() => void brief.refetch()} />
       ) : (
         brief.data && <Brief b={brief.data} />
       )}
@@ -74,69 +76,16 @@ export function BriefPanel({ ccn, className }: { ccn: string; className?: string
   )
 }
 
-function Writing({ question }: { question: QuestionType }) {
-  const [seconds, setSeconds] = useState(0)
-  useEffect(() => {
-    const t = setInterval(() => setSeconds((s) => s + 1), 1000)
-    return () => clearInterval(t)
-  }, [])
-  return (
-    <div className="mt-4">
-      <p role="status" className="text-sm font-semibold">
-        Writing the brief: {QUESTIONS[question].toLowerCase()}
-      </p>
-      <p className="mt-1 text-sm text-muted">
-        {/* not announced: a screen reader would read out every second */}
-        <span aria-hidden>{seconds} s. </span>A new brief takes up to a minute.
-      </p>
-      <div aria-hidden className="mt-3 grid gap-2">
-        {["w-full", "w-11/12", "w-4/5", "w-full", "w-2/3"].map((w, i) => (
-          <Skeleton key={i} className={cn("h-3.5", w)} />
-        ))}
-      </div>
-    </div>
-  )
-}
-
-function BriefError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
-  if (error instanceof ApiError && error.status === 429)
-    // the daily cap is a normal state, not a failure (PRODUCT.md): say when it lifts, no retry button
-    return (
-      <div role="status" className="mt-4 rounded border border-attn/40 bg-attn-tint p-3 text-sm">
-        <p className="font-semibold text-attn">No more AI briefs today</p>
-        <p className="mt-1">
-          {error.message}
-          {error.retryAfterS != null && ` That's in ${fmtWait(error.retryAfterS)}.`} The records on this page are
-          unaffected.
-        </p>
-      </div>
-    )
-  return (
-    <div className="mt-4">
-      <ErrorPanel error={error} what="the brief" onRetry={onRetry} />
-    </div>
-  )
-}
-
 function Brief({ b }: { b: Schemas["FacilityBrief"] }) {
   return (
     <article className="mt-4">
-      {b.fallback && (
-        <div className="mb-3 text-sm">
-          <p className="inline-block rounded-sm bg-attn-tint px-2 py-0.5 font-semibold text-attn">
-            Written by the fixed template
-          </p>
-          <p className="mt-1 text-muted">
-            The AI's answer didn't pass the checks, so this is the template's: the same records in fixed sentences.
-          </p>
-        </div>
-      )}
-      <p className="font-serif text-sm leading-relaxed">{b.summary}</p>
+      {b.fallback && <TemplateNote />}
+      <AnswerText text={b.summary} />
       {b.sections.map((s) => (
         <section key={s.title} className="mt-4">
           <h3 className="text-sm font-bold">{s.title}</h3>
-          <p className="mt-1 font-serif text-sm leading-relaxed">{s.body}</p>
-          <Cites ids={s.evidence_ids} />
+          <AnswerText text={s.body} className="mt-1" />
+          <Cites ids={s.evidence_ids} label={chipLabel} />
         </section>
       ))}
       <p className="mt-4 border-t border-rule-soft pt-2 text-sm text-muted">
@@ -144,24 +93,6 @@ function Brief({ b }: { b: Schemas["FacilityBrief"] }) {
         version {b.data_as_of.model_version}.
       </p>
     </article>
-  )
-}
-
-function Cites({ ids }: { ids: string[] }) {
-  const [all, setAll] = useState(false)
-  if (!ids.length) return null
-  const shown = all ? ids : ids.slice(0, FIRST_CITED)
-  return (
-    <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-sm">
-      {shown.map((id) => (
-        <EvidenceChip key={id} id={id} label={chipLabel(id)} />
-      ))}
-      {ids.length > shown.length && (
-        <button type="button" onClick={() => setAll(true)} className="font-semibold text-link hover:underline">
-          {ids.length - shown.length} more
-        </button>
-      )}
-    </p>
   )
 }
 

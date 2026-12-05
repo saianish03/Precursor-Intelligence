@@ -1,11 +1,13 @@
 import type { Schemas } from "@/api/client"
 import { useOps, useStatus } from "@/api/queries"
+import { EvidenceProvider, MarkBar } from "@/components/evidence"
 import { Empty, ErrorPanel, TableSkeleton } from "@/components/states"
 import { Bar, PageTitle, Section, td, th } from "@/components/ui"
 import { Check, Minus, X } from "lucide-react"
 import { useEffect } from "react"
 import { useLocation } from "react-router"
-import { decisionText, fmtInt, fmtMonth, fmtP, fmtPct, fmtSigned, fmtTimestamp, modelName } from "@/lib/format"
+import { decisionText, fmtDate, fmtInt, fmtMonth, fmtP, fmtPct, fmtSigned, fmtTimestamp, modelName } from "@/lib/format"
+import { ModelReport, opsRecord, opsRecordIds } from "./ModelReport"
 
 // The shuffled-label gate's band (configs/ml.yaml evaluation.shuffled_label.roc_range).
 const SHUFFLED_ROC = [0.44, 0.56] as const
@@ -53,7 +55,8 @@ export function ModelPage() {
   const ops = useOps()
   const status = useStatus().data
   return (
-    <>
+    // the report's chips mark the sections that show its ops records
+    <EvidenceProvider records={status ? opsRecordIds(status.v) : undefined}>
       <PageTitle title="Model health">
         {status
           ? `Model v${status.model_version} (${modelName(status.candidate)}) scored ${fmtMonth(status.score_month)}: ${decisionText(status.decision)}.`
@@ -66,7 +69,8 @@ export function ModelPage() {
       ) : (
         <Health ops={ops.data} status={status} />
       )}
-    </>
+      <MarkBar />
+    </EvidenceProvider>
   )
 }
 
@@ -97,6 +101,7 @@ function Health({ ops, status }: { ops: Schemas["Ops"]; status: Schemas["Status"
       <div className="grid content-start gap-8 lg:col-span-7">
         <Section
           title="How well it ranks and calibrates"
+          record={opsRecord("card", status?.v)}
           note={`held-out month ${e.test_months.join(", ")}: ${fmtInt(e.rows)} facilities, ${fmtInt(e.positives)} cited`}
         >
           <table className="w-full border-collapse text-sm">
@@ -125,6 +130,8 @@ function Health({ ops, status }: { ops: Schemas["Ops"]; status: Schemas["Status"
       </div>
 
       <div className="grid content-start gap-8 lg:col-span-5">
+        {/* the AI reads the records: below lg (phones, paper) it follows all of them */}
+        <ModelReport className="max-lg:order-last" />
         <Section title="Against simple rules" note="PR-AUC, fixed 0 to 1 scale">
           <table className="w-full border-collapse text-sm">
             <caption className="sr-only">PR-AUC of the model and of the baselines</caption>
@@ -148,7 +155,7 @@ function Health({ ops, status }: { ops: Schemas["Ops"]; status: Schemas["Status"
           </table>
         </Section>
 
-        <Section title="Data behind this month" id="data">
+        <Section title="Data behind this month" id="data" record={opsRecord("status", status?.v)}>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
             <dt className="text-muted">Gold data verified</dt>
             <dd className={status?.gold_verified ? "" : "font-semibold text-attn"}>
@@ -164,7 +171,7 @@ function Health({ ops, status }: { ops: Schemas["Ops"]; status: Schemas["Status"
             </dd>
           </dl>
         </Section>
-        <Section title="Data flags" id="drift">
+        <Section title="Data flags" id="drift" record={opsRecord("drift", status?.v)}>
           {flags.length === 0 ? (
             <p className="text-sm text-muted">No feature drift or skew flagged this month.</p>
           ) : (
@@ -191,7 +198,7 @@ function Health({ ops, status }: { ops: Schemas["Ops"]; status: Schemas["Status"
               : "Leakage flags are open: see the evaluation run."}
           </p>
         </Section>
-        <Section title="Promotion gates">
+        <Section title="Promotion gates" record={opsRecord("gates", status?.v)}>
           {ops.gates ? (
             <Gates gates={ops.gates} />
           ) : (
@@ -221,13 +228,34 @@ function registration(gates: NonNullable<Schemas["Ops"]["gates"]>) {
   return `${why} It was made the scoring model by hand later.`
 }
 
+/** The day in an Airflow run ID (asset_triggered__2026-12-03T22:27:00…), which names the run better than the ID. */
+const runDay = (id: string) => id.match(/__(\d{4}-\d{2}-\d{2})T/)?.[1]
+
+/**
+ * G7's comparisons with the champion that Benjamini-Hochberg rejected: each one-sided test is of "worse", so on a
+ * passed gate these are significant shifts that stayed inside the limits, not failures (evaluation/gates.py g7_bias).
+ */
+function bhNote(g: { gate: string; status: string; reason: string }) {
+  const m = g.reason.match(/(\d+) tests, (\d+) rejected by BH at (\d+%)/)
+  if (g.gate !== "G7" || g.status !== "pass" || !m || m[2] === "0") return null
+  return `${m[2]} of the ${m[1]} comparisons with the champion are significantly worse (Benjamini-Hochberg, ${m[3]}), each by less than the gate's limit, so none fails it.`
+}
+
 /** Each gate of the run that registered the scoring model, with its status in words and its own reason. */
 export function Gates({ gates }: { gates: NonNullable<Schemas["Ops"]["gates"]> }) {
+  const day = runDay(gates.ml_run_id)
   return (
     <>
-      <p className="mb-2 text-sm">
-        Run <code>{gates.ml_run_id}</code> {registration(gates)}
-      </p>
+      <div className="mb-2 text-sm">
+        <p>
+          {day ? `The run of ${fmtDate(day)}` : <>Run <code>{gates.ml_run_id}</code></>} {registration(gates)}
+        </p>
+        {day && (
+          <p className="text-muted">
+            Run ID <code className="break-all">{gates.ml_run_id}</code>
+          </p>
+        )}
+      </div>
       <table className="w-full border-collapse text-sm">
         <caption className="sr-only">Promotion gates of the run that registered this model</caption>
         <tbody>
@@ -244,6 +272,7 @@ export function Gates({ gates }: { gates: NonNullable<Schemas["Ops"]["gates"]> }
                     {st.text}
                   </span>
                   <span className="block text-muted">{g.reason}</span>
+                  {bhNote(g) && <span className="block">{bhNote(g)}</span>}
                 </td>
               </tr>
             )

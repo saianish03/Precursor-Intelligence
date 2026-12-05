@@ -5,6 +5,7 @@
  */
 import facilities from "./facilities.json"
 import ops from "./ops.json"
+import opsReport from "./ops_report.json"
 import overview from "./overview.json"
 import status from "./status.json"
 
@@ -85,6 +86,7 @@ export async function fixtureFetch(input: RequestInfo | URL): Promise<Response> 
   if (path === "/api/v1/status") return json(status)
   if (path === "/api/v1/overview") return json(overview)
   if (path === "/api/v1/ops") return json(ops)
+  if (path === "/api/v1/ops/report") return json(opsReport)
   if (path === "/api/v1/facilities") return json(listFacilities(url.searchParams))
   const briefOf = path.match(/^\/api\/v1\/facilities\/([0-9A-Z]{6})\/brief$/)?.[1]
   if (briefOf && input instanceof Request && input.method === "POST") {
