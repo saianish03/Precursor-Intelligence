@@ -44,13 +44,13 @@ describe("the citation table", () => {
     const pager = screen.getByRole("navigation", { name: "Citation pages" })
     // the first, the last, the current one and its neighbours, a gap between
     expect(within(pager).getAllByRole("button").map((b) => b.textContent)).toEqual(["‹ Previous", "1", "2", "12", "Next ›"])
-    expect(within(pager).getByRole("button", { name: "‹ Previous" })).toBeDisabled()
-    await user.click(within(pager).getByRole("button", { name: "Next ›" }))
+    expect(within(pager).getByRole("button", { name: "Previous" })).toBeDisabled()
+    await user.click(within(pager).getByRole("button", { name: "Next" }))
     expect(shown()).toBe("Showing 11 to 20 of 116 citations")
     expect(within(pager).getByRole("button", { name: "Page 2" })).toHaveAttribute("aria-current", "page")
     await user.click(within(pager).getByRole("button", { name: "Page 12" }))
     expect(shown()).toBe("Showing 111 to 116 of 116 citations")
-    expect(within(pager).getByRole("button", { name: "Next ›" })).toBeDisabled()
+    expect(within(pager).getByRole("button", { name: "Next" })).toBeDisabled()
   })
 
   it("sorts every column, its default way first and then reversed, and goes back to page 1", async () => {

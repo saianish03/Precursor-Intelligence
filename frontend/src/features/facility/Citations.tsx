@@ -57,7 +57,7 @@ export function Citations({ citations, scoreMonth }: { citations: Citation[]; sc
   const markedDate = citations.find((c) => c.evidence_id === marked)?.survey_date ?? null
   return (
     <>
-      <CitationChart citations={citations} scoreMonth={scoreMonth} selected={markedDate} />
+      {citations.length > 0 && <CitationChart citations={citations} scoreMonth={scoreMonth} selected={markedDate} />}
       <SeverityGrid citations={citations} />
       <CitationTable citations={citations} view={view} onView={setView} markedDate={markedDate} />
     </>
@@ -294,7 +294,7 @@ export function SeverityGrid({ citations }: { citations: Citation[] }) {
                 <td
                   key={l}
                   className={cn(
-                    "min-w-14 rounded-[5px] border px-2 py-1.5 text-center",
+                    "min-w-14 rounded-sm border px-2 py-1.5 text-center",
                     isHarm(l) ? "border-risk/30 bg-risk-tint text-risk" : "border-rule bg-paper",
                     n === 0 && "text-muted",
                   )}
@@ -334,7 +334,7 @@ function pageList(page: number, pages: number) {
 }
 
 const pg =
-  "h-8 min-w-8 rounded-[7px] border border-rule bg-paper px-2 text-sm text-ink enabled:hover:border-accent-teal-2 enabled:hover:text-accent-teal-2 disabled:opacity-40"
+  "h-8 min-w-8 rounded border border-rule bg-paper px-2 text-sm text-ink enabled:hover:border-accent-teal-2 enabled:hover:text-accent-teal-2 disabled:opacity-40"
 
 export function CitationTable({
   citations,
@@ -399,7 +399,7 @@ export function CitationTable({
             {pages > 1 && (
               <nav aria-label="Citation pages" className="flex flex-wrap items-center gap-1 print:hidden">
                 <button type="button" disabled={page === 0} onClick={() => go(page - 1)} className={pg}>
-                  ‹ Previous
+                  <span aria-hidden>‹</span> Previous
                 </button>
                 {pageList(page, pages).map((n, i) =>
                   n === null ? (
@@ -420,7 +420,7 @@ export function CitationTable({
                   ),
                 )}
                 <button type="button" disabled={page === pages - 1} onClick={() => go(page + 1)} className={pg}>
-                  Next ›
+                  Next <span aria-hidden>›</span>
                 </button>
               </nav>
             )}

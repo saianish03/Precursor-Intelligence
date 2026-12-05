@@ -633,7 +633,7 @@ export function HoloMap({ states, onPickState, selected = null, autoSway = false
   const button = "grid size-[30px] place-items-center rounded-md text-on-navy hover:bg-accent-teal/15"
   return (
     <div ref={host} className={cn("relative h-[420px] overflow-hidden rounded-panel bg-night", className)}>
-      <canvas ref={canvas} role="img" aria-label={label} className="block size-full cursor-grab touch-none" />
+      <canvas ref={canvas} role="img" aria-label={label} className="block size-full cursor-grab touch-pan-y" />
       <div
         ref={tip}
         hidden
@@ -641,7 +641,7 @@ export function HoloMap({ states, onPickState, selected = null, autoSway = false
       />
       <div
         data-zoom-controls
-        className="absolute right-3.5 bottom-3.5 z-10 flex flex-col items-center gap-1 rounded-[10px] border border-accent-teal/25 bg-night/80 p-1 backdrop-blur-sm"
+        className="absolute right-3.5 bottom-3.5 z-10 flex flex-col items-center gap-1 rounded-lg border border-accent-teal/25 bg-night/80 p-1 backdrop-blur-sm"
       >
         <button type="button" data-zoom="in" aria-label="Zoom in" className={button}>
           <Plus className="size-4" aria-hidden />
@@ -659,7 +659,7 @@ export function HoloMap({ states, onPickState, selected = null, autoSway = false
       <div
         aria-hidden
         className={cn(
-          "pointer-events-none absolute top-1/2 left-1/2 z-10 -translate-1/2 rounded-[9px] border border-accent-teal/30 bg-night/90 px-4 py-2.5 text-base text-on-navy transition-opacity",
+          "pointer-events-none absolute top-1/2 left-1/2 z-10 -translate-1/2 rounded-lg border border-accent-teal/30 bg-night/90 px-4 py-2.5 text-base text-on-navy transition-opacity",
           hint ? "opacity-100" : "opacity-0",
         )}
       >
