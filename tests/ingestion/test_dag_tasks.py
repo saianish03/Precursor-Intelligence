@@ -210,7 +210,11 @@ def test_standalone_run_takes_over_a_stale_lock(fake_cms, make_ctx):
     assert RunLock(ctx.metadata, LOCK_NAME).holder() is None
 
 
-def test_report_writes_a_run_manifest_and_retries_add_one(fake_cms, make_ctx, tmp_path):
+def test_report_writes_a_run_manifest_and_retries_add_one(
+    fake_cms, make_ctx, tmp_path, monkeypatch
+):
+    monkeypatch.setenv("PI_GIT_SHA", "a" * 40)  # what the pipeline image bakes in
+    monkeypatch.setenv("PI_GIT_DIRTY", "false")
     build_archive(fake_cms)
     task, _ = _dag_run(fake_cms, make_ctx, tmp_path)
     ctx = task()
@@ -226,6 +230,7 @@ def test_report_writes_a_run_manifest_and_retries_add_one(fake_cms, make_ctx, tm
         (s["table_name"], s["vintage_month"]): s["zip_sha256"] for s in m["selected"]
     } == by_file
     assert m["gaps"] and len(m["sources_config_sha256"]) == 64
+    assert (m["code_version"], m["code_dirty"]) == ("a" * 40, False)
 
     run_step1(task(), steps=("report",), own_lock=False)  # a retry of the same run
     assert len(ctx.object_store.list("metadata/ingestion")) == 2

@@ -1,7 +1,9 @@
 # precursor-mlflow: the MLflow tracking server and model registry of the compose stack (ML spec §16.1). Runs on the
 # tasks network only; the command and settings are in docker/airflow-local/docker-compose.yaml.
 #
-#   docker build -f docker/mlflow.Dockerfile --build-arg PI_GIT_SHA=$(git rev-parse HEAD) -t precursor-mlflow:<tag> .
+#   docker build -f docker/mlflow.Dockerfile --build-arg PI_GIT_SHA=$(git rev-parse HEAD) \
+#     --build-arg PI_GIT_DIRTY=$(test -z "$(git status --porcelain)" && echo false || echo true) \
+#     -t precursor-mlflow:<tag> .
 # Base images by tag and digest (L10): rebuilds start from the same bytes; Dependabot proposes digest updates.
 FROM python:3.12.12-slim-bookworm@sha256:593bd06efe90efa80dc4eee3948be7c0fde4134606dd40d8dd8dbcade98e669c
 
@@ -28,10 +30,14 @@ RUN useradd --create-home --uid 10001 mlflow \
 USER mlflow
 
 ARG PI_GIT_SHA
+ARG PI_GIT_DIRTY=""
 RUN test -n "$PI_GIT_SHA" || { echo 'build with --build-arg PI_GIT_SHA=$(git rev-parse HEAD)' >&2; exit 1; }
-ENV PI_GIT_SHA=${PI_GIT_SHA}
+RUN case "$PI_GIT_DIRTY" in true|false|"") ;; *) echo "PI_GIT_DIRTY must be true, false or empty" >&2; exit 1;; esac
+ENV PI_GIT_SHA=${PI_GIT_SHA} \
+    PI_GIT_DIRTY=${PI_GIT_DIRTY}
 LABEL org.opencontainers.image.source=https://github.com/saianish03/Precursor-Intelligence \
-      org.opencontainers.image.revision=${PI_GIT_SHA}
+      org.opencontainers.image.revision=${PI_GIT_SHA} \
+      io.precursor.git-dirty=${PI_GIT_DIRTY}
 
 EXPOSE 5000
 CMD ["mlflow", "server", "--help"]

@@ -114,14 +114,18 @@ def test_recipe_hash_tracks_the_bias_package(
 
 def test_base_tags(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PI_GIT_SHA", "deadbeef")
+    monkeypatch.delenv("PI_GIT_DIRTY", raising=False)
     monkeypatch.delenv("PI_PIPELINE_IMAGE", raising=False)
     monkeypatch.setenv("PI_DB_PASSWORD", "hunter2")
     tags = mlflow_log.base_tags(_manifest(), ml_run_id="r1", recipe_hash="h1")
     assert set(tags) == {
         "ml_run_id", "gold_run_id", "v", "v_labels", "dataset_version", "gold_verified",
-        "gold_merged_sha256", "git_sha", "image", "recipe_hash", "decision", "mode",
+        "gold_merged_sha256", "git_sha", "git_dirty", "image", "recipe_hash", "decision", "mode",
     }  # fmt: skip
-    assert tags["git_sha"] == "deadbeef" and tags["image"] == ""
+    assert tags["git_sha"] == "deadbeef" and tags["image"] == "" and tags["git_dirty"] == ""
+    monkeypatch.setenv("PI_GIT_DIRTY", "false")  # CI/CD images are built from a clean checkout
+    clean = mlflow_log.base_tags(_manifest(), ml_run_id="r1", recipe_hash="h1")
+    assert clean["git_dirty"] == "false"
     assert tags["gold_verified"] == "true" and tags["decision"] == "RETRAIN"
     assert all(isinstance(v, str) for v in tags.values())
     assert "hunter2" not in tags.values()

@@ -32,9 +32,10 @@
 
 ```bash
 SHA=$(git rev-parse --short HEAD)
-docker build -f docker/pipeline.Dockerfile --build-arg PI_GIT_SHA=$(git rev-parse HEAD) -t precursor-pipeline:$SHA .
+DIRTY=$(test -z "$(git status --porcelain)" && echo false || echo true)   # uncommitted changes?
+docker build -f docker/pipeline.Dockerfile --build-arg PI_GIT_SHA=$(git rev-parse HEAD) --build-arg PI_GIT_DIRTY=$DIRTY -t precursor-pipeline:$SHA .
 docker build -f docker/airflow.Dockerfile -t precursor-airflow:$SHA .
-docker run --rm --entrypoint "" precursor-pipeline:$SHA sh -c 'echo $PI_GIT_COMMIT'   # full SHA expected
+docker run --rm --entrypoint "" precursor-pipeline:$SHA sh -c 'echo $PI_GIT_SHA $PI_GIT_DIRTY'   # full SHA, then true/false
 ```
 - **Tag:** the git SHA, so the gold manifest and the image tell the same story.
 - **When to rebuild:** after any change to `src/` or `configs/`. The DAGs are baked into `precursor-airflow`, but `docker-compose.override.yaml` mounts the working tree over them on a laptop, so a DAG edit needs no rebuild (run compose from `docker/airflow-local/`, or name both files with `-f`). Rebuild `precursor-airflow` once if yours predates the baked DAGs (it lacks the `PYTHONPATH` the DAGs need).
@@ -276,7 +277,8 @@ uv run python $SIM/verify_gold.py <PI_HOST_DATA_DIR>                     # after
 |---|---|
 | `required variable X is missing a value` | `.env` incomplete: the user fills it in (step 2); re-run the names-only check |
 | `docker build` stops with "build with --build-arg PI_GIT_SHA=…" | The pipeline image requires the commit: pass `--build-arg PI_GIT_SHA=$(git rev-parse HEAD)` |
-| Gold manifest `git_commit: null` | An image built before the `PI_GIT_COMMIT` fix: rebuild it |
+| Gold manifest `git_commit: null` | An image built before the commit reached gold: rebuild it |
+| Gold manifest `git_dirty: null` | The image was built without `--build-arg PI_GIT_DIRTY=true\|false`: rebuild with it |
 | `memwatch` records nothing | The `ancestor=` tag does not match `PI_PIPELINE_IMAGE` |
 | Memory peaks parse as 0 | The command contains commas (`discover,download`): take memory from the last CSV column |
 | A run sits in `acquire_lock` retries | Another run (or a manual CLI) holds the lock. `precursor-ingest lock status` from a container on `pi-airflow-tasks`; a dead holder is taken over after 12 h |

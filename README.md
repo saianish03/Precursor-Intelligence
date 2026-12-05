@@ -470,9 +470,10 @@ Build the three images from the repo root (the pipeline and MLflow images need t
 `docker/airflow-local/.env` with fresh secrets and start the stack:
 
 ```bash
-docker build -f docker/pipeline.Dockerfile --build-arg PI_GIT_SHA=$(git rev-parse HEAD) -t precursor-pipeline:latest .
+DIRTY=$(test -z "$(git status --porcelain)" && echo false || echo true)   # uncommitted changes?
+docker build -f docker/pipeline.Dockerfile --build-arg PI_GIT_SHA=$(git rev-parse HEAD) --build-arg PI_GIT_DIRTY=$DIRTY -t precursor-pipeline:latest .
 docker build -f docker/airflow.Dockerfile -t precursor-airflow:latest .
-docker build -f docker/mlflow.Dockerfile --build-arg PI_GIT_SHA=$(git rev-parse HEAD) -t precursor-mlflow:latest .
+docker build -f docker/mlflow.Dockerfile --build-arg PI_GIT_SHA=$(git rev-parse HEAD) --build-arg PI_GIT_DIRTY=$DIRTY -t precursor-mlflow:latest .
 cd docker/airflow-local
 cat > .env <<EOF
 AIRFLOW_DB_PASSWORD=$(openssl rand -hex 16)

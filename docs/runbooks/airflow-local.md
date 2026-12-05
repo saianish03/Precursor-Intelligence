@@ -19,9 +19,10 @@ DAG task → PipelineDockerOperator → precursor-pipeline container on the comp
 
 ## 1. Build the images (from the repo root)
 ```bash
-docker build -f docker/pipeline.Dockerfile --build-arg PI_GIT_SHA=$(git rev-parse HEAD) -t precursor-pipeline:latest .   # full SHA: gold's manifest records it
+DIRTY=$(test -z "$(git status --porcelain)" && echo false || echo true)   # uncommitted changes?
+docker build -f docker/pipeline.Dockerfile --build-arg PI_GIT_SHA=$(git rev-parse HEAD) --build-arg PI_GIT_DIRTY=$DIRTY -t precursor-pipeline:latest .   # gold's manifest records both
 docker build -f docker/airflow.Dockerfile -t precursor-airflow:latest .
-docker build -f docker/mlflow.Dockerfile --build-arg PI_GIT_SHA=$(git rev-parse HEAD) -t precursor-mlflow:latest .
+docker build -f docker/mlflow.Dockerfile --build-arg PI_GIT_SHA=$(git rev-parse HEAD) --build-arg PI_GIT_DIRTY=$DIRTY -t precursor-mlflow:latest .
 ```
 Rebuild `precursor-pipeline` after any change to `src/` or `configs/`; a task runs whatever the image holds. `precursor-airflow` contains the DAGs too, but on a laptop `docker-compose.override.yaml` (loaded automatically by `docker compose` in `docker/airflow-local/`) mounts the working tree over them, so a DAG edit needs no rebuild. If you run compose with `-f`, name both files: `-f docker-compose.yaml -f docker-compose.override.yaml`. Rebuild `precursor-airflow` after any change to `docker/airflow.Dockerfile`, and **once after the DAGs moved into the image**: `PYTHONPATH` now comes from the image, so an older `precursor-airflow` fails to import the DAG (`airflow dags list-import-errors` shows `No module named 'precursorintelligence'`).
 

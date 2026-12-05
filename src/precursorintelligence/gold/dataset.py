@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import subprocess
 from collections.abc import Mapping
 from datetime import datetime
@@ -18,6 +17,7 @@ from typing import Any
 
 import polars as pl
 
+from ..common.build_info import image_git_dirty, image_git_sha
 from ..common.config import LabelsConfig, SplitsConfig, project_root
 from ..common.io.metadata_store import MetadataStore
 from ..harmonize.silver import latest_bronze
@@ -30,7 +30,6 @@ MANIFEST_NAME = "dataset_manifest.json"
 MERGED = f"{DATASET}.parquet"  # gold/facility_month_dataset.parquet: the t= partitions in one file
 KEYS = ["ccn", "t"]
 HASHED_CONFIGS = ("features.yaml", "feature_registry.yaml", "qm_measures.yaml")
-GIT_COMMIT_ENV = "PI_GIT_COMMIT"  # set in images, which carry no .git
 
 
 def assemble(
@@ -80,12 +79,13 @@ def _git(args: list[str], cwd: Path) -> str | None:
 def git_state(cwd: Path | None = None) -> tuple[str | None, bool | None]:
     """(commit, dirty): the commit the code was built from, and whether the working tree differed from it.
 
-    ``PI_GIT_COMMIT`` (images carry no .git) gives the commit with dirty unknown (None). Otherwise
-    ``git rev-parse HEAD``; dirty = any tracked change or untracked file that git does not ignore, so a manifest
-    never names a commit the running code does not match without saying so. (None, None) outside a checkout.
+    In an image (no .git) both come from the build: ``PI_GIT_SHA`` and ``PI_GIT_DIRTY`` (None if the build did not
+    say). Otherwise ``git rev-parse HEAD``; dirty = any tracked change or untracked file that git does not ignore, so
+    a manifest never names a commit the running code does not match without saying so. (None, None) outside a
+    checkout.
     """
-    if os.environ.get(GIT_COMMIT_ENV):
-        return os.environ[GIT_COMMIT_ENV], None
+    if sha := image_git_sha():
+        return sha, image_git_dirty()
     cwd = cwd or project_root()
     head = _git(["rev-parse", "HEAD"], cwd)
     if not head or not head.strip():
