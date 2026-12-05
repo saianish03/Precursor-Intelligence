@@ -30,12 +30,20 @@ afterEach(() => {
 })
 
 describe("sign-in", () => {
-  it("shows a signed-out user only the landing page and its sign-in", async () => {
+  it("shows a signed-out user the landing page, whose sign-in opens the sign-in screen and comes back", async () => {
     const screen = await renderGate({})
-    expect(await screen.findByRole("heading", { name: "See this month's scores" })).toBeInTheDocument()
-    expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument()
+    const { act } = await import("@testing-library/react")
+    await act(async () => (await screen.findByRole("button", { name: "Sign in" })).click())
+    expect(screen.getByRole("heading", { level: 1, name: "Sign in to Precursor" })).toBeInTheDocument()
+    expect(screen.getByText("Access is limited to approved insurer accounts.")).toBeInTheDocument()
     expect(screen.getByRole("alert")).toHaveTextContent("no client ID is configured")
+    // no request form: nothing receives one yet
+    expect(screen.getByText("Ask the Precursor team for access.")).toBeInTheDocument()
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument()
     expect(screen.queryByText("the app")).not.toBeInTheDocument()
+    await act(async () => screen.getByRole("button", { name: "Back" }).click())
+    expect(screen.queryByRole("heading", { name: "Sign in to Precursor" })).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument()
   })
 
   it("shows its own screen when the API refuses the account (403)", async () => {
@@ -54,14 +62,17 @@ describe("sign-in", () => {
       },
     }
     const screen = await renderGate({ VITE_GOOGLE_CLIENT_ID: "test-client" })
-    await screen.findByRole("heading", { name: "See this month's scores" })
+    const signIn = await screen.findByRole("button", { name: "Sign in" })
     const { act } = await import("@testing-library/react")
     const payload = btoa(JSON.stringify({ email: "someone@example.com" }))
     await act(async () => {
       document.head.querySelector("script")!.dispatchEvent(new Event("load"))
     })
-    // Google's button, in the landing page's first screen and at its close
-    expect(renderButton).toHaveBeenCalledTimes(2)
+    expect(renderButton).not.toHaveBeenCalled()
+    // Google's own button, drawn on the sign-in screen when it opens
+    await act(async () => signIn.click())
+    expect(renderButton).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
     await act(async () => signedIn({ credential: `h.${payload}.s` }))
     expect(await screen.findByRole("heading", { name: "This account doesn't have access" })).toBeInTheDocument()
     expect(screen.getByText(/This account isn't on the allowlist\./)).toBeInTheDocument()
@@ -84,9 +95,10 @@ describe("sign-in", () => {
       },
     }
     const screen = await renderGate({ VITE_GOOGLE_CLIENT_ID: "test-client" })
-    await screen.findByRole("heading", { name: "See this month's scores" })
+    await screen.findByRole("button", { name: "Sign in" })
     const { act } = await import("@testing-library/react")
     const payload = btoa(JSON.stringify({ email: "someone@example.com" }))
+    // One Tap signs a returning account in from the landing, without opening the screen
     await act(async () => {
       document.head.querySelector("script")!.dispatchEvent(new Event("load"))
       signedIn({ credential: `h.${payload}.s` })

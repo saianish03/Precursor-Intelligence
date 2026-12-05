@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode, type RefObject } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import type { Schemas } from "@/api/client"
 import { usePublicSummary } from "@/api/queries"
 import { LogoMark } from "@/app/Wordmark"
@@ -25,15 +25,7 @@ const page = "mx-auto w-full max-w-[1312px] px-4 md:px-16"
  * open the record they rest on, then what a score shows, what is estimated and how it is tested, then sign-in.
  * Aggregates only, from the open public summary; without it the page still pitches and signs in.
  */
-export function Landing({
-  heroButton,
-  closeButton,
-  signInProblem,
-}: {
-  heroButton: RefObject<HTMLDivElement | null>
-  closeButton: RefObject<HTMLDivElement | null>
-  signInProblem: ReactNode
-}) {
+export function Landing({ onSignIn }: { onSignIn: () => void; intro?: boolean }) {
   const summary = usePublicSummary()
   const s = summary.data
   const [marked, setMarked] = useState<number | null>(1)
@@ -59,9 +51,9 @@ export function Landing({
             <a href="#tested" className="hidden text-rail-text hover:text-paper md:inline">
               How it's tested
             </a>
-            <a href="#sign-in" className="rounded border border-paper/40 px-3.5 py-1.5 font-semibold hover:border-paper">
+            <button type="button" onClick={onSignIn} className="rounded border border-paper/40 px-3.5 py-1.5 font-semibold hover:border-paper">
               Sign in
-            </a>
+            </button>
           </nav>
         </div>
       </header>
@@ -83,11 +75,9 @@ export function Landing({
               inspections and penalties behind it, so an underwriter can check every figure before relying on it.
             </p>
             <div id="sign-in" className="mt-7 scroll-mt-6">
-              <div ref={heroButton} className="min-h-11" />
-              <p className="mt-2 text-sm text-muted">
-                Access is limited to approved insurer accounts. Ask the Precursor team to add your email.
-              </p>
-              {signInProblem}
+              <button type="button" onClick={onSignIn} className="rounded bg-navy px-4 py-2 font-semibold text-on-navy">
+                Sign in with Google
+              </button>
             </div>
             {s && <Facts s={s} />}
           </div>
@@ -165,7 +155,9 @@ export function Landing({
             Sign in with the Google account your insurer uses. Access is limited to approved accounts; ask the
             Precursor team to add your email, then sign in with it.
           </p>
-          <div ref={closeButton} className="mt-6 min-h-11" />
+          <button type="button" onClick={onSignIn} className="mt-6 rounded bg-navy px-4 py-2 font-semibold text-on-navy">
+            Request access
+          </button>
         </Part>
       </main>
 

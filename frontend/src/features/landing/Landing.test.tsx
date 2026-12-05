@@ -1,7 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { createRef } from "react"
 import { Landing } from "./Landing"
 
 // What the fixture server answers this test (the recorded summary by default).
@@ -15,7 +14,7 @@ function renderLanding() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
-      <Landing heroButton={createRef()} closeButton={createRef()} signInProblem={null} />
+      <Landing onSignIn={() => {}} />
     </QueryClientProvider>,
   )
   return userEvent.setup()
