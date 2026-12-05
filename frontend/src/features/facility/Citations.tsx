@@ -82,6 +82,17 @@ function useWidth(fallback: number) {
   return [ref, width] as const
 }
 
+/** The counts to write in the dots, largest first: one that would overlap a count already placed is left out (the
+ * dot's tooltip and label still give it). */
+function counts(surveys: { date: string; cs: Citation[]; y: number }[], x: (iso: string) => number) {
+  const placed: { date: string; n: number; x: number; y: number; w: number }[] = []
+  for (const s of [...surveys].filter((v) => v.cs.length > 1).sort((a, b) => b.cs.length - a.cs.length)) {
+    const c = { date: s.date, n: s.cs.length, x: x(s.date), y: s.y, w: 6.5 * String(s.cs.length).length + 4 }
+    if (!placed.some((p) => p.y === c.y && Math.abs(p.x - c.x) < (p.w + c.w) / 2)) placed.push(c)
+  }
+  return placed
+}
+
 // the chart's frame, in pixels: the row labels' gutter, the right margin, the two bands' centres, the height
 const L = 62
 const R = 18
@@ -182,15 +193,17 @@ export function CitationChart({ citations, scoreMonth, selected }: { citations: 
                   strokeWidth={1.5}
                   className={cn(sevFill(sev), "origin-center stroke-paper transition-transform [transform-box:fill-box]", on && "scale-[1.18]")}
                 />
-                {s.cs.length > 1 && (
-                  // a night halo keeps the white count readable on every severity colour
-                  <text x={cx} y={s.y + 3.5} textAnchor="middle" strokeWidth={2.5} className="fill-on-navy stroke-night text-[10px] font-bold [paint-order:stroke]">
-                    {s.cs.length}
-                  </text>
-                )}
               </g>
             )
           })}
+          {/* the counts after every dot, so a later dot never covers one; a night halo keeps the white readable on any colour */}
+          <g className="fill-on-navy stroke-night text-[10px] font-bold [paint-order:stroke]">
+            {counts(surveys, x).map((c) => (
+              <text key={c.date} x={c.x} y={c.y + 3.5} textAnchor="middle" strokeWidth={2.5}>
+                {c.n}
+              </text>
+            ))}
+          </g>
         </svg>
         {/* the dots' controls: round buttons over the drawing, at least 24px (WCAG 2.5.8) */}
         {surveys.map((s, i) => {

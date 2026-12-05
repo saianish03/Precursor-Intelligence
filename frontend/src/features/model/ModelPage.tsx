@@ -138,7 +138,7 @@ function Health({ ops, status }: { ops: Schemas["Ops"]; status: Schemas["Status"
             {[
               ["This model", r.pr_auc ?? 0, "var(--color-ink)"] as const, // navy is the page colour in dark mode
               ...Object.entries(e.baselines).map(([k, v]) => [BASELINES[k] ?? k, v, "var(--color-muted)"] as const),
-              ["Chance (the base rate)", r.base_rate ?? 0, "var(--color-rule)"] as const,
+              ["Chance (the base rate)", r.base_rate ?? 0, "var(--color-muted)"] as const, // rule was 1.2:1 on its track
             ].map(([label, v, color]) => (
               <li key={label}>
                 <span className="mb-1.5 flex justify-between gap-3">
