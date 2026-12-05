@@ -2,8 +2,8 @@ import { ArrowDown, ArrowUp } from "lucide-react"
 import { Link, useLocation } from "react-router"
 import type { Schemas } from "@/api/client"
 import type { FacilityQuery } from "@/api/queries"
-import { DecileMeter, td, th } from "@/components/ui"
-import { displayName, fmtP, titleCase } from "@/lib/format"
+import { DecileMeter, Probability, RankBadge, td, th } from "@/components/ui"
+import { displayName, titleCase } from "@/lib/format"
 import { StarButton } from "../watchlist/WatchButtons"
 
 export type Sort = NonNullable<FacilityQuery["sort"]>
@@ -55,7 +55,11 @@ export function FacilityTable({
         <tbody>
           {rows.map((r, i) => (
             <tr key={r.ccn} className="hover:bg-ground focus-within:bg-ground">
-              {rank && <td className={`${td} text-muted`}>{i + 1}</td>}
+              {rank && (
+                <td className={td}>
+                  <RankBadge rank={i + 1} />
+                </td>
+              )}
               <td className={td}>
                 <Link to={`/facilities/${r.ccn}`} state={from} data-row={r.ccn} className="font-semibold text-link hover:underline">
                   {displayName(r.name) || `CCN ${r.ccn}`}
@@ -85,7 +89,9 @@ export function FacilityTable({
                   <DecileMeter decile={r.risk_decile} />
                 </td>
               )}
-              <td className={`${td} text-right font-semibold`}>{fmtP(r.p)}</td>
+              <td className={`${td} text-right`}>
+                <Probability p={r.p} />
+              </td>
               {star && (
                 <td className={`${td} py-1 text-right print:hidden`}>
                   <StarButton ccn={r.ccn} />

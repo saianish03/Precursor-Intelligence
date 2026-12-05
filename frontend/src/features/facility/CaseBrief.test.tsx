@@ -64,7 +64,8 @@ describe("the case in brief on the facility page", () => {
     expect(document.querySelector("style[media=print]")?.textContent).toContain(
       '"Palm Garden of Mattoon · CCN 145584 · data as of November 2026 · model v3 · A model estimate',
     )
-    await user.click(within(await caseBlock()).getByRole("button", { name: "Print or save as PDF" }))
+    // the page's header holds the print button, beside the watch button
+    await user.click(screen.getByRole("button", { name: "Print or save as PDF" }))
     expect(print).toHaveBeenCalledOnce()
     print.mockRestore()
   })

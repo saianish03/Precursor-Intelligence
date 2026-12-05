@@ -5,7 +5,7 @@ import { api, call } from "@/api/client"
 import { useFacilities, useOverview, type FacilityQuery } from "@/api/queries"
 import { useSession } from "@/app/auth"
 import { Empty, ErrorPanel, TableSkeleton } from "@/components/states"
-import { button, PageTitle } from "@/components/ui"
+import { button, PageHead, Panel } from "@/components/ui"
 import { download, facilityCsv } from "@/lib/csv"
 import { cn, decileLabel, displayName, fmtInt } from "@/lib/format"
 import { isShortcut } from "@/lib/keys"
@@ -50,67 +50,74 @@ export function FacilitiesPage() {
 
   return (
     <>
-      <PageTitle title="Facilities">
-        Search this month's scored facilities by name, city or CCN, narrow by state, tenth or chain, or paste a book of
-        CCNs.
-        {fixtures && " Recorded data holds the 500 riskiest facilities and the demo book's, so searches only reach those."}
-      </PageTitle>
-      <SearchForm query={query} states={states} set={set} />
-      <Book ccns={query.ccns} missing={page?.missing_ccns} onBook={(ccns) => set("ccns", ccns)} />
-      {query.ccns && <BookBrief key={query.ccns} ccns={query.ccns} />}
-      {query.chain && (
-        <p className="mb-3 flex flex-wrap items-baseline gap-x-3 text-sm">
-          <span className="font-semibold">Chain: {displayName(page?.items[0]?.chain_name) || query.chain}</span>
-          <button type="button" onClick={() => set("chain", "")} className={textButton}>
-            Clear the chain
-          </button>
-        </p>
-      )}
+      <PageHead
+        title="Facilities"
+        sub={`Search this month's scored facilities by name, city or CCN, narrow by state, tenth or chain, or paste a book of CCNs.${
+          fixtures ? " Recorded data holds the 500 riskiest facilities and the demo book's, so searches only reach those." : ""
+        }`}
+      />
+      <Panel>
+        <SearchForm query={query} states={states} set={set} />
+        <Book ccns={query.ccns} missing={page?.missing_ccns} onBook={(ccns) => set("ccns", ccns)} />
+        {query.chain && (
+          <p className="mb-3 flex flex-wrap items-baseline gap-x-3 text-sm">
+            <span className="font-semibold">Chain: {displayName(page?.items[0]?.chain_name) || query.chain}</span>
+            <button type="button" onClick={() => set("chain", "")} className={textButton}>
+              Clear the chain
+            </button>
+          </p>
+        )}
 
-      {result.isError ? (
-        <ErrorPanel error={result.error} what="facilities" onRetry={() => result.refetch()} />
-      ) : !page ? (
-        <TableSkeleton rows={12} />
-      ) : page.total === 0 ? (
-        <Empty title="No facilities match">Try a shorter name, another state, or all tenths.</Empty>
-      ) : (
-        <div aria-busy={result.isFetching}>
-          <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 text-sm">
-            <p className="text-muted" aria-live="polite">
-              {fmtInt(offset + 1)} to {fmtInt(Math.min(offset + LIMIT, page.total))} of {fmtInt(page.total)}
-            </p>
-            <CsvButton query={query} total={page.total} />
+        {result.isError ? (
+          <ErrorPanel error={result.error} what="facilities" onRetry={() => result.refetch()} />
+        ) : !page ? (
+          <TableSkeleton rows={12} />
+        ) : page.total === 0 ? (
+          <Empty title="No facilities match">Try a shorter name, another state, or all tenths.</Empty>
+        ) : (
+          <div aria-busy={result.isFetching}>
+            <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 text-sm">
+              <p className="text-muted" aria-live="polite">
+                {fmtInt(offset + 1)} to {fmtInt(Math.min(offset + LIMIT, page.total))} of {fmtInt(page.total)}
+              </p>
+              <CsvButton query={query} total={page.total} />
+            </div>
+            <FacilityTable
+              rows={page.items}
+              caption="Facilities matching the search"
+              star
+              sort={{
+                value: query.sort ?? "p_desc",
+                onChange: (s) => set("sort", s),
+              }}
+            />
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+              {page.total > LIMIT && (
+                <nav aria-label="Pages" className="flex gap-2">
+                  <PageButton
+                    disabled={offset === 0}
+                    onClick={() => setParams((p) => (p.set("offset", String(Math.max(0, offset - LIMIT))), p))}
+                  >
+                    Previous
+                  </PageButton>
+                  <PageButton
+                    disabled={offset + LIMIT >= page.total}
+                    onClick={() => setParams((p) => (p.set("offset", String(offset + LIMIT)), p))}
+                  >
+                    Next
+                  </PageButton>
+                </nav>
+              )}
+              <p className="ml-auto hidden text-sm text-muted md:block">
+                Keys: <kbd>/</kbd> search, <kbd>j</kbd> and <kbd>k</kbd> move between rows, <kbd>Enter</kbd> opens one.
+              </p>
+            </div>
           </div>
-          <FacilityTable
-            rows={page.items}
-            caption="Facilities matching the search"
-            star
-            sort={{
-              value: query.sort ?? "p_desc",
-              onChange: (s) => set("sort", s),
-            }}
-          />
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-            {page.total > LIMIT && (
-              <nav aria-label="Pages" className="flex gap-2">
-                <PageButton
-                  disabled={offset === 0}
-                  onClick={() => setParams((p) => (p.set("offset", String(Math.max(0, offset - LIMIT))), p))}
-                >
-                  Previous
-                </PageButton>
-                <PageButton
-                  disabled={offset + LIMIT >= page.total}
-                  onClick={() => setParams((p) => (p.set("offset", String(offset + LIMIT)), p))}
-                >
-                  Next
-                </PageButton>
-              </nav>
-            )}
-            <p className="ml-auto hidden text-sm text-muted md:block">
-              Keys: <kbd>/</kbd> search, <kbd>j</kbd> and <kbd>k</kbd> move between rows, <kbd>Enter</kbd> opens one.
-            </p>
-          </div>
+        )}
+      </Panel>
+      {query.ccns && (
+        <div className="mt-5">
+          <BookBrief key={query.ccns} ccns={query.ccns} />
         </div>
       )}
     </>
