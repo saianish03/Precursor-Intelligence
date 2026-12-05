@@ -234,9 +234,11 @@ answer). It loads the corpus version the golden set pins (`corpus_version`, read
 (the passages carry their `valid_to_vintage`) even when no wording changed, and a new month must not fail the eval.
 Re-pin only to check the set against a newer corpus, after `check_against_corpus` passes on it.
 
-`evidence_retriever/held_out.yaml` is G5's held-out slice (#190): everyday-wording questions written without reading
-the query-expansion map (`configs/agents_query_expansion.yaml`), same schema and corpus pin, ids from er-101. Score it
-apart with `retriever_eval --mode retrieval --golden evals/evidence_retriever/held_out.yaml` (and `--mode fallback`):
+`evidence_retriever/held_out.yaml` is G5's held-out slice (#190): everyday-wording questions written in a separate
+AI-assisted session that was given none of the query-expansion map's terms (`configs/agents_query_expansion.yaml`), and
+committed before the map was opened. Same schema and corpus pin, ids from er-101. Score it apart with
+`retriever_eval --mode retrieval --golden evals/evidence_retriever/held_out.yaml` (and `--mode fallback`, which exits 1
+on the slice by design: its numbers are a measurement, not a gate):
 `golden.yaml`'s hit@5 measures the map on the questions it was written for, the slice how far it carries. No term is
 ever written from it: a held-out miss that leads to a new term moves into `golden.yaml` and is replaced here.
 
