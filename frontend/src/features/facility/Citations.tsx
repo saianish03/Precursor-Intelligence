@@ -1,5 +1,6 @@
-import { useContext, useRef, useState, type KeyboardEvent } from "react"
-import { Link } from "react-router"
+import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react"
+import { useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
+import { Link, useLocation } from "react-router"
 import type { Schemas } from "@/api/client"
 import { EvidenceChip, shortId, useEvidenceMark, useRecord } from "@/components/evidence"
 import { ExpandAll, Severity, severityLevel, td, th } from "@/components/ui"
@@ -8,107 +9,250 @@ import { tagSearch } from "@/features/regulations/links"
 
 type Citation = Schemas["Citation"]
 
-/** A facility's citations on its page: the strip, the scope and severity grid, then the table. */
+const MONTHS = 36 // the evidence window (configs/agents.yaml evidence.citation_months), fixed on every facility
+const PAGE = 10
+
+type SortKey = "survey_date" | "ftag" | "category" | "scope_severity" | "survey" | "correction_date"
+type View = { key: SortKey; desc: boolean; harmOnly: boolean; page: number }
+const FIRST_VIEW: View = { key: "survey_date", desc: true, harmOnly: false, page: 0 }
+
+/** The table's rows: filtered, then sorted, ties newest first. */
+function rowsOf(citations: Citation[], v: View) {
+  const value = (c: Citation) =>
+    v.key === "survey" ? surveyKind(c) : v.key === "category" ? category(c) : (c[v.key] ?? "")
+  const dir = v.desc ? -1 : 1
+  return citations
+    .filter((c) => !v.harmOnly || isHarm(c.scope_severity))
+    .sort((a, b) => {
+      const x = value(a)
+      const y = value(b)
+      return x < y ? -dir : x > y ? dir : b.survey_date.localeCompare(a.survey_date)
+    })
+}
+
+/** The view that shows the citation `id`: its page, with "Only G to L" off if it hides it. */
+function showing(citations: Citation[], v: View, id: string): View {
+  const c = citations.find((x) => x.evidence_id === id)
+  if (!c) return v
+  const next = { ...v, harmOnly: v.harmOnly && isHarm(c.scope_severity) }
+  return { ...next, page: Math.floor(rowsOf(citations, next).indexOf(c) / PAGE) }
+}
+
+/**
+ * A facility's citations on its page: the chart, the scope and severity grid, then the table. A mark of one of these
+ * citations, from the chart or from a chip anywhere on the page, moves the table to the page that holds it.
+ */
 export function Citations({ citations, scoreMonth }: { citations: Citation[]; scoreMonth: string }) {
+  const { marked } = useEvidenceMark()
+  const { key } = useLocation()
+  const [view, setView] = useState(() => (marked ? showing(citations, FIRST_VIEW, marked) : FIRST_VIEW))
+  // Every mark navigates (#mark=<id>), also one made again after the reader paged away, so a new location is a new mark.
+  const signal = `${key} ${marked}`
+  const [seen, setSeen] = useState(signal)
+  if (signal !== seen) {
+    setSeen(signal)
+    if (marked) setView(showing(citations, view, marked))
+  }
+  // the marked citation's survey: its dot is selected and its rows are tinted
+  const markedDate = citations.find((c) => c.evidence_id === marked)?.survey_date ?? null
   return (
     <>
-      <CitationStrip citations={citations} scoreMonth={scoreMonth} />
+      <CitationChart citations={citations} scoreMonth={scoreMonth} selected={markedDate} />
       <SeverityGrid citations={citations} />
-      <CitationTable citations={citations} />
+      <CitationTable citations={citations} view={view} onView={setView} markedDate={markedDate} />
     </>
   )
 }
-const MONTHS = 36 // the evidence window (configs/agents.yaml evidence.citation_months), fixed on every facility
 
 const monthIndex = (iso: string) => Number(iso.slice(0, 4)) * 12 + Number(iso.slice(5, 7)) - 1
 
+const sevFill = (s: string) => (s >= "J" ? "fill-sev-ij" : s >= "G" ? "fill-sev-harm" : s >= "D" ? "fill-sev-mid" : "fill-sev-min")
+
+/** The width of an element, followed as it resizes (`fallback` where there is no layout, as in tests). */
+function useWidth(fallback: number) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(fallback)
+  useEffect(() => {
+    const el = ref.current
+    if (!el || typeof ResizeObserver === "undefined") return
+    const ro = new ResizeObserver(([e]) => e && setWidth(Math.round(e.contentRect.width)))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  return [ref, width] as const
+}
+
+// the chart's frame, in pixels: the row labels' gutter, the right margin, the two bands' centres, the height
+const L = 62
+const R = 18
+const Y_HARM = 52
+const Y_LOW = 112
+const H = 168
+
 /**
- * Surveys on one fixed 36-month axis, so two facilities read side by side. One mark per survey date. The strip is one
- * tab stop: the arrow keys, Home and End move along it, oldest on the left.
+ * Surveys on one fixed 36-month axis ending at the score month, so two facilities read side by side: one dot per survey
+ * date, in the G to L band when its worst citation is G or worse, sized by its count and coloured by that worst
+ * severity. The chart is one tab stop: the arrow keys, Home and End move between dots, oldest on the left; Enter,
+ * Space or a click marks the date's worst citation.
  */
-export function CitationStrip({ citations, scoreMonth }: { citations: Citation[]; scoreMonth: string }) {
+export function CitationChart({ citations, scoreMonth, selected }: { citations: Citation[]; scoreMonth: string; selected: string | null }) {
   const { mark } = useEvidenceMark()
-  const marks = useRef<(HTMLButtonElement | null)[]>([])
+  const [box, width] = useWidth(760)
+  const dots = useRef<(HTMLButtonElement | null)[]>([])
+  const [tip, setTip] = useState<number | null>(null)
   const end = monthIndex(scoreMonth) // the cutoff: the first day of the score month
   const start = end - MONTHS
-  const byDate = new Map<string, Citation[]>()
-  for (const c of citations) byDate.set(c.survey_date, [...(byDate.get(c.survey_date) ?? []), c])
-  const surveys = [...byDate.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, cs]) => {
-    const worst = cs.map((c) => c.scope_severity).sort().at(-1) ?? "A"
-    const dayFrac = (Number(date.slice(8, 10)) - 1) / 31
-    return { date, cs, worst, x: ((monthIndex(date) + dayFrac - start) / MONTHS) * 100 }
-  })
-  const years = Array.from({ length: 4 }, (_, i) => Math.floor(start / 12) + i + 1)
-    .map((y) => ({ y, x: ((y * 12 - start) / MONTHS) * 100 }))
-    .filter((t) => t.x > 0 && t.x < 100)
-  // the tab stop starts on the latest survey
+  const x = (iso: string) => L + ((monthIndex(iso) + (Number(iso.slice(8, 10)) - 1) / 31 - start) / MONTHS) * (width - L - R)
+  const surveys = useMemo(() => {
+    const byDate = new Map<string, Citation[]>()
+    for (const c of citations) byDate.set(c.survey_date, [...(byDate.get(c.survey_date) ?? []), c])
+    return [...byDate.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([date, cs]) => {
+        const worst = cs.reduce((w, c) => (c.scope_severity > w.scope_severity ? c : w))
+        const tags = [...new Set(cs.map((c) => c.ftag))]
+        return {
+          date,
+          cs,
+          worst,
+          r: Math.min(13, 5 + 2.2 * Math.sqrt(cs.length)),
+          y: isHarm(worst.scope_severity) ? Y_HARM : Y_LOW,
+          tags: tags.slice(0, 4).join(", ") + (tags.length > 4 ? ` and ${tags.length - 4} more` : ""),
+        }
+      })
+  }, [citations])
+  const months = Array.from({ length: MONTHS + 1 }, (_, m) => start + m)
+  // the tab stop starts on the latest survey (and stays on the list if another facility's citations replace these)
   const [active, setActive] = useState(surveys.length - 1)
+  const tabStop = Math.min(active, surveys.length - 1)
   const move = (e: KeyboardEvent, i: number) => {
     const to = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: surveys.length - 1 }[e.key]
     if (to === undefined) return
     e.preventDefault()
     const n = Math.max(0, Math.min(surveys.length - 1, to))
     setActive(n)
-    marks.current[n]?.focus()
+    dots.current[n]?.focus()
   }
+  const shownTip = tip === null ? null : surveys[tip]
 
   return (
     <figure className="mb-5">
-      <div className="relative h-14 border-b border-ink">
-        {years.map((t) => (
-          <span key={t.y} aria-hidden className="absolute top-0 bottom-0 border-l border-rule-soft" style={{ left: `${t.x}%` }} />
-        ))}
+      <div ref={box} role="group" aria-label="Surveys with citations over 36 months; the arrow keys move between them" className="relative">
+        <svg aria-hidden width={width} height={H} className="block">
+          <rect x={L} y={26} width={width - L - R} height={52} rx={6} className="fill-risk/5 stroke-risk/15" />
+          <rect x={L} y={86} width={width - L - R} height={52} rx={6} className="fill-sev-min/5 stroke-sev-min/15" />
+          <g className="fill-muted text-[11px] font-semibold">
+            <text x={L - 10} y={Y_HARM + 4} textAnchor="end">
+              G to L
+            </text>
+            <text x={L - 10} y={Y_LOW + 4} textAnchor="end">
+              Below G
+            </text>
+          </g>
+          <g>
+            {months.map((m) => {
+              const mx = L + ((m - start) / MONTHS) * (width - L - R)
+              const jan = m % 12 === 0
+              return (
+                <g key={m}>
+                  <line x1={mx} x2={mx} y1={26} y2={138} className={jan ? "stroke-rule" : "stroke-rule-soft"} strokeDasharray={jan ? "3 3" : undefined} />
+                  {jan && (
+                    <text x={mx} y={156} textAnchor="middle" className="fill-muted text-[11.5px] font-semibold">
+                      {m / 12}
+                    </text>
+                  )}
+                </g>
+              )
+            })}
+          </g>
+          {surveys.map((s, i) => {
+            const sev = s.worst.scope_severity
+            const cx = x(s.date)
+            const on = tip === i
+            return (
+              <g key={s.date}>
+                {/* the halo: on hover and focus, and stronger while the date is selected */}
+                <circle cx={cx} cy={s.y} r={s.r + 6} className={cn(sevFill(sev), "transition-opacity", selected === s.date ? "opacity-30" : on ? "opacity-20" : "opacity-0")} />
+                {/* immediate jeopardy has a second ring, so it doesn't rest on its colour alone */}
+                {sev >= "J" && <circle cx={cx} cy={s.y} r={s.r + 3} fill="none" strokeWidth={1.5} className="stroke-sev-ij" />}
+                <circle
+                  cx={cx}
+                  cy={s.y}
+                  r={s.r}
+                  strokeWidth={1.5}
+                  className={cn(sevFill(sev), "origin-center stroke-paper transition-transform [transform-box:fill-box]", on && "scale-[1.18]")}
+                />
+                {s.cs.length > 1 && (
+                  // a night halo keeps the white count readable on every severity colour
+                  <text x={cx} y={s.y + 3.5} textAnchor="middle" strokeWidth={2.5} className="fill-on-navy stroke-night text-[10px] font-bold [paint-order:stroke]">
+                    {s.cs.length}
+                  </text>
+                )}
+              </g>
+            )
+          })}
+        </svg>
+        {/* the dots' controls: round buttons over the drawing, at least 24px (WCAG 2.5.8) */}
         {surveys.map((s, i) => {
-          const harm = isHarm(s.worst)
-          const count = `${s.cs.length} citation${s.cs.length > 1 ? "s" : ""}`
+          const n = s.cs.length
+          const sev = s.worst.scope_severity
+          const size = Math.max(24, 2 * s.r + 8)
           return (
-            // a 24px target (WCAG 2.5.8) centred on the 12-14px mark
             <button
               key={s.date}
               ref={(el) => {
-                marks.current[i] = el
+                dots.current[i] = el
               }}
               type="button"
-              tabIndex={i === active ? 0 : -1}
-              onFocus={() => setActive(i)}
+              tabIndex={i === tabStop ? 0 : -1}
+              aria-label={`${fmtDate(s.date)}: ${n} citation${n > 1 ? "s" : ""}, worst severity ${sev}, ${severityLevel(sev)}`}
+              onFocus={() => {
+                setActive(i)
+                setTip(i)
+              }}
+              onBlur={() => setTip(null)}
+              onPointerEnter={() => setTip(i)}
+              onPointerLeave={() => setTip(null)}
+              onClick={(e) => {
+                e.currentTarget.focus() // Safari doesn't focus a clicked button; the mark returns focus here when cleared
+                mark(s.worst.evidence_id)
+              }}
               onKeyDown={(e) => move(e, i)}
-              onClick={() => mark((s.cs.find((c) => c.scope_severity === s.worst) ?? s.cs[0]!).evidence_id)}
-              aria-label={`${fmtDate(s.date)}: ${count}, worst severity ${s.worst}, ${severityLevel(s.worst)}`}
-              title={`${fmtDate(s.date)}: ${count}, worst ${s.worst}`}
-              className={cn(
-                "group absolute grid size-6 -translate-x-1/2 place-items-center rounded-full",
-                harm ? "bottom-[15px]" : "bottom-0",
-              )}
-              style={{ left: `${s.x}%` }}
-            >
-              <span
-                aria-hidden
-                className={cn(
-                  "block rounded-full border-2 border-paper transition-transform group-hover:scale-125 group-focus-visible:scale-125",
-                  harm ? "size-3.5 bg-risk" : "size-3 bg-survey",
-                )}
-              />
-            </button>
+              className="absolute -translate-1/2 rounded-full"
+              style={{ left: x(s.date), top: s.y, width: size, height: size }}
+            />
           )
         })}
+        {shownTip && (
+          <div
+            aria-hidden
+            className={cn(
+              "pointer-events-none absolute z-10 grid -translate-y-full gap-0.5 rounded-lg bg-navy px-3 py-2 text-sm whitespace-nowrap text-on-navy shadow-overlay",
+              x(shownTip.date) < 130 ? "" : x(shownTip.date) > width - 130 ? "-translate-x-full" : "-translate-x-1/2",
+            )}
+            style={{ left: x(shownTip.date), top: shownTip.y - shownTip.r - 8 }}
+          >
+            <b>{fmtDate(shownTip.date)}</b>
+            <span>
+              {shownTip.cs.length} citation{shownTip.cs.length > 1 ? "s" : ""}, worst {shownTip.worst.scope_severity}
+            </span>
+            <span className="font-mono text-xs text-rail-text">{shownTip.tags}</span>
+          </div>
+        )}
       </div>
-      <div className="relative mt-1 h-4 text-sm text-muted" aria-hidden>
-        {years.map((t) => (
-          <span key={t.y} className="absolute -translate-x-1/2" style={{ left: `${t.x}%` }}>
-            {t.y}
+      <figcaption className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
+        {[
+          ["bg-sev-ij ring-1 ring-sev-ij ring-offset-1 ring-offset-paper", "Immediate jeopardy (J to L)"],
+          ["bg-sev-harm", "Actual harm (G to I)"],
+          ["bg-sev-mid", "D to F"],
+          ["bg-sev-min", "A to C"],
+        ].map(([swatch, text]) => (
+          <span key={text} className="text-ink">
+            <span aria-hidden className={cn("mr-1.5 inline-block size-2.5 rounded-full align-baseline", swatch)} />
+            {text}
           </span>
         ))}
-      </div>
-      <figcaption className="mt-2 flex flex-wrap gap-x-5 text-sm text-muted">
-        <span>
-          <span aria-hidden className="mr-1.5 inline-block size-2.5 rounded-full bg-risk align-baseline" />
-          Survey with a G to L citation (upper row)
-        </span>
-        <span>
-          <span aria-hidden className="mr-1.5 inline-block size-2.5 rounded-full bg-survey align-baseline" />
-          Other surveys with citations
-        </span>
-        <span>Select a mark to find its citations in the table.</span>
+        <span>Dot size = citations that day. Select a dot to find them in the table; arrow keys move between dots.</span>
       </figcaption>
     </figure>
   )
@@ -124,14 +268,15 @@ const GRID = [
 /** The CMS scope and severity grid with the facility's 36-month counts in each cell. */
 export function SeverityGrid({ citations }: { citations: Citation[] }) {
   const count = (l: string) => citations.filter((c) => c.scope_severity === l).length
+  const head = "pr-2 text-left text-xs font-semibold text-muted"
   return (
-    <table className="mb-5 border-collapse text-sm">
-      <caption className="mb-1.5 text-left font-semibold">Citations by scope and severity</caption>
+    <table className="mb-4 border-separate border-spacing-1 text-sm">
+      <caption className="pb-1 text-left font-semibold">Citations by scope and severity</caption>
       <thead>
         <tr>
-          <th className="pr-3 text-left font-semibold text-muted">Severity</th>
+          <td />
           {["Isolated", "Pattern", "Widespread"].map((s) => (
-            <th key={s} className="w-24 px-1 pb-1 text-left font-semibold text-muted">
+            <th key={s} scope="col" className={head}>
               {s}
             </th>
           ))}
@@ -140,21 +285,21 @@ export function SeverityGrid({ citations }: { citations: Citation[] }) {
       <tbody>
         {GRID.map((row) => (
           <tr key={row.level}>
-            <th className="py-0.5 pr-3 text-left font-normal">{row.level}</th>
+            <th scope="row" className={head}>
+              {row.level}
+            </th>
             {row.letters.map((l) => {
               const n = count(l)
-              const harm = isHarm(l)
               return (
-                <td key={l} className="p-0.5">
-                  <span
-                    className={cn(
-                      "flex justify-between rounded-sm px-2 py-1",
-                      n === 0 ? "bg-ground text-muted" : harm ? "bg-risk font-bold text-paper" : "bg-sev-low font-semibold",
-                    )}
-                  >
-                    <span>{l}</span>
-                    <span>{n}</span>
-                  </span>
+                <td
+                  key={l}
+                  className={cn(
+                    "min-w-14 rounded-[5px] border px-2 py-1.5 text-center",
+                    isHarm(l) ? "border-risk/30 bg-risk-tint text-risk" : "border-rule bg-paper",
+                    n === 0 && "text-muted",
+                  )}
+                >
+                  <b>{l}</b> {n}
                 </td>
               )
             })}
@@ -165,51 +310,123 @@ export function SeverityGrid({ citations }: { citations: Citation[] }) {
   )
 }
 
-export function CitationTable({ citations }: { citations: Citation[] }) {
-  const { marked } = useEvidenceMark()
-  const [harmOnly, setHarmOnly] = useState(false)
-  const [all, setAll] = useState(false)
-  const expand = useContext(ExpandAll)
-  // A marked citation is always rendered, past the first 15 or outside the filter, so a mark never lands on nothing.
-  const rows = citations.filter((c) => !harmOnly || isHarm(c.scope_severity) || c.evidence_id === marked)
-  const markedOutsideFilter = harmOnly && rows.some((c) => c.evidence_id === marked && !isHarm(c.scope_severity))
-  const markedAt = rows.findIndex((c) => c.evidence_id === marked)
-  // Once a mark has drawn the older rows they stay drawn, so clearing it doesn't pull away the row being read.
-  if (markedAt >= 15 && !all) setAll(true)
-  const shown = all || expand || markedAt >= 15 ? rows : rows.slice(0, 15)
+const COLUMNS: { key: SortKey; label: string; hide?: string }[] = [
+  { key: "survey_date", label: "Survey date" },
+  { key: "ftag", label: "F-tag" },
+  { key: "category", label: "Category", hide: "hidden md:table-cell" },
+  { key: "scope_severity", label: "Severity" },
+  { key: "survey", label: "Survey", hide: "hidden lg:table-cell" },
+  { key: "correction_date", label: "Corrected", hide: "hidden xl:table-cell" },
+]
+// the first click on these sorts newest or most severe first; on the others, A to Z
+const DESC_FIRST = new Set<SortKey>(["survey_date", "scope_severity", "correction_date"])
+
+/** The pages a pager lists: the first, the last, the current one and its neighbours; null where pages are skipped. */
+function pageList(page: number, pages: number) {
+  const out: (number | null)[] = []
+  for (let n = 0; n < pages; n++) {
+    if (n !== 0 && n !== pages - 1 && Math.abs(n - page) > 1) continue
+    const last = out.at(-1)
+    if (last != null && n - last > 1) out.push(null)
+    out.push(n)
+  }
+  return out
+}
+
+const pg =
+  "h-8 min-w-8 rounded-[7px] border border-rule bg-paper px-2 text-sm text-ink enabled:hover:border-accent-teal-2 enabled:hover:text-accent-teal-2 disabled:opacity-40"
+
+export function CitationTable({
+  citations,
+  view,
+  onView,
+  markedDate,
+}: {
+  citations: Citation[]
+  view: View
+  onView: (v: View) => void
+  markedDate: string | null
+}) {
+  const expand = useContext(ExpandAll) // printing: every row, no pager
+  const rows = useMemo(() => rowsOf(citations, view), [citations, view])
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE))
+  const page = Math.min(view.page, pages - 1)
+  const from = expand ? 0 : page * PAGE
+  const shown = expand ? rows : rows.slice(from, from + PAGE)
+  const go = (n: number) => onView({ ...view, page: n })
+  const sortBy = (key: SortKey) => onView({ ...view, key, desc: key === view.key ? !view.desc : DESC_FIRST.has(key), page: 0 })
   return (
     <>
-      <label className="mb-2 inline-flex items-center gap-2 text-sm print:hidden">
-        <input type="checkbox" checked={harmOnly} onChange={(e) => setHarmOnly(e.target.checked)} />
+      <label className="mb-2.5 inline-flex items-center gap-2 text-sm print:hidden">
+        <input type="checkbox" checked={view.harmOnly} onChange={(e) => onView({ ...view, harmOnly: e.target.checked, page: 0 })} />
         Only G to L citations
       </label>
-      {markedOutsideFilter && <p className="mb-2 text-sm text-muted">The marked citation is shown although it isn't G to L.</p>}
-      <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-sm">
-          <caption className="sr-only">Citations in the last 36 months, newest first</caption>
-          <thead>
-            <tr>
-              <th className={th}>Survey date</th>
-              <th className={th}>F-tag</th>
-              <th className={`${th} hidden md:table-cell`}>Category</th>
-              <th className={th}>Severity</th>
-              <th className={`${th} hidden lg:table-cell`}>Survey</th>
-              <th className={`${th} hidden xl:table-cell`}>Corrected</th>
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map((c) => (
-              <CitationRow key={c.evidence_id} c={c} />
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {rows.length > shown.length && (
-        <button type="button" onClick={() => setAll(true)} className="mt-2 font-semibold text-link hover:underline print:hidden">
-          Show all {rows.length} citations
-        </button>
+      {rows.length === 0 ? (
+        <p className="py-3 text-muted">No {view.harmOnly ? "G to L " : ""}citations in the last 36 months.</p>
+      ) : (
+        <>
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-sm">
+              <caption className="sr-only">Citations in the last 36 months</caption>
+              <thead>
+                <tr>
+                  {COLUMNS.map((col) => {
+                    const on = col.key === view.key
+                    const Icon = on ? (view.desc ? ArrowDown : ArrowUp) : ArrowUpDown
+                    return (
+                      <th key={col.key} aria-sort={on ? (view.desc ? "descending" : "ascending") : undefined} className={cn(th, col.hide)}>
+                        <button type="button" onClick={() => sortBy(col.key)} className="inline-flex items-center gap-1 font-semibold whitespace-nowrap hover:text-ink">
+                          {col.label}
+                          <Icon aria-hidden className={cn("size-3.5", !on && "opacity-40")} />
+                        </button>
+                      </th>
+                    )
+                  })}
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((c) => (
+                  <CitationRow key={c.evidence_id} c={c} sameSurvey={c.survey_date === markedDate} />
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 text-sm">
+            <span className="text-muted">
+              Showing {from + 1} to {from + shown.length} of {rows.length}
+              {view.harmOnly ? " G to L" : ""} citations
+            </span>
+            {pages > 1 && (
+              <nav aria-label="Citation pages" className="flex flex-wrap items-center gap-1 print:hidden">
+                <button type="button" disabled={page === 0} onClick={() => go(page - 1)} className={pg}>
+                  ‹ Previous
+                </button>
+                {pageList(page, pages).map((n, i) =>
+                  n === null ? (
+                    <span key={`gap-${i}`} aria-hidden className="px-0.5 text-muted">
+                      …
+                    </span>
+                  ) : (
+                    <button
+                      key={n}
+                      type="button"
+                      aria-label={`Page ${n + 1}`}
+                      aria-current={n === page ? "page" : undefined}
+                      onClick={() => go(n)}
+                      className={cn(pg, n === page && "border-navy bg-navy text-on-navy enabled:hover:border-navy enabled:hover:text-on-navy")}
+                    >
+                      {n + 1}
+                    </button>
+                  ),
+                )}
+                <button type="button" disabled={page === pages - 1} onClick={() => go(page + 1)} className={pg}>
+                  Next ›
+                </button>
+              </nav>
+            )}
+          </div>
+        </>
       )}
-      {rows.length === 0 && <p className="py-3 text-muted">No {harmOnly ? "G to L " : ""}citations in the last 36 months.</p>}
     </>
   )
 }
@@ -230,14 +447,15 @@ const penaltyAmount = (p: Schemas["Penalty"]) =>
       : "Not reported"
 export const penaltySummary = (p: Schemas["Penalty"]) => `${fmtDate(p.penalty_date)}, ${p.penalty_type.toLowerCase()}: ${penaltyAmount(p)}`
 
-function CitationRow({ c }: { c: Citation }) {
+function CitationRow({ c, sameSurvey }: { c: Citation; sameSurvey: boolean }) {
   const rec = useRecord(c.evidence_id, citationSummary(c))
   return (
-    <tr {...rec}>
+    // the mark's own colour, last in the list, wins over the survey's tint
+    <tr {...rec} className={cn(sameSurvey && "bg-accent-teal-2/6", rec.className)}>
       <td className={`${td} whitespace-nowrap`}>{fmtDate(c.survey_date)}</td>
       <td className={td}>
-        <Link to={tagSearch(c.ftag)} className="text-link hover:underline">
-          <code>{c.ftag}</code>
+        <Link to={tagSearch(c.ftag)} className="font-mono text-link hover:underline">
+          {c.ftag}
           <span className="sr-only">: what the requirements say</span>
         </Link>
         <span className="block md:hidden">
