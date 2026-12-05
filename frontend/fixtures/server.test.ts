@@ -22,7 +22,7 @@ describe("the fixture list follows the API contract", () => {
     expect(page.items.map((r) => r.ccn)).toEqual(["145584", "145427"])
     expect(page.total).toBe(2)
     expect(page.missing_ccns).toEqual(["999999"])
-    expect(list({}).missing_ccns).toBeUndefined()
+    expect(list({}).missing_ccns).toBeNull()
   })
   it("filters by chain", () => {
     const page = list({ chain: "776" })

@@ -9,6 +9,7 @@ import { PageTitle } from "@/components/ui"
 import { asText, toCsv, download } from "@/lib/csv"
 import { decileLabel, displayName, fmtInt } from "@/lib/format"
 import { isShortcut } from "@/lib/keys"
+import { BookBrief } from "./BookBrief"
 import { FacilityTable, type Sort } from "./FacilityTable"
 
 const LIMIT = 50
@@ -52,10 +53,11 @@ export function FacilitiesPage() {
       <PageTitle title="Facilities">
         Search this month's scored facilities by name, city or CCN, narrow by state, tenth or chain, or paste a book of
         CCNs.
-        {fixtures && " Recorded data holds the 500 riskiest facilities, so searches only reach those."}
+        {fixtures && " Recorded data holds the 500 riskiest facilities and the demo book's, so searches only reach those."}
       </PageTitle>
       <SearchForm query={query} states={states} set={set} />
       <Book ccns={query.ccns} missing={page?.missing_ccns} onBook={(ccns) => set("ccns", ccns)} />
+      {query.ccns && <BookBrief key={query.ccns} ccns={query.ccns} />}
       {query.chain && (
         <p className="mb-3 flex flex-wrap items-baseline gap-x-3 text-sm">
           <span className="font-semibold">Chain: {displayName(page?.items[0]?.chain_name) || query.chain}</span>
@@ -203,7 +205,7 @@ export function parseBook(text: string) {
 }
 
 /** A book of facilities: paste CCNs, and the list shows only those, saying which aren't scored this month. */
-function Book({ ccns, missing, onBook }: { ccns?: string; missing?: string[]; onBook: (ccns: string) => void }) {
+function Book({ ccns, missing, onBook }: { ccns?: string; missing?: string[] | null; onBook: (ccns: string) => void }) {
   const [open, setOpen] = useState(false)
   const [note, setNote] = useState<string[]>([])
   const count = ccns?.split(",").length ?? 0
@@ -213,7 +215,8 @@ function Book({ ccns, missing, onBook }: { ccns?: string; missing?: string[]; on
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <p className="font-semibold">
             Book of {fmtInt(count)} CCNs:{" "}
-            {missing === undefined
+            {/* null until the book's own page arrives: the list keeps the last page (no book) meanwhile */}
+            {missing == null
               ? "checking…"
               : missing.length === 0
                 ? "all scored this month."

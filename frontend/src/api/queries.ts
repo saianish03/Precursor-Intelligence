@@ -87,3 +87,15 @@ export const useOpsReport = (asked: boolean) =>
     ...monthly,
     retry: false,
   })
+
+/** Agent 4's brief of a book (`ccns`, comma-separated as in the page's URL): fetched only once the reader asks, since
+ * a book that isn't cached is a live run. */
+export const usePortfolioBrief = (ccns: string, asked: boolean) =>
+  useQuery({
+    queryKey: ["portfolio-brief", ccns],
+    queryFn: ({ signal }) =>
+      call(api.POST("/api/v1/portfolio/brief", { body: { ccns: ccns.split(",") }, signal })),
+    enabled: asked,
+    ...monthly,
+    retry: false,
+  })

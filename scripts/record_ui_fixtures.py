@@ -31,6 +31,8 @@ from precursorintelligence.agents.evidence_holder import EvidenceHolder
 from precursorintelligence.agents.facility_investigation import QuestionType, brief_request
 from precursorintelligence.agents.model import ModelPair
 from precursorintelligence.agents.model_ops import model_ops
+from precursorintelligence.agents.portfolio_briefing import PortfolioTools, portfolio_briefing
+from precursorintelligence.agents.prebuild import load_demo_book
 from precursorintelligence.agents.runner import Runtime, run_agent
 from precursorintelligence.agents.settings import load_agents_settings
 from precursorintelligence.agents.testing import ScriptedChatModel, say
@@ -40,7 +42,10 @@ from precursorintelligence.common.io.object_store import FsspecObjectStore
 from precursorintelligence.evidence.ops_view import ops_view
 
 OUT = Path(__file__).resolve().parents[1] / "frontend" / "fixtures"
-LIST_ROWS = 500  # the facility list fixture keeps the riskiest rows only; the README says so
+LIST_ROWS = 500  # the facility list fixture keeps the riskiest rows, and the demo book's; the README says so
+# the demo book (Agent 4's recorded brief is of it), kept in the list so the fixture view agrees with that brief
+DEMO_BOOK = load_demo_book(Path(__file__).resolve().parents[1] / "configs" / "demo_book.yaml")
+DIGITS = 12  # recorded answers' floats: summation order moves the 17th digit between machines
 # the frontend's tests read these facilities by CCN, so every recording keeps them (the README says so)
 TEST_CCNS = ("145938", "445331", "555806")
 MONTHS = (
@@ -158,7 +163,10 @@ def main() -> None:
             "risk_decile": r["risk_decile"],
         }
 
-    listed = [item(r) for r in rows.head(LIST_ROWS).iter_rows(named=True)]
+    kept = rows.with_row_index().filter(
+        (pl.col("index") < LIST_ROWS) | pl.col("ccn").is_in(DEMO_BOOK)
+    )
+    listed = [item(r) for r in kept.drop("index").iter_rows(named=True)]
     write("facilities.json", {"total_in_month": rows.height, "items": listed})
     deciles = scores.group_by("risk_decile").agg(
         pl.len().alias("n"), pl.col("p").mean().round(12).alias("mean_p")
@@ -211,9 +219,10 @@ def main() -> None:
 
 
 async def record_answers(root: str, ccns: list[str], data_as_of: dict[str, Any]) -> None:
-    """The agents' fallback answers, each as its endpoint's body (``FacilityBrief.of``, ``OpsReportBody.of``: the
-    answer's fields with the full data version): each facility's brief for every question type, and Agent 3's report
-    (``ops_report.json``). The current evidence build was checked against these scores above."""
+    """The agents' fallback answers, each as its endpoint's body (``FacilityBrief.of``, ``OpsReportBody.of``,
+    ``PortfolioBrief.of``: the answer's fields with the full data version): each facility's brief for every question
+    type, Agent 3's report (``ops_report.json``) and Agent 4's brief of the demo book (``portfolio_brief.json``, its
+    CCNs in ``portfolio_book.json``). The current evidence build was checked against these scores above."""
     settings = load_agents_settings()
     never_answers = ScriptedChatModel(steps={"*": [say("No answer.")] * 1000})
     runtime = Runtime(
@@ -256,10 +265,36 @@ async def record_answers(root: str, ccns: list[str], data_as_of: dict[str, Any])
     if not report.output.fallback:
         raise SystemExit("the ops report isn't the fallback template's")
     write("ops_report.json", answer_body(report.output, data_as_of))
+    portfolio = await run_agent(
+        runtime,
+        portfolio_briefing(),
+        {"ccns": DEMO_BOOK},
+        data=evidence.data,
+        tools=PortfolioTools(evidence.tools),
+        request_id="fixture",
+    )
+    if not portfolio.output.fallback:
+        raise SystemExit("the portfolio brief isn't the fallback template's")
+    write("portfolio_book.json", DEMO_BOOK)
+    write("portfolio_brief.json", answer_body(portfolio.output, data_as_of))
 
 
 def answer_body(output: Any, data_as_of: dict[str, Any]) -> dict[str, Any]:
-    return {**output.model_dump(mode="json", exclude={"data_as_of"}), "data_as_of": data_as_of}
+    return {
+        **rounded(output.model_dump(mode="json", exclude={"data_as_of"})),
+        "data_as_of": data_as_of,
+    }
+
+
+def rounded(value: Any) -> Any:
+    """``value`` with every float rounded to ``DIGITS`` places, so a re-recording is identical on any machine."""
+    if isinstance(value, float):
+        return round(value, DIGITS)
+    if isinstance(value, dict):
+        return {k: rounded(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [rounded(v) for v in value]
+    return value
 
 
 def read_beds(fs: gcsfs.GCSFileSystem, root: str, v: str) -> pl.DataFrame:

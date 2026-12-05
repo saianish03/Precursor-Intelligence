@@ -120,3 +120,30 @@ export const readable = (text: string) => text.replace(/\u202F/g, " ").replace(C
 export function AnswerText({ text, className }: { text: string; className?: string }) {
   return <p className={cn("font-serif text-sm leading-relaxed whitespace-pre-line", className)}>{readable(text)}</p>
 }
+
+/** An answer's prose in the agent's type: its summary and its sections, each followed by the records it cites. */
+export function Prose({
+  summary,
+  evidenceIds,
+  sections,
+  label,
+}: {
+  summary: string
+  evidenceIds: string[]
+  sections: { title: string; body: string; evidence_ids: string[] }[]
+  label?: (id: string) => string
+}) {
+  return (
+    <>
+      <AnswerText text={summary} />
+      <Cites ids={evidenceIds} label={label} />
+      {sections.map((s) => (
+        <section key={s.title} className="mt-4">
+          <h3 className="text-sm font-bold">{s.title}</h3>
+          <AnswerText text={s.body} className="mt-1" />
+          <Cites ids={s.evidence_ids} label={label} />
+        </section>
+      ))}
+    </>
+  )
+}

@@ -1,7 +1,7 @@
 import { useState } from "react"
 import type { Schemas } from "@/api/client"
 import { useOpsReport } from "@/api/queries"
-import { AgentError, AnswerText, Cites, TemplateNote, Writing } from "@/components/agent"
+import { AgentError, Prose, TemplateNote, Writing } from "@/components/agent"
 import { Section } from "@/components/ui"
 import { cn, fmtMonth } from "@/lib/format"
 
@@ -81,15 +81,7 @@ function Report({ r }: { r: Schemas["OpsReport"] }) {
           evidence has no {r.missing.map((m) => MISSING[m]).join("; no ")}.
         </p>
       )}
-      <AnswerText text={r.summary} />
-      <Cites ids={r.evidence_ids} label={chipLabel} />
-      {r.sections.map((s) => (
-        <section key={s.title} className="mt-4">
-          <h3 className="text-sm font-bold">{s.title}</h3>
-          <AnswerText text={s.body} className="mt-1" />
-          <Cites ids={s.evidence_ids} label={chipLabel} />
-        </section>
-      ))}
+      <Prose summary={r.summary} evidenceIds={r.evidence_ids} sections={r.sections} label={chipLabel} />
       <p className="mt-4 border-t border-rule-soft pt-2 text-sm text-muted">
         {r.caveat} From the ops evidence of {fmtMonth(r.data_as_of.score_month)}, model version{" "}
         {r.data_as_of.model_version}.

@@ -139,7 +139,7 @@
  "ccn": "145584",
  "question_type": "citations",
  "risk": {
-  "p": 0.9208843372768023,
+  "p": 0.920884337277,
   "risk_decile": 1,
   "risk_percentile": 100.0,
   "evidence_id": "score:145584:2026-11"

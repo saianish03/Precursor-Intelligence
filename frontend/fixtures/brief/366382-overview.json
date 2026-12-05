@@ -19,9 +19,9 @@
  "ccn": "366382",
  "question_type": "overview",
  "risk": {
-  "p": 0.08623055155409952,
+  "p": 0.086230551554,
   "risk_decile": 10,
-  "risk_percentile": 9.999318847489953,
+  "risk_percentile": 9.99931884749,
   "evidence_id": "score:366382:2026-11"
  },
  "summary": "In decile 10 of 10 this month, at the 10th percentile of facilities, with a 9% chance of a serious health citation within 12 months. Raises the risk: licensed practical nurse hours per resident per day (0.91), immediate-jeopardy (J–L) citations in the last 24 months (0), citation severity points per certified bed in the last 24 months (0.00).",

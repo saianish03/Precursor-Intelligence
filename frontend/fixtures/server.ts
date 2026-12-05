@@ -7,6 +7,8 @@ import facilities from "./facilities.json"
 import ops from "./ops.json"
 import opsReport from "./ops_report.json"
 import overview from "./overview.json"
+import portfolioBook from "./portfolio_book.json"
+import portfolioBrief from "./portfolio_brief.json"
 import status from "./status.json"
 
 const profiles = import.meta.glob<{ default: unknown }>("./facility/*.json", { eager: true })
@@ -45,10 +47,11 @@ export function listFacilities(params: URLSearchParams) {
   )
   if (sort === "p_asc") rows = [...rows].reverse()
   if (sort === "name_asc") rows = [...rows].sort((a, b) => (a.name ?? "").localeCompare(b.name ?? ""))
-  const page: { items: Row[]; total: number; offset: number; limit: number; data_as_of: typeof dataAsOf; missing_ccns?: string[] } =
-    { items: rows.slice(offset, offset + limit), total: rows.length, offset, limit, data_as_of: dataAsOf }
+  // missing_ccns is null without a book, as the API sends it (schemas/data.py FacilityPage)
+  const page: { items: Row[]; total: number; offset: number; limit: number; data_as_of: typeof dataAsOf; missing_ccns: string[] | null } =
+    { items: rows.slice(offset, offset + limit), total: rows.length, offset, limit, data_as_of: dataAsOf, missing_ccns: null }
   if (!ccns) return page
-  // shortcut: the recordings hold the 500 riskiest, so any other CCN reads as not scored here
+  // shortcut: the recordings hold the 500 riskiest and the demo book, so any other CCN reads as not scored here
   const scored = new Set(facilities.items.map((r) => r.ccn))
   return { ...page, missing_ccns: ccns.filter((c) => !scored.has(c)) }
 }
@@ -88,6 +91,13 @@ export async function fixtureFetch(input: RequestInfo | URL): Promise<Response> 
   if (path === "/api/v1/ops") return json(ops)
   if (path === "/api/v1/ops/report") return json(opsReport)
   if (path === "/api/v1/facilities") return json(listFacilities(url.searchParams))
+  if (path === "/api/v1/portfolio/brief" && input instanceof Request && input.method === "POST") {
+    // only the demo book's brief is recorded (configs/demo_book.yaml), so any other book can't be answered here
+    const ccns = new Set<string>(JSON.parse(await input.text()).ccns)
+    return ccns.size === portfolioBook.length && portfolioBook.every((c) => ccns.has(c))
+      ? json(portfolioBrief)
+      : error(503, "not_recorded", "Recorded data has the demo book's brief only: paste the CCNs in configs/demo_book.yaml.")
+  }
   const briefOf = path.match(/^\/api\/v1\/facilities\/([0-9A-Z]{6})\/brief$/)?.[1]
   if (briefOf && input instanceof Request && input.method === "POST") {
     const text = await input.text()

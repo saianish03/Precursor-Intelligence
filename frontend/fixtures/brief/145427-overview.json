@@ -100,9 +100,9 @@
  "ccn": "145427",
  "question_type": "overview",
  "risk": {
-  "p": 0.9090031445278737,
+  "p": 0.909003144528,
   "risk_decile": 1,
-  "risk_percentile": 99.99318847489953,
+  "risk_percentile": 99.9931884749,
   "evidence_id": "score:145427:2026-11"
  },
  "summary": "In decile 1 of 10 this month, at the 100th percentile of facilities, with a 91% chance of a serious health citation within 12 months. Raises the risk: state (IL), complaint surveys with citations in the last 24 months (18), surveys with harm-level (G–L) citations in the last 36 months (13).",

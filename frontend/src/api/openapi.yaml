@@ -187,9 +187,9 @@ components:
         limit: {type: integer}
         data_as_of: {$ref: "#/components/schemas/DataAsOf"}
         missing_ccns:
-          type: array
+          type: [array, "null"]
           items: {type: string}
-          description: Only with ccns, in the order given; the requested CCNs that have no score this month.
+          description: Only with ccns, in the order given; the requested CCNs that have no score this month. null without ccns.
     Chain:
       type: object
       required: [chain_id, n_facilities, beds, expected_facilities_with_event, p_any_event, max_p, worst_ccn, share_top_decile]
