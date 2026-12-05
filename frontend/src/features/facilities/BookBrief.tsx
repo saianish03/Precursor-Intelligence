@@ -19,10 +19,11 @@ const chipLabel = (id: string) => {
 /**
  * Agent 4's brief of the pasted book: the book's records (its mix, its riskiest facilities, its chains, its movers),
  * then the AI's reading of them. Asked for, never fetched on load: a book that isn't prepared is a live run against
- * the daily cap. Keyed by the book, so a new book starts over.
+ * the daily cap. Keyed by the book, so a new book starts over. `autoStart` asks at once, for a reader who already chose
+ * to write it (Your watchlist's "Write a book brief for these").
  */
-export function BookBrief({ ccns }: { ccns: string }) {
-  const [asked, setAsked] = useState(false)
+export function BookBrief({ ccns, autoStart = false }: { ccns: string; autoStart?: boolean }) {
+  const [asked, setAsked] = useState(autoStart)
   const brief = usePortfolioBrief(ccns, asked)
   return (
     <Section
