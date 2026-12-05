@@ -96,6 +96,8 @@
   --animate-flow: flow 8s linear infinite;
   --animate-ai-scan: ai-scan 3.6s cubic-bezier(0.45, 0, 0.25, 1) infinite;
   --animate-ai-pulse: ai-pulse 2s ease-out infinite;
+  --animate-shimmer: shimmer 1.2s linear infinite;
+  --animate-blink: blink 1s steps(1) infinite;
 
   @keyframes rise {
     from {
@@ -111,6 +113,16 @@
   @keyframes ai-scan {
     to {
       background-position: 140% 0;
+    }
+  }
+  @keyframes shimmer {
+    to {
+      background-position: -200% 0;
+    }
+  }
+  @keyframes blink {
+    50% {
+      opacity: 0;
     }
   }
   @keyframes ai-pulse {
@@ -218,7 +230,9 @@
     /* a loop squeezed to 0.01ms would flicker, so the loops stop outright */
     .animate-flow,
     .ai-panel::after,
-    .ai-panel .ai-dot {
+    .ai-panel .ai-dot,
+    .ai-panel .ai-skeleton,
+    .ai-panel .ai-cursor::after {
       animation: none !important;
     }
   }
@@ -248,9 +262,9 @@
     --color-sev-low: rgb(255 255 255 / 0.1);
     --color-survey: var(--color-ai-muted);
     color-scheme: dark;
+    /* no overflow clip: a chip's preview may hang below the panel's edge */
     position: relative;
     isolation: isolate;
-    overflow: hidden;
     color: var(--color-ink);
     border: 1px solid var(--color-ai-edge);
     border-radius: var(--radius-panel);
@@ -282,6 +296,7 @@
     position: absolute;
     inset: 0;
     z-index: -1;
+    border-radius: inherit;
     pointer-events: none;
     background-image:
       linear-gradient(rgb(140 200 255 / 0.07) 1px, transparent 1px),
@@ -298,7 +313,8 @@
   .ai-panel::after {
     content: "";
     position: absolute;
-    inset: 0 0 auto;
+    /* kept clear of the rounded corners */
+    inset: 0 var(--radius-panel) auto;
     height: 2px;
     pointer-events: none;
     background: linear-gradient(
@@ -349,6 +365,34 @@
   }
   .ai-panel :focus-visible {
     outline-color: var(--color-ai-chip);
+  }
+  .ai-panel option {
+    background: var(--color-ai-via);
+    color: var(--color-ai-ink);
+  }
+  /* a chip's preview floats on a solid blue, not the panel's see-through paper */
+  .ai-panel [role="tooltip"] {
+    background: var(--color-ai-from);
+    border-color: var(--color-ai-edge);
+  }
+  /* "the agent is writing": a blinking cursor after the title, and lines that shimmer in light blue */
+  .ai-panel .ai-cursor::after {
+    content: "\258D";
+    margin-left: 2px;
+    color: var(--color-ai-chip);
+    animation: var(--animate-blink);
+  }
+  .ai-panel .ai-skeleton {
+    height: 11px;
+    border-radius: var(--radius);
+    background: linear-gradient(
+      90deg,
+      rgb(92 214 255 / 0.1),
+      rgb(143 228 255 / 0.45),
+      rgb(92 214 255 / 0.1)
+    );
+    background-size: 200% 100%;
+    animation: var(--animate-shimmer);
   }
   @media print {
     /* on paper an AI answer is plain dark text on white, marked by its title and source line */

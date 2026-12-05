@@ -1,9 +1,9 @@
-import { useState } from "react"
+import { useId, useState } from "react"
 import type { Schemas } from "@/api/client"
 import { type QuestionType, useBrief } from "@/api/queries"
-import { AgentError, AnswerText, Cites, TemplateNote, Writing } from "@/components/agent"
+import { AgentError, AnswerFoot, AnswerHeading, AnswerText, Cites, TemplateNote, Writing } from "@/components/agent"
+import { AiPanel } from "@/components/AiPanel"
 import { shortId } from "@/components/evidence"
-import { Section } from "@/components/ui"
 import { cn, fmtMonth } from "@/lib/format"
 
 export const QUESTIONS: Record<QuestionType, string> = {
@@ -20,45 +20,43 @@ export function BriefPanel({ ccn, className }: { ccn: string; className?: string
   const [choice, setChoice] = useState<QuestionType>("overview")
   const [asked, setAsked] = useState<QuestionType | null>(null)
   const brief = useBrief(ccn, asked)
+  const selectId = useId()
   return (
-    <Section
+    <AiPanel
       title="Investigation brief"
-      note="AI, from this page's records"
+      source="AI, from this page's records"
       // on paper only once there is a brief to print
       className={cn(!brief.data && "print:hidden", className)}
     >
       <form
-        className="flex flex-wrap items-end gap-2 print:hidden"
+        className="mb-3 flex flex-wrap items-center gap-2.5 print:hidden"
         onSubmit={(e) => {
           e.preventDefault()
           if (asked === choice) void brief.refetch()
           else setAsked(choice)
         }}
       >
-        <label className="grid gap-1 text-sm font-semibold">
+        <label htmlFor={selectId} className="text-sm font-semibold">
           Question
-          <select
-            value={choice}
-            onChange={(e) => setChoice(e.target.value as QuestionType)}
-            className="rounded border border-rule bg-paper px-2.5 py-1.5 font-normal"
-          >
-            {Object.entries(QUESTIONS).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
         </label>
-        <button
-          type="submit"
-          disabled={brief.isFetching}
-          className="rounded border border-navy bg-navy px-3 py-1.5 text-sm font-semibold text-paper disabled:opacity-60"
+        <select
+          id={selectId}
+          value={choice}
+          onChange={(e) => setChoice(e.target.value as QuestionType)}
+          className="rounded-lg border border-rule bg-paper px-2.5 py-1.5"
         >
+          {Object.entries(QUESTIONS).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <button type="submit" disabled={brief.isFetching} className="ai-button">
           Write the brief
         </button>
       </form>
       {asked === null ? (
-        <p className="mt-3 text-sm text-muted">
+        <p className="text-muted">
           The Facility Investigation agent reads this facility's score, drivers, citations and penalties and writes a
           brief that cites each record. A brief already prepared returns at once; a new one takes up to a minute.
         </p>
@@ -72,26 +70,26 @@ export function BriefPanel({ ccn, className }: { ccn: string; className?: string
       ) : (
         brief.data && <Brief b={brief.data} />
       )}
-    </Section>
+    </AiPanel>
   )
 }
 
 function Brief({ b }: { b: Schemas["FacilityBrief"] }) {
   return (
-    <article className="mt-4">
+    <article>
       {b.fallback && <TemplateNote />}
-      <AnswerText text={b.summary} />
+      <AnswerText text={b.summary} lead />
       {b.sections.map((s) => (
-        <section key={s.title} className="mt-4">
-          <h3 className="text-sm font-bold">{s.title}</h3>
-          <AnswerText text={s.body} className="mt-1" />
+        <section key={s.title}>
+          <AnswerHeading>{s.title}</AnswerHeading>
+          <AnswerText text={s.body} />
           <Cites ids={s.evidence_ids} label={chipLabel} />
         </section>
       ))}
-      <p className="mt-4 border-t border-rule-soft pt-2 text-sm text-muted">
+      <AnswerFoot>
         {b.caveat} {QUESTIONS[b.question_type]}, from CMS data as of {fmtMonth(b.data_as_of.score_month)}, model
         version {b.data_as_of.model_version}.
-      </p>
+      </AnswerFoot>
     </article>
   )
 }

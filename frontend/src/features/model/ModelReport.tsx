@@ -1,8 +1,8 @@
 import { useState } from "react"
 import type { Schemas } from "@/api/client"
 import { useOpsReport } from "@/api/queries"
-import { AgentError, Prose, TemplateNote, Writing } from "@/components/agent"
-import { Section } from "@/components/ui"
+import { AgentError, AnswerFoot, NotePill, Prose, TemplateNote, Writing } from "@/components/agent"
+import { AiPanel } from "@/components/AiPanel"
 import { cn, fmtMonth } from "@/lib/format"
 
 type OpsKind = "status" | "gates" | "card" | "drift"
@@ -38,24 +38,27 @@ export function ModelReport({ className }: { className?: string }) {
   const [asked, setAsked] = useState(false)
   const report = useOpsReport(asked)
   return (
-    <Section
+    <AiPanel
       title="Model report"
-      note="AI, from this page's records"
+      source="AI, from this page's records"
       className={cn(!report.data && "print:hidden", className)}
+      actions={
+        // one question, so a written report needs no second ask; an error has its own retry
+        !report.data &&
+        !report.error && (
+          <button
+            type="button"
+            disabled={report.isFetching}
+            onClick={() => setAsked(true)}
+            className="ai-button print:hidden"
+          >
+            Write the report
+          </button>
+        )
+      }
     >
-      {/* one question, so a written report needs no second ask; an error has its own retry */}
-      {!report.data && !report.error && (
-        <button
-          type="button"
-          disabled={report.isFetching}
-          onClick={() => setAsked(true)}
-          className="rounded border border-navy bg-navy px-3 py-1.5 text-sm font-semibold text-paper disabled:opacity-60 print:hidden"
-        >
-          Write the report
-        </button>
-      )}
       {!asked ? (
-        <p className="mt-3 text-sm text-muted">
+        <p className="text-muted">
           The Model Ops agent reads this month's monitor status, promotion gates, model card and data flags, and explains
           them, citing each record. Decisions about the model stay with a person. A report already prepared returns at
           once; a new one takes up to a minute.
@@ -67,25 +70,24 @@ export function ModelReport({ className }: { className?: string }) {
       ) : (
         report.data && <Report r={report.data} />
       )}
-    </Section>
+    </AiPanel>
   )
 }
 
 function Report({ r }: { r: Schemas["OpsReport"] }) {
   return (
-    <article className="mt-4">
+    <article>
       {r.fallback && <TemplateNote />}
       {r.missing.length > 0 && (
-        <p className="mb-3 text-sm">
-          <span className="rounded-sm bg-attn-tint px-2 py-0.5 font-semibold text-attn">Not checked.</span> This month's
-          evidence has no {r.missing.map((m) => MISSING[m]).join("; no ")}.
+        <p className="mb-2.5 text-sm text-muted">
+          <NotePill>Not checked.</NotePill> This month's evidence has no {r.missing.map((m) => MISSING[m]).join("; no ")}.
         </p>
       )}
       <Prose summary={r.summary} evidenceIds={r.evidence_ids} sections={r.sections} label={chipLabel} />
-      <p className="mt-4 border-t border-rule-soft pt-2 text-sm text-muted">
+      <AnswerFoot>
         {r.caveat} From the ops evidence of {fmtMonth(r.data_as_of.score_month)}, model version{" "}
         {r.data_as_of.model_version}.
-      </p>
+      </AnswerFoot>
     </article>
   )
 }
