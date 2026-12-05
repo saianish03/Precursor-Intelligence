@@ -34,9 +34,15 @@ variable "fallback_alert_min_runs" {
 }
 
 variable "alert_notification_channels" {
-  description = "Notification channel IDs (projects/<p>/notificationChannels/<id>) for the agents' alerts. Empty: an alert opens an incident in the console and notifies no one. Channels are made by hand, since email addresses stay out of this repository."
+  description = "Notification channel IDs (projects/<p>/notificationChannels/<id>) for the agents' alerts: the team's five email channels, the same ones the pi-vertex budget uses. Channels are made by hand in the console, since email addresses stay out of this repository. Empty: an alert opens an incident in the console and notifies no one."
   type        = list(string)
-  default     = []
+  default = [
+    "projects/precursor-intel-mlops/notificationChannels/5257210066483254315",
+    "projects/precursor-intel-mlops/notificationChannels/16752986865469770448",
+    "projects/precursor-intel-mlops/notificationChannels/5257210066483256245",
+    "projects/precursor-intel-mlops/notificationChannels/16752986865469769597",
+    "projects/precursor-intel-mlops/notificationChannels/9527511528617890844",
+  ]
 }
 
 locals {

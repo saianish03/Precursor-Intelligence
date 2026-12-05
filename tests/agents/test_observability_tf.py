@@ -74,7 +74,17 @@ def test_alert_defaults() -> None:
     assert float(_default("fallback_alert_rate")) == 0.05
     assert int(_default("fallback_alert_min_runs")) == 20
     assert float(_default("spend_alert_fraction")) == 0.75
-    assert _default("alert_notification_channels") == "[]"
+
+
+def test_alerts_reach_the_teams_email_channels() -> None:
+    # The five team members' email channels, made by hand in the console (addresses stay out of this repository). An
+    # empty list opens incidents in the console and notifies no one.
+    block = re.search(r'variable "alert_notification_channels" {(.*?)\n}', TF, re.S)
+    assert block
+    channels = re.findall(
+        r'"(projects/precursor-intel-mlops/notificationChannels/\d+)"', block.group(1)
+    )
+    assert len(channels) == len(set(channels)) == 5
 
 
 def test_a_call_line_is_warning_exactly_when_it_has_an_error() -> None:
