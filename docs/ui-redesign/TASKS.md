@@ -30,7 +30,7 @@ Update this table in every PR you open: set its status and add its link.
 | 2 | Nishanth | `feat/ui-shell` | Shell, routes, shared pieces, stubs | now | after PR 1 merges | In review | [#222](https://github.com/saianish03/Precursor-Intelligence/pull/222) |
 | 3 | Tanoj | `feat/ui-landing-ai` | Landing, sign-in, the five AI panels, Regulations, AI agents, Methodology | after PR 2 merges | any time | Not started | |
 | 4 | Nishanth | `feat/ui-screens` | Overview, Facilities, Your watchlist, facility page | after PR 2 merges | any time | Not started | |
-| 5 | Anish | `feat/ui-map-citations` | Holographic map, citations chart and table, Model health | after PR 2 merges | any time | Not started | |
+| 5 | Anish | `feat/ui-map-citations` | Holographic map, citations chart and table, Model health | after PR 2 merges | any time | In review | [#228](https://github.com/saianish03/Precursor-Intelligence/pull/228) |
 | 6 | Anish | `feat/ui-final-checks` | Final checks across the app | after PRs 3, 4, 5 merge | when its checks pass | Not started | |
 
 PR 2 can be written while PR 1 is open, using the names under [Shared names](#shared-names). It merges second.
