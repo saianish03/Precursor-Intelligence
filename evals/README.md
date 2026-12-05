@@ -232,7 +232,15 @@ Re-record after a change to `PortfolioStats`, `BriefRecord` or Agent 1's fallbac
 answer). It loads the corpus version the golden set pins (`corpus_version`, read from
 `agents/corpus/<corpus_version>/`), not the one `_current.json` points at: every new CMS month makes a new version
 (the passages carry their `valid_to_vintage`) even when no wording changed, and a new month must not fail the eval.
-Re-pin only to check the set against a newer corpus, after `check_against_corpus` passes on it. Agent 2 isn't on `run_agent` yet, so it has no suite here. Once Aakash ports it, the port adds:
+Re-pin only to check the set against a newer corpus, after `check_against_corpus` passes on it.
+
+`evidence_retriever/held_out.yaml` is G5's held-out slice (#190): everyday-wording questions written without reading
+the query-expansion map (`configs/agents_query_expansion.yaml`), same schema and corpus pin, ids from er-101. Score it
+apart with `retriever_eval --mode retrieval --golden evals/evidence_retriever/held_out.yaml` (and `--mode fallback`):
+`golden.yaml`'s hit@5 measures the map on the questions it was written for, the slice how far it carries. No term is
+ever written from it: a held-out miss that leads to a new term moves into `golden.yaml` and is replaced here.
+
+Agent 2 isn't on `run_agent` yet, so it has no suite here. Once Aakash ports it, the port adds:
 
 1. **`suites/evidence_retriever.py`**, scored on citation validity, quote fidelity, abstention and the fallback rate.
    Its quotes cite passages by `evidence_id` and are marked `VERBATIM`, so B6 checks them as for any agent.

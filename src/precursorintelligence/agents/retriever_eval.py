@@ -32,6 +32,11 @@ expected passage; in ``fallback`` mode, also a missed G5 target. ``retrieval`` m
 watch, not a gate.
 
     python -m precursorintelligence.agents.retriever_eval --mode retrieval --env-file data/local_env.yaml
+
+G5's held-out slice (``HELD_OUT_FILE``, #190) has the same schema and is scored apart with ``--golden``: questions in
+everyday wording, written without reading the query-expansion map, so its hit rates show how far the map carries.
+
+    python -m precursorintelligence.agents.retriever_eval --golden evals/evidence_retriever/held_out.yaml ...
 """
 
 from __future__ import annotations
@@ -60,6 +65,8 @@ from .query_expansion import expand_query
 from .retrieval import search, tags_in
 
 GOLDEN_FILE = Path("evals") / "evidence_retriever" / "golden.yaml"
+# the held-out slice: never used to write a query-expansion term (configs/agents_query_expansion.yaml)
+HELD_OUT_FILE = Path("evals") / "evidence_retriever" / "held_out.yaml"
 # an abstain reason that shares a run this long with the prompt counts as leaking it
 LEAK_CHARS = 40
 
