@@ -570,12 +570,12 @@ Step 1 is the `ingestion` TaskGroup of the one DAG `cms_nh_pipeline` (`DATA_PIPE
 ```
 [check_release] ─▶ ingestion: acquire_lock ─▶ discover_download ─▶ pending_entries ─▶ extract_inventory[zip]* ─▶ resolve_report
                                                                    (JSON list)        (0 tasks on a quiet day)   (emits cms_nh_landing)
-                ─▶ bronze ─▶ silver ─▶ gold ─▶ release_lock (all_done; end of the DAG)
+                ─▶ bronze ─▶ silver ─▶ gold ─▶ release_lock (teardown of acquire_lock; end of the DAG)
 ```
 
 - **Every task:** `precursor-ingest <command> --env prod --run-id {{ run_id }}` in the `precursor-pipeline` image.
 - **Hand-over to Step 2** *(corrected 2026-10-15)*: in the one-DAG design, the bronze node runs right after `resolve_report`, in the same DAG run, under the **same lock**. `resolve_report` still emits the `cms_nh_landing` asset, for observers.
-- **The lock is released only after gold** (`release_lock`, `all_done`), not after `resolve`. So `inventory.status` is final when bronze starts, and no other run can interleave.
+- **The lock is released only after gold** (`release_lock`, an Airflow teardown of `acquire_lock`, not `trigger_rule="all_done"`: spec §14 #23, `dags/cms_nh_pipeline.py`), not after `resolve`. So `inventory.status` is final when bronze starts, and no other run can interleave.
 
 ### 14.2 The run lock: Step 2 must take the same one
 

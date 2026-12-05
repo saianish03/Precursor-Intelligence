@@ -105,7 +105,11 @@ less reliable (a quality-of-service risk).
 (so beyond ordinary time drift and sample noise). Most are states (873) and regions (287): states change their
 own rules and staffing over time. This is a monitoring signal for the ML phase rather than a data fix.
 
-## Proposed mitigation (needs team sign-off)
+## Mitigation as built on `dev` (status in #27)
+
+As built on `dev`, pending #27: D1, D3, D4 and D5 as option A, D2 as A without the within-state percentile.
+So state stays a risk feature (checked within each state in the ML phase) and no sample weights are used by
+default. Future work: the D1b slices (`provider_type`, `changed_ownership_12m`) and a within-state percentile.
 
 | finding | decision | why |
 |---|---|---|
@@ -123,13 +127,13 @@ non-profit 1.52, government at the 5.0 clip.
 
 - **Re-weighting vs calibration.** We sell calibrated probabilities. Re-weighting changes the training
   distribution, so a weighted model must be re-calibrated on unweighted data, and `balance_label_rate`
-  (Kamiran–Calders) deliberately breaks calibration by equalising rates. Whether weights are used by default is
-  open in #27.
+  (Kamiran–Calders) deliberately breaks calibration by equalising rates. Weights are not used by default
+  (`bias.mitigation: none` on `dev`; D3, pending #27).
 - **Precision vs sample size.** Weights shrink the effective sample size by more than half; the clip limits
   that but leaves government homes short of an equal share.
 - **State effects: risk or measurement.** Removing state differences entirely would hide real risk; keeping them
-  would pass inspection practice into prices. State-relative features are the middle path, and the choice is a
-  team decision (#27).
+  would pass inspection practice into prices. `dev` follows D2 option A (pending #27): state is treated as real
+  regulatory risk, checked within each state in the ML phase; a within-state percentile is future work.
 - **Strict tests vs sensitivity.** Home-level inference and the size-matched skew baseline remove false alarms
   but need more data to call a slice different; small slices are reported, never ranked.
 
