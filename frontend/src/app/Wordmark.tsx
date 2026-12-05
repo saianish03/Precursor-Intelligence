@@ -3,9 +3,9 @@
 export function Wordmark() {
   return (
     <div className="flex items-center gap-3 leading-tight md:flex-col md:items-start">
-      <LogoMark className="text-paper" />
+      <LogoMark className="text-on-navy" />
       <div>
-        <div className="text-base text-paper">
+        <div className="text-base text-on-navy">
           <span className="font-bold">Precursor</span> <span className="md:block">Intelligence</span>
         </div>
         <div className="mt-0.5 text-sm text-rail-text md:mt-1">Nursing-home risk, monthly</div>
