@@ -72,7 +72,12 @@ describe("the regulations page (evidence search)", () => {
         ...f689,
         fallback: false,
         quotes: f689!.quotes.slice(0, 1),
-        claims: [{ claim: "F0689 requires adequate supervision to prevent accidents.", evidence_ids: [f689!.quotes[0]!.evidence_id] }],
+        claims: [
+          {
+            claim: "F0689 requires adequate supervision to prevent accidents (passage:cms_tag:F0689:2021-01).",
+            evidence_ids: [f689!.quotes[0]!.evidence_id],
+          },
+        ],
       })
     const { user } = await renderPage()
     await user.type(box(), "What does F689 say?")

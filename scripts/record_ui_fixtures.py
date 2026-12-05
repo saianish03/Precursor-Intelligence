@@ -45,7 +45,10 @@ from precursorintelligence.common.io.object_store import FsspecObjectStore
 from precursorintelligence.evidence.ops_view import ops_view
 
 OUT = Path(__file__).resolve().parents[1] / "frontend" / "fixtures"
-LIST_ROWS = 500  # the facility list fixture keeps the riskiest rows only; the README says so
+LIST_ROWS = 500  # the facility list fixture keeps the riskiest rows, and the demo book's; the README says so
+# the demo book (Agent 4's recorded brief is of it), kept in the list so the fixture view agrees with that brief
+DEMO_BOOK = load_demo_book(Path(__file__).resolve().parents[1] / "configs" / "demo_book.yaml")
+DIGITS = 12  # recorded answers' floats: summation order moves the 17th digit between machines
 # the frontend's tests read these facilities by CCN, so every recording keeps them (the README says so)
 TEST_CCNS = ("145938", "445331", "555806")
 # the evidence search's example questions (frontend/src/features/regulations), and one it should abstain on
@@ -170,7 +173,10 @@ def main() -> None:
             "risk_decile": r["risk_decile"],
         }
 
-    listed = [item(r) for r in rows.head(LIST_ROWS).iter_rows(named=True)]
+    kept = rows.with_row_index().filter(
+        (pl.col("index") < LIST_ROWS) | pl.col("ccn").is_in(DEMO_BOOK)
+    )
+    listed = [item(r) for r in kept.drop("index").iter_rows(named=True)]
     write("facilities.json", {"total_in_month": rows.height, "items": listed})
     deciles = scores.group_by("risk_decile").agg(
         pl.len().alias("n"), pl.col("p").mean().round(12).alias("mean_p")
@@ -271,18 +277,17 @@ async def record_answers(root: str, ccns: list[str], data_as_of: dict[str, Any])
     if not report.output.fallback:
         raise SystemExit("the ops report isn't the fallback template's")
     write("ops_report.json", answer_body(report.output, data_as_of))
-    book = load_demo_book(Path(__file__).resolve().parents[1] / "configs" / "demo_book.yaml")
     portfolio = await run_agent(
         runtime,
         portfolio_briefing(),
-        {"ccns": book},
+        {"ccns": DEMO_BOOK},
         data=evidence.data,
         tools=PortfolioTools(evidence.tools),
         request_id="fixture",
     )
     if not portfolio.output.fallback:
         raise SystemExit("the portfolio brief isn't the fallback template's")
-    write("portfolio_book.json", book)
+    write("portfolio_book.json", DEMO_BOOK)
     write("portfolio_brief.json", answer_body(portfolio.output, data_as_of))
     corpus = load_corpus(FsspecObjectStore(f"gs://{root}"), prefix=DEFAULT_PREFIX)
     searches = []
@@ -299,7 +304,7 @@ async def record_answers(root: str, ccns: list[str], data_as_of: dict[str, Any])
             raise SystemExit(f"the answer to {question!r} isn't the search alone's")
         searches.append(
             {
-                **found.output.model_dump(mode="json"),
+                **rounded(found.output.model_dump(mode="json")),
                 "corpus_version": corpus.version,
                 "prompt_version": runtime.prompt(RETRIEVER).version,
             }
@@ -308,7 +313,21 @@ async def record_answers(root: str, ccns: list[str], data_as_of: dict[str, Any])
 
 
 def answer_body(output: Any, data_as_of: dict[str, Any]) -> dict[str, Any]:
-    return {**output.model_dump(mode="json", exclude={"data_as_of"}), "data_as_of": data_as_of}
+    return {
+        **rounded(output.model_dump(mode="json", exclude={"data_as_of"})),
+        "data_as_of": data_as_of,
+    }
+
+
+def rounded(value: Any) -> Any:
+    """``value`` with every float rounded to ``DIGITS`` places, so a re-recording is identical on any machine."""
+    if isinstance(value, float):
+        return round(value, DIGITS)
+    if isinstance(value, dict):
+        return {k: rounded(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [rounded(v) for v in value]
+    return value
 
 
 def read_beds(fs: gcsfs.GCSFileSystem, root: str, v: str) -> pl.DataFrame:

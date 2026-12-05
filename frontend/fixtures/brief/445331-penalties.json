@@ -47,9 +47,9 @@
  "ccn": "445331",
  "question_type": "penalties",
  "risk": {
-  "p": 0.2379332508834157,
+  "p": 0.237933250883,
   "risk_decile": 5,
-  "risk_percentile": 58.84476534296029,
+  "risk_percentile": 58.84476534296,
   "evidence_id": "score:445331:2026-11"
  },
  "summary": "In decile 5 of 10 this month, at the 59th percentile of facilities, with a 24% chance of a serious health citation within 12 months. Raises the risk: certified beds (240), surveys with harm-level (G–L) citations in the last 36 months (2), citation severity points in the last 24 months (106).",

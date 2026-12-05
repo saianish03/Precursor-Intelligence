@@ -51,4 +51,20 @@ describe("promotion gates", () => {
       ),
     ).toBeInTheDocument()
   })
+
+  it("explains G7's significant shifts only on a passed G7 that has some", () => {
+    const g7 = (status: "pass" | "fail", k: number) => ({
+      gate: "G7",
+      status,
+      reason: `no slice clearly miscalibrated; vs champion: 38 slice values compared, 76 tests, ${k} rejected by BH at 5%`,
+    })
+    const note = /comparisons with the champion are significantly worse/
+    const gates = (r: ReturnType<typeof g7>) => ({ ml_run_id: "run-1", model_version: 3, action: "promote", gate_outcome: "pass", results: [r] })
+    const { rerender } = render(<Gates gates={gates(g7("pass", 14))} />)
+    expect(screen.getByText(note)).toHaveTextContent("14 of the 76 comparisons")
+    rerender(<Gates gates={gates(g7("pass", 0))} />)
+    expect(screen.queryByText(note)).not.toBeInTheDocument()
+    rerender(<Gates gates={gates(g7("fail", 14))} />)
+    expect(screen.queryByText(note)).not.toBeInTheDocument()
+  })
 })

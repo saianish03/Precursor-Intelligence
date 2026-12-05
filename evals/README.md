@@ -97,6 +97,24 @@ What lifts it (follow-ups, tracked as #193, #194 and #195):
 
 The next facility_investigation version (v3, #172) passes J4 as usual.
 
+## Repeats, intervals and categories
+
+A live model varies, so one run of each case says little: `-f repeats=3` (llm-eval) or `--repeats 3` runs each case
+three times (at most 5; mind the cap, the cost grows with it). The rates still count cases, not attempts: a case
+passes a metric only when every attempt passed it, since attempts at one case say little about new cases. For each
+metric the report gives:
+
+- the rate over cases and its 95 % (Wilson) interval: with 18 cases, no failure still allows up to 18 %, so a rate
+  that meets its target can miss it at the interval's edge ("Met at the CI edge"). A 100 % target can't hold at the
+  edge at any number of cases, so that cell is blank for it;
+- the rate over attempts, and the cases whose attempts disagreed (flaky).
+
+The report also has a table of each category's clean cases (a protected category that no case has, a typo or a case
+that lost its category, fails the run), the cost per model-written answer and per answer right the first time (the
+spend on attempts that fell back included), and `grader`, the version of the checks (the rules digest and
+the hashes of `guardrails.py` and `metrics.py`). A score moves with the grader as well as the agent, so compare two
+runs only when their grader matches.
+
 ## Adding an agent
 
 1. `src/precursorintelligence/agents/eval/suites/<agent>.py` defines `SUITE`. Copy `suites/demo.py`: the agent's
@@ -111,7 +129,12 @@ The next facility_investigation version (v3, #172) passes J4 as usual.
      not the model's real answers;
    - `expect` (optional), what the run itself must show: `fallback` (whether the template answered) and
      `validation_failures` (the run's list of failed checks, exactly). A case that misses it fails the run on its
-     own, offline and live, whatever the metrics say. See "Injection cases" below.
+     own, offline and live, whatever the metrics say. See "Injection cases" below;
+   - `category` (optional), what kind of case it is (`normal`, `drift`, `injection`, ...), for the report's
+     per-category table. A category listed for the agent under `protected:` in `configs/agents_eval.yaml` must be
+     clean (every metric passed, no retry) in every attempt, or the run fails;
+   - `data` (optional), the case's own month and evidence manifest, for a case taken from production when the file's
+     `data` is another month.
 3. The offline run passes, and CI runs it through `tests/agents/test_eval_harness.py`. Then run llm-eval once on the
    real model.
 
@@ -143,9 +166,11 @@ Today: Agent 1's `prompt-injection`, Agent 3's `ops-015-planted-instruction` and
 ## Agent 3 (Model Ops Analyst)
 
 `model_ops/golden.yaml` holds 17 states of the model, each with the four ops records the agent gathers in code
-(`get_status`, `get_gate_results`, `get_model_card`, `get_drift`, which take no arguments). It is scored on
-citation validity, numeric consistency (100%) and the fallback rate. The records are `OpsTools` output on toy ops
-files: if a record's fields change, rebuild them the same way, or the golden file stops loading.
+(`get_status`, `get_gate_results`, `get_model_card`, `get_drift`, which take no arguments), plus one case from
+production (`ops-018-prod-2026-11`: the real 2026-11 records, with its own `data` month). It is scored on citation
+validity, numeric consistency (100%) and the fallback rate. Each case has a category; `injection` is protected. The
+made-up records are `OpsTools` output on toy ops files: if a record's fields change, rebuild them the same way, or
+the golden file stops loading.
 
 ## Agent 4 (Portfolio Briefing)
 

@@ -20,6 +20,7 @@ from precursorintelligence.agents.eval.metrics import (
     numeric_consistency,
     quote_fidelity,
     summarize,
+    wilson,
 )
 from precursorintelligence.agents.guardrails import VERBATIM, load_language_rules, load_number_rules
 from precursorintelligence.agents.ledger import EvidenceLedger
@@ -295,3 +296,10 @@ def test_an_unknown_metric_in_the_config_is_an_error(tmp_path):
     )
     with pytest.raises(ConfigError):
         load_eval_config(bad)
+
+
+def test_the_wilson_interval_bounds_a_share_of_cases():
+    assert wilson(0, 17) == (0.0, 0.1843)  # no failure in 17 cases still allows up to 18 %
+    assert wilson(3, 17) == (0.0619, 0.4103)
+    assert wilson(17, 17) == (0.8157, 1.0)
+    assert wilson(0, 0) == (0.0, 1.0)  # no case: nothing is known

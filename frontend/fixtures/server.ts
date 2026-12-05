@@ -48,10 +48,11 @@ export function listFacilities(params: URLSearchParams) {
   )
   if (sort === "p_asc") rows = [...rows].reverse()
   if (sort === "name_asc") rows = [...rows].sort((a, b) => (a.name ?? "").localeCompare(b.name ?? ""))
-  const page: { items: Row[]; total: number; offset: number; limit: number; data_as_of: typeof dataAsOf; missing_ccns?: string[] } =
-    { items: rows.slice(offset, offset + limit), total: rows.length, offset, limit, data_as_of: dataAsOf }
+  // missing_ccns is null without a book, as the API sends it (schemas/data.py FacilityPage)
+  const page: { items: Row[]; total: number; offset: number; limit: number; data_as_of: typeof dataAsOf; missing_ccns: string[] | null } =
+    { items: rows.slice(offset, offset + limit), total: rows.length, offset, limit, data_as_of: dataAsOf, missing_ccns: null }
   if (!ccns) return page
-  // shortcut: the recordings hold the 500 riskiest, so any other CCN reads as not scored here
+  // shortcut: the recordings hold the 500 riskiest and the demo book, so any other CCN reads as not scored here
   const scored = new Set(facilities.items.map((r) => r.ccn))
   return { ...page, missing_ccns: ccns.filter((c) => !scored.has(c)) }
 }

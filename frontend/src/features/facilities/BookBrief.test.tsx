@@ -81,6 +81,7 @@ describe("the book brief on the facilities page", () => {
         fallback: false,
         book: { ...recorded.book, n_requested: 13, n_unscored: 1, unscored_ccns: ["999999"], prev_v: "2026-10" },
         top: [{ ...first, briefed: true, summary: "Twelve complaint surveys found citations.", brief_id: "brief:145584:2026-11" }, ...rest],
+        evidence_ids: [first!.evidence_id, "brief:145584:2026-11"],
         movers: [{ ccn: "145938", p: 0.9, p_prev: 0.8, p_change: 0.1, evidence_id: "score:145938:2026-11" }],
       })
     const { user } = await renderBook()
@@ -92,6 +93,28 @@ describe("the book brief on the facilities page", () => {
     expect(within(p).getByText("Twelve complaint surveys found citations.")).toBeInTheDocument()
     expect(within(p).getAllByText("Not briefed yet.")).toHaveLength(recorded.top.length - 1)
     expect(within(p).getByText(/up from 80% to 90%/)).toBeInTheDocument()
+
+    // a facility's score and its brief are two records with two chips, each marking its own
+    const r = screen.getByRole("article")
+    expect(within(r).getAllByRole("button").slice(0, 2).map((c) => c.textContent)).toEqual(["145584", "brief 145584"])
+    await user.click(within(r).getByRole("button", { name: "brief 145584" }))
+    expect(p.querySelector("[data-marked]")).toHaveTextContent(/^Twelve complaint surveys found citations\.$/)
+  })
+
+  it("shows the AI's prose and the quoted briefs with normal spaces and without bracketed IDs", async () => {
+    const [first, ...rest] = recorded.top
+    server.answer = async () =>
+      json({
+        ...recorded,
+        fallback: false,
+        summary: "Four sit in the riskiest tenth (score:145584:2026-11) of 12\u202Ffacilities.",
+        top: [{ ...first, briefed: true, summary: "19 complaint surveys in 24\u202Fmonths【brief:145584:2026-11】.", brief_id: "brief:145584:2026-11" }, ...rest],
+      })
+    const { user } = await renderBook()
+    await user.click(write())
+    await answer()
+    expect(screen.getByText("Four sit in the riskiest tenth of 12 facilities.")).toBeInTheDocument()
+    expect(screen.getByText("19 complaint surveys in 24 months.")).toBeInTheDocument()
   })
 
   it("says it is writing, and the button waits, while the brief is on its way", async () => {

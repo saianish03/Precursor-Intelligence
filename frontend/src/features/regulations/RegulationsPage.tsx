@@ -2,7 +2,7 @@ import { useMemo, useState } from "react"
 import { useSearchParams } from "react-router"
 import type { Schemas } from "@/api/client"
 import { useEvidenceSearch } from "@/api/queries"
-import { AgentError, Cites, Writing } from "@/components/agent"
+import { AgentError, AnswerText, Cites, readable, Writing } from "@/components/agent"
 import { EvidenceProvider, MarkBar, useRecord } from "@/components/evidence"
 import { PageTitle, Section } from "@/components/ui"
 import { fmtMonth } from "@/lib/format"
@@ -124,7 +124,7 @@ function Found({ a }: { a: Answer }) {
         {a.abstained ? (
           <div className="mt-3 max-w-prose text-sm">
             <p className="font-semibold">The requirements don't answer this.</p>
-            {a.abstain_reason && <p className="mt-1">{a.abstain_reason}</p>}
+            {a.abstain_reason && <p className="mt-1">{readable(a.abstain_reason)}</p>}
             <p className="mt-1 text-muted">
               The search answers only what CMS's requirements say. It doesn't predict, price or decide.
             </p>
@@ -156,7 +156,7 @@ function Found({ a }: { a: Answer }) {
                   <ul className="grid gap-3">
                     {claims.map((c) => (
                       <li key={c.claim}>
-                        <p className="font-serif text-sm leading-relaxed">{c.claim}</p>
+                        <AnswerText text={c.claim} />
                         <Cites ids={c.evidence_ids} label={passageLabel} />
                       </li>
                     ))}
