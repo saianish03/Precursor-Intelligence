@@ -810,18 +810,31 @@ resource "google_service_account_iam_member" "api_deployer_from_workflow" {
   member             = "${module.wif.workflow_principal_set}/${var.github_subject}:ref:refs/heads/${each.key}:${var.github_repository}/.github/workflows/deploy-api.yml@refs/heads/${each.key}"
 }
 
-# run.developer on the one service, not the project: deploy a revision, tag it and move the traffic. It can't change
-# the service's IAM (run.admin can), so it can't take allUsers away or let anyone else deploy. It can delete the
-# service, though (run.services.delete), and neither prevent_destroy nor deletion_protection stops a delete outside
-# Terraform; only a custom role (get, update, revisions.get/list, operations.get, as piReleasePointer for sa-release)
-# would. Like api_public, it exists only once the service does.
-resource "google_cloud_run_v2_service_iam_member" "api_deployer" {
+# On the one service, not the project: deploy a revision, tag it and move the traffic. The custom role piApiDeployer
+# holds only what deploy-api.yml needs there: run.services.get and run.services.update (every deploy and
+# update-traffic is a ReplaceService, the audit log's only Cloud Run call by this account), and run.revisions.get and
+# .list, reads gcloud falls back on (infra/README.md, "sa-api-deployer's role on the service"). It can't delete the
+# service or change its IAM. Creating a role needs iam.roles.create, which no CI account has, so an Owner creates it
+# (docs/runbooks/gcp-bootstrap.md, step 7b) before this apply. Like api_public, it exists only once the service does.
+resource "google_cloud_run_v2_service_iam_member" "api_deployer_deploys" {
   count = length(google_cloud_run_v2_service.api)
 
   location = google_cloud_run_v2_service.api[0].location
   name     = google_cloud_run_v2_service.api[0].name
-  role     = "roles/run.developer"
+  role     = "projects/${var.project_id}/roles/piApiDeployer"
   member   = "serviceAccount:${google_service_account.api_deployer.email}"
+}
+
+# The old grant, run.developer on the service, can also delete it (run.services.delete), and neither prevent_destroy
+# nor deletion_protection stops a delete outside Terraform. Terraform forgets it without deleting it (CI refuses
+# deletes); an Owner removes it by hand once this apply has granted piApiDeployer (infra/README.md, "sa-api-deployer's
+# role on the service"). Putting it back by hand never conflicts with Terraform.
+removed {
+  from = google_cloud_run_v2_service_iam_member.api_deployer
+
+  lifecycle {
+    destroy = false
+  }
 }
 
 # A new revision runs as sa-api, so deploying one needs actAs on sa-api (no token: that is TokenCreator), and on no

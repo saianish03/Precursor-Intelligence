@@ -112,6 +112,13 @@ drops the colon.
    gcloud iam roles create piReleasePointer --project=$PROJECT --title="pi-airflow release pointer" --description="Read pi-airflow and set its metadata: the Deploy workflow (sa-release) sets pi-release. Granted on that one instance." --permissions=compute.instances.get,compute.instances.setMetadata --stage=GA
    ```
    By hand because no CI account has `iam.roles.create`. Terraform only grants it, so it must exist before that apply.
+
+   **7b. Custom role for `sa-api-deployer`** (#157, before the PR that grants it on `precursor-api`; `infra/README.md`,
+   "sa-api-deployer's role on the service")
+   ```bash
+   gcloud iam roles create piApiDeployer --project=$PROJECT --title="precursor-api deployer" --description="Deploy a revision of precursor-api, tag it and move its traffic: the Deploy API workflow (sa-api-deployer). Granted on that one service." --permissions=run.services.get,run.services.update,run.revisions.get,run.revisions.list --stage=GA
+   ```
+   By hand for the same reason as step 7. Terraform only grants it, so it must exist before that apply.
 8. **Log sinks for `sa-tf-apply`** (before the merge of #160, the agents' log sink; by a project Owner)
    ```bash
    gcloud projects add-iam-policy-binding $PROJECT --member=serviceAccount:sa-tf-apply@$PROJECT.iam.gserviceaccount.com --role=roles/logging.configWriter --condition=None

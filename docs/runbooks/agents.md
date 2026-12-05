@@ -74,7 +74,7 @@ without `main-`); `.../api:<sha>` → `--ref dev`. Once `dev` is fast-forwarded 
      published sha builds nothing, so the image to deploy must come from a merge after the variable is set;
   3. the one-line PR that sets `api_image_tag` (an image from after step 2) **and** `api_oauth_client_id` (required
      together), and its apply, which creates the service;
-  4. the apply of this workflow's Terraform (`sa-api-deployer` and its grants). The `run.developer` grant is on the
+  4. the apply of this workflow's Terraform (`sa-api-deployer` and its grants). The `piApiDeployer` grant is on the
      service itself, so it only exists once the service does: if this PR's apply ran first, the next apply after step 3
      adds it;
   5. then `deploy-api.yml`.

@@ -39,7 +39,8 @@ idle shutdown).
   `precursor-intel-mlops-agents-cache` (no versioning, every object deleted after 45 days); the empty secret
   `api-email-allowlist`; and, once `api_image_tag` is set, the Cloud Run service `precursor-api`, open to `allUsers`
   because FastAPI checks sign-in (ADR 0001); `sa-api-deployer`, only the Deploy API workflow's runs on `dev` and `main`
-  (`deploy-api.yml`, L9): `run.developer` on that one service, actAs `sa-api`, and read on the image repository;
+  (`deploy-api.yml`, L9): the custom role `piApiDeployer` on that one service ("sa-api-deployer's role on the service"),
+  actAs `sa-api`, and read on the image repository;
 - the agents' log-based metrics, four alerts and the "Agents" dashboard (`observability.tf`; section "The agents'
   metrics and alerts");
 - the agents' calls in BigQuery (`agents_logs.tf`; section "The agents' calls in BigQuery"): the dataset
@@ -75,10 +76,13 @@ has existed since #174 (2026-12-02); the steps stay here for a rebuild in a new 
    - the repository variable `GOOGLE_OAUTH_CLIENT_ID` set to the OAuth client ID (Nishanth or another repo admin, once
      the client exists; `docs/runbooks/agents.md`, section 1), so CD bakes it into the React build;
    - CD has pushed an `api:<sha>` image (L8) from a merge after that variable was set, checked with
-     `gcloud artifacts docker images list us-central1-docker.pkg.dev/precursor-intel-mlops/precursor/api --include-tags`.
+     `gcloud artifacts docker images list us-central1-docker.pkg.dev/precursor-intel-mlops/precursor/api --include-tags`;
+   - the custom role `piApiDeployer` created (an Owner only: `gcp-bootstrap.md` step 7b), or the apply fails on
+     `api_deployer_deploys`.
 3. **A one-line PR** sets the defaults of `api_image_tag` (that sha) and `api_oauth_client_id` (the OAuth client ID,
    not a secret) in `variables.tf` (#174). Its plan adds three resources: the service, its `allUsers` invoker binding
-   (`api_public`) and `sa-api-deployer`'s `roles/run.developer` on it (`api_deployer`); the only change is the
+   (`api_public`) and `sa-api-deployer`'s role on it (#174 added `roles/run.developer`, `api_deployer`; since #157 it
+   is `piApiDeployer`, `api_deployer_deploys`); the only change is the
    "Agents" dashboard's known drift, which every apply shows. The merge creates the service, all traffic on the
    latest revision. Check `curl <api_url>/api/v1/health`. `api_url` (the service's `uri`) is the hash-style URL
    (`https://precursor-api-<hash>-uc.a.run.app`); Cloud Run also serves the project-number URL
@@ -383,6 +387,33 @@ also stop or delete it and change its IAM.
 
 Had it failed, the same command with `add-iam-policy-binding` would have put the old grant back. The spent `removed`
 block was dropped afterwards.
+
+## sa-api-deployer's role on the service
+The Deploy API workflow needs only to read and replace `precursor-api` (plus actAs `sa-api` and read on the image
+repository, granted separately). Its old grant there, `roles/run.developer`, could also delete the service, which
+neither `prevent_destroy` nor `deletion_protection` stops outside Terraform. So an Owner creates the custom role
+`piApiDeployer` (`docs/runbooks/gcp-bootstrap.md`, step 7b), Terraform grants it on the service
+(`api_deployer_deploys`) and forgets the old grant without deleting it (CI refuses deletes). Its permissions (#157):
+- `run.services.update`, **seen**: the audit log of 12 runs (2026-12-03 to 12-05) holds 45 calls by this account to
+  Cloud Run, all `google.cloud.run.v1.Services.ReplaceService` on `precursor-api` (12 from `gcloud run deploy`, 33
+  from `gcloud run services update-traffic`), each authorized by `run.services.update` alone;
+- `run.services.get`: the workflow's `gcloud run services describe` calls, and gcloud reads the service before each
+  replace and while it waits. Not in the log, because Data Access audit logs are off;
+- `run.revisions.get` and `run.revisions.list`, read only: gcloud looks up the running revision when a deploy changes
+  the template without a new image. Not used by today's commands (each deploy passes `--image`), kept so a change to
+  the workflow can't half-fail on a read.
+
+`run.operations.get` is left out: gcloud does poll the operation a replace returns, but the permission doesn't apply
+on a service (`gcloud iam list-testable-permissions` on it doesn't list it) and the account has no project role, so
+that poll has never relied on a grant of it. After that apply, an Owner:
+1. removes the old grant:
+   `gcloud run services remove-iam-policy-binding precursor-api --region=us-central1 --project=precursor-intel-mlops --member=serviceAccount:sa-api-deployer@precursor-intel-mlops.iam.gserviceaccount.com --role=roles/run.developer`
+2. waits 10 minutes (IAM takes minutes to apply a removal), then runs `gh workflow run deploy-api.yml --ref dev`: a
+   green run with no "couldn't remove the old tags" warning (that step only warns) proves the custom role alone is
+   enough;
+3. if a step fails with a permission error, puts the old grant back with the same command, `add-iam-policy-binding`,
+   and adds the missing permission (`gcloud iam roles update piApiDeployer --project=precursor-intel-mlops
+   --add-permissions=<permission>`; Terraform only grants the role).
 
 ## Running `plan` locally (read-only)
 
