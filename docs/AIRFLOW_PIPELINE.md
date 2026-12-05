@@ -354,7 +354,7 @@ None of these blocks the DAG. They are outside the DAG wiring (gold code, Terraf
 
 ### 9.3 Commit recorded in the gold manifest
 - **Fixed in this branch:**
-  - **The commit reaches gold:** the image passes it through `PI_GIT_SHA` (it used to be a second variable, `PI_GIT_COMMIT`, which gold still reads if it is the only one set). Before, every container-built manifest had `git_commit: null`.
+  - **The commit reaches gold:** the image passes it through `PI_GIT_SHA` (it used to be a second variable, `PI_GIT_COMMIT`, now gone). Before, every container-built manifest had `git_commit: null`.
   - **No silent default:** `PI_GIT_SHA` has no default, and the build **fails** without it (`RUN test -n "$PI_GIT_SHA"`), so no manifest can record `"unknown"`.
   - **Full SHA everywhere:** every documented build passes the **full** SHA (`--build-arg PI_GIT_SHA=$(git rev-parse HEAD)`), so container and laptop runs record the same 40-character format. MLflow logs the full commit too.
   - **Dirty flag (P2-22 of #28):** the build arg `PI_GIT_DIRTY` (`true`/`false`) is baked into the image, and `git_state` reads it, so gold's manifest records `git_dirty` (the ingestion run manifest records `code_dirty`, MLflow the `git_dirty` tag). CI and CD build clean checkouts and pass `false`; local builds compute it from `git status --porcelain`. An image built without it still records `null` (unknown).

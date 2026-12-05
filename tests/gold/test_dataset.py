@@ -126,7 +126,7 @@ def _repo(tmp_path):
 def _no_image_env(monkeypatch):
     from precursorintelligence.common import build_info
 
-    names = (build_info.GIT_SHA_ENV, build_info.GIT_DIRTY_ENV, build_info.LEGACY_GIT_COMMIT_ENV)
+    names = (build_info.GIT_SHA_ENV, build_info.GIT_DIRTY_ENV)
     for name in names:
         monkeypatch.delenv(name, raising=False)
 
@@ -169,17 +169,6 @@ def test_git_state_image_env_wins_over_a_checkout(tmp_path, monkeypatch):
     monkeypatch.setenv("PI_GIT_SHA", "b" * 40)
     monkeypatch.setenv("PI_GIT_DIRTY", "false")
     assert git_state(repo) == ("b" * 40, False)
-
-
-def test_git_state_reads_the_legacy_commit_variable(tmp_path, monkeypatch):
-    """An environment that still sets only the old name (PI_GIT_COMMIT) keeps recording the commit."""
-    from precursorintelligence.gold.dataset import git_state
-
-    _no_image_env(monkeypatch)
-    monkeypatch.setenv("PI_GIT_COMMIT", "c" * 40)
-    assert git_state(tmp_path) == ("c" * 40, None)
-    monkeypatch.setenv("PI_GIT_SHA", "d" * 40)  # the current name wins when both are set
-    assert git_state(tmp_path) == ("d" * 40, None)
 
 
 @pytest.mark.parametrize(

@@ -10,13 +10,11 @@ import os
 
 GIT_SHA_ENV = "PI_GIT_SHA"
 GIT_DIRTY_ENV = "PI_GIT_DIRTY"
-# The old name gold read; still honoured when it is the only one set.
-LEGACY_GIT_COMMIT_ENV = "PI_GIT_COMMIT"
 
 
 def image_git_sha() -> str | None:
     """The commit baked into the image, or None outside one."""
-    return os.environ.get(GIT_SHA_ENV) or os.environ.get(LEGACY_GIT_COMMIT_ENV) or None
+    return os.environ.get(GIT_SHA_ENV) or None
 
 
 def image_git_dirty() -> bool | None:

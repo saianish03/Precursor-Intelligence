@@ -30,13 +30,15 @@
 - **Disk:** ≥ 25 GB free (`df -h ~`). Abort under 10 GB.
 - **Branch:** the branch to test, checked out, with a clean `git status`.
 
+`DIRTY` records whether the working tree had uncommitted changes. The gold manifest records it next to the commit.
 ```bash
 SHA=$(git rev-parse --short HEAD)
-DIRTY=$(test -z "$(git status --porcelain)" && echo false || echo true)   # uncommitted changes?
+DIRTY=$(test -z "$(git status --porcelain)" && echo false || echo true)
 docker build -f docker/pipeline.Dockerfile --build-arg PI_GIT_SHA=$(git rev-parse HEAD) --build-arg PI_GIT_DIRTY=$DIRTY -t precursor-pipeline:$SHA .
 docker build -f docker/airflow.Dockerfile -t precursor-airflow:$SHA .
-docker run --rm --entrypoint "" precursor-pipeline:$SHA sh -c 'echo $PI_GIT_SHA $PI_GIT_DIRTY'   # full SHA, then true/false
+docker run --rm --entrypoint "" precursor-pipeline:$SHA sh -c 'echo $PI_GIT_SHA $PI_GIT_DIRTY'
 ```
+- **Check:** the last command should print the full SHA, then `true` or `false`.
 - **Tag:** the git SHA, so the gold manifest and the image tell the same story.
 - **When to rebuild:** after any change to `src/` or `configs/`. The DAGs are baked into `precursor-airflow`, but `docker-compose.override.yaml` mounts the working tree over them on a laptop, so a DAG edit needs no rebuild (run compose from `docker/airflow-local/`, or name both files with `-f`). Rebuild `precursor-airflow` once if yours predates the baked DAGs (it lacks the `PYTHONPATH` the DAGs need).
 
@@ -64,16 +66,20 @@ cd docker/airflow-local && bash -c 'set -a; . ./.env >/dev/null 2>&1; set +a; fo
 ```bash
 mkdir -p "<PI_HOST_DATA_DIR>"
 cd docker/airflow-local
-docker compose config --quiet                  # names the first missing variable, if any
-docker compose up -d --wait --pull never       # all services healthy in ~1 min
+docker compose config --quiet
+docker compose up -d --wait --pull never
 ```
+`config --quiet` names the first missing variable, if any. All services should be healthy in about 1 minute.
+
 Then, with the helpers from step 4:
 ```bash
-$SIM/af dags list-import-errors                # "No data found"
+$SIM/af dags list-import-errors
 $SIM/af dags unpause cms_nh_pipeline
-$SIM/af tasks list cms_nh_pipeline             # 13 tasks, incl. continue_after_silver and gold.build_gold
+$SIM/af tasks list cms_nh_pipeline
 docker compose run --rm --no-deps --entrypoint "" airflow-scheduler python -m pytest -q -p no:cacheprovider /opt/airflow/tests/dags
 ```
+`list-import-errors` should print "No data found". `tasks list` should show 13 tasks, incl. `continue_after_silver` and `gold.build_gold`.
+
 The DAG may take ~30 s to appear after start-up.
 
 ## 4. Helper scripts (create them in `$SIM`, then `chmod +x`)
@@ -248,12 +254,13 @@ In the JSON, substitute the shell variables (use double quotes around the conf a
 ```bash
 $SIM/pq "select task_id, state, try_number, to_char(end_date-start_date,'MI:SS') from task_instance where run_id='<RUN>' order by start_date" airflow
 $SIM/pq "select task, status, detail from run_log where run_id='<RUN>' and task in ('download','resolve','bronze','silver','gold') order by started_at"
-$SIM/pq "select count(*) from run_lock"                                  # 0 after every run
-$SIM/pq "select status, count(*) from inventory group by 1"              # never 'pending'
+$SIM/pq "select count(*) from run_lock"
+$SIM/pq "select status, count(*) from inventory group by 1"
 $SIM/pq "select vintage_month, table_name, flag from vintage_flags where value::text in ('true','t','1')"
-$SIM/pq "select a.name, count(*) from asset_event e join asset a on a.id=e.asset_id group by 1" airflow   # cms_nh_gold only after published runs
-uv run python $SIM/verify_gold.py <PI_HOST_DATA_DIR>                     # after B–E: "ALL GOLD CHECKS PASSED"
+$SIM/pq "select a.name, count(*) from asset_event e join asset a on a.id=e.asset_id group by 1" airflow
+uv run python $SIM/verify_gold.py <PI_HOST_DATA_DIR>
 ```
+- **Expected:** `run_lock` has 0 rows after every run. No inventory row is ever `pending`. `cms_nh_gold` asset events appear only after published runs. After runs B to E, `verify_gold.py` prints "ALL GOLD CHECKS PASSED".
 - **The exit message of a failed task:**
   ```bash
   docker compose exec -T airflow-scheduler sh -c 'grep -h "pipeline exit" /opt/airflow/logs/dag_id=cms_nh_pipeline/run_id=<RUN>/task_id=<TASK>/attempt=1.log'
@@ -268,9 +275,10 @@ uv run python $SIM/verify_gold.py <PI_HOST_DATA_DIR>                     # after
 - **Teardown:**
   ```bash
   cd docker/airflow-local && docker compose down -v
-  chmod -R u+w "<PI_HOST_DATA_DIR>" && rm -rf "<PI_HOST_DATA_DIR>"   # landing files are read-only (444)
-  docker image rm precursor-pipeline:<SHA> precursor-airflow:<SHA>    # optional
+  chmod -R u+w "<PI_HOST_DATA_DIR>" && rm -rf "<PI_HOST_DATA_DIR>"
+  docker image rm precursor-pipeline:<SHA> precursor-airflow:<SHA>
   ```
+  Landing files are read-only (444), so `chmod` comes before `rm`. Removing the images is optional.
 
 ## 9. Pitfalls we hit
 | Symptom | Cause / fix |
