@@ -51,3 +51,27 @@ describe("the fixture list follows the API contract", () => {
     expect((await brief("ZZZZZZ")).status).toBe(404)
   })
 })
+
+describe("the fixture watchlist follows the API contract", () => {
+  const get = async () => (await fixtureFetch("/api/v1/watchlist")).json()
+  const put = (ccns: string[]) =>
+    fixtureFetch(new Request("http://fixtures/api/v1/watchlist", { method: "PUT", body: JSON.stringify({ ccns }) }))
+  afterEach(() => localStorage.clear())
+
+  it("starts empty, never saved", async () => {
+    expect(await get()).toEqual({ ccns: [], saved_at: null, expires_at: null })
+  })
+  it("saves the whole list upper-cased, a repeat once, and says when it would expire", async () => {
+    const res = await put(["145584", "04e262", "145584"])
+    expect(res.status).toBe(200)
+    const saved = await get()
+    expect(saved.ccns).toEqual(["145584", "04E262"])
+    expect(Date.parse(saved.expires_at) - Date.parse(saved.saved_at)).toBe(45 * 24 * 3600 * 1000)
+  })
+  it("refuses more than 100 or a malformed CCN, as the API does", async () => {
+    const many = Array.from({ length: 101 }, (_, i) => String(100000 + i))
+    expect((await put(many)).status).toBe(400)
+    expect((await put(["14558"])).status).toBe(400)
+    expect((await get()).ccns).toEqual([])
+  })
+})

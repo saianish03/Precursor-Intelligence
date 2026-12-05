@@ -83,6 +83,24 @@ export function publicSummary() {
   }
 }
 
+// The signed-in user's watchlist (backend/app/routers/accounts.py). Kept in localStorage, so it survives a reload of
+// npm run dev:fixtures as the bucket keeps it for the API; tests clear localStorage between cases.
+const WATCHLIST_KEY = "precursor-fixture-watchlist"
+const KEEP_MS = 45 * 24 * 3600 * 1000
+
+async function watchlist(input: RequestInfo | URL): Promise<Response> {
+  if (input instanceof Request && input.method === "PUT") {
+    const ccns: unknown = JSON.parse(await input.text()).ccns
+    if (!Array.isArray(ccns) || ccns.length > 100 || !ccns.every((c) => /^[0-9A-Za-z]{6}$/.test(String(c))))
+      return error(400, "bad_request", "A malformed CCN, or more than 100.")
+    const saved = { ccns: [...new Set(ccns.map((c) => String(c).toUpperCase()))], saved_at: new Date().toISOString() }
+    localStorage.setItem(WATCHLIST_KEY, JSON.stringify(saved))
+  }
+  const saved = JSON.parse(localStorage.getItem(WATCHLIST_KEY) ?? '{"ccns":[],"saved_at":null}')
+  const expires = saved.saved_at && new Date(Date.parse(saved.saved_at) + KEEP_MS).toISOString()
+  return json({ ccns: saved.ccns, saved_at: saved.saved_at, expires_at: expires ?? null })
+}
+
 export async function fixtureFetch(input: RequestInfo | URL): Promise<Response> {
   const url = new URL(input instanceof Request ? input.url : String(input), "http://fixtures")
   const path = url.pathname
@@ -93,6 +111,7 @@ export async function fixtureFetch(input: RequestInfo | URL): Promise<Response> 
   if (path === "/api/v1/ops") return json(ops)
   if (path === "/api/v1/ops/report") return json(opsReport)
   if (path === "/api/v1/facilities") return json(listFacilities(url.searchParams))
+  if (path === "/api/v1/watchlist") return watchlist(input)
   if (path === "/api/v1/evidence/search" && input instanceof Request && input.method === "POST") {
     // only the example questions' answers are recorded (SEARCHES in scripts/record_ui_fixtures.py)
     const question = String(JSON.parse(await input.text()).question ?? "").trim()

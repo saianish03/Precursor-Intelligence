@@ -18,10 +18,12 @@ import { useEffect, useRef, useState } from "react"
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router"
 import { useStatus } from "@/api/queries"
 import { Skeleton } from "@/components/states"
+import { Toaster } from "@/components/Toast"
 import { Pill } from "@/components/ui"
 import { cn, fmtDate, fmtMonth, modelName } from "@/lib/format"
 import { isShortcut } from "@/lib/keys"
 import { useTheme } from "@/lib/theme"
+import { useWatchlist } from "@/lib/watchlist"
 import { useSession } from "./auth"
 import { Wordmark } from "./Wordmark"
 
@@ -92,6 +94,7 @@ export function Shell() {
               >
                 <n.icon aria-hidden className="size-[18px] shrink-0" />
                 {n.label}
+                {n.to === "/watchlist" && <WatchCount />}
               </NavLink>
             ),
           )}
@@ -103,9 +106,17 @@ export function Shell() {
         <main id="main" className="px-4 py-6 md:px-7 print:p-0">
           <Outlet />
         </main>
+        <Toaster />
       </div>
     </div>
   )
+}
+
+/** How many facilities the reader watches, beside "Your watchlist"; nothing at 0. */
+function WatchCount() {
+  const n = useWatchlist().ccns.length
+  if (!n) return null
+  return <span className="ml-auto rounded-full bg-accent-teal/20 px-1.5 text-xs font-bold text-on-navy">{n}</span>
 }
 
 /** The model behind every score, at the rail's foot. */

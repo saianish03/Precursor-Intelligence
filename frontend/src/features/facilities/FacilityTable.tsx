@@ -4,6 +4,7 @@ import type { Schemas } from "@/api/client"
 import type { FacilityQuery } from "@/api/queries"
 import { DecileMeter, td, th } from "@/components/ui"
 import { displayName, fmtP, titleCase } from "@/lib/format"
+import { StarButton } from "../watchlist/WatchButtons"
 
 export type Sort = NonNullable<FacilityQuery["sort"]>
 
@@ -12,7 +13,8 @@ export type FromList = { back: string; list: string[] }
 
 /**
  * Facility rows. Columns drop by priority on narrow screens: chain first, then place. `decile` can be turned off
- * where every row shares one, as in the riskiest list. With `sort`, the Facility and Probability headers sort.
+ * where every row shares one, as in the riskiest list. With `sort`, the Facility and Probability headers sort. With
+ * `star`, each row ends in its watchlist star.
  */
 export function FacilityTable({
   rows,
@@ -20,12 +22,14 @@ export function FacilityTable({
   rank = false,
   decile = true,
   sort,
+  star = false,
 }: {
   rows: Schemas["FacilityRow"][]
   caption: string
   rank?: boolean
   decile?: boolean
   sort?: { value: Sort; onChange: (s: Sort) => void }
+  star?: boolean
 }) {
   const { pathname, search } = useLocation()
   const from: FromList = { back: pathname + search, list: rows.map((r) => r.ccn) }
@@ -41,6 +45,11 @@ export function FacilityTable({
             <th className={`${th} hidden lg:table-cell`}>Chain</th>
             {decile && <th className={th}>Tenth of the month</th>}
             <SortHeader label="Probability" sort={sort} asc="p_asc" desc="p_desc" right />
+            {star && (
+              <th className={`${th} w-px print:hidden`}>
+                <span className="sr-only">Watchlist</span>
+              </th>
+            )}
           </tr>
         </thead>
         <tbody>
@@ -77,6 +86,11 @@ export function FacilityTable({
                 </td>
               )}
               <td className={`${td} text-right font-semibold`}>{fmtP(r.p)}</td>
+              {star && (
+                <td className={`${td} py-1 text-right print:hidden`}>
+                  <StarButton ccn={r.ccn} />
+                </td>
+              )}
             </tr>
           ))}
         </tbody>
