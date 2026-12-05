@@ -3,6 +3,7 @@
  * The JSON files are real data recorded by scripts/record_ui_fixtures.py; this file only routes requests to them,
  * and filters and pages the list the way the API contract (src/api/openapi.yaml) describes.
  */
+import evidenceSearch from "./evidence_search.json"
 import facilities from "./facilities.json"
 import ops from "./ops.json"
 import opsReport from "./ops_report.json"
@@ -91,6 +92,14 @@ export async function fixtureFetch(input: RequestInfo | URL): Promise<Response> 
   if (path === "/api/v1/ops") return json(ops)
   if (path === "/api/v1/ops/report") return json(opsReport)
   if (path === "/api/v1/facilities") return json(listFacilities(url.searchParams))
+  if (path === "/api/v1/evidence/search" && input instanceof Request && input.method === "POST") {
+    // only the example questions' answers are recorded (SEARCHES in scripts/record_ui_fixtures.py)
+    const question = String(JSON.parse(await input.text()).question ?? "").trim()
+    const found = evidenceSearch.find((a) => a.question === question)
+    return found
+      ? json(found)
+      : error(503, "not_recorded", "Recorded data has answers to the example questions only.")
+  }
   if (path === "/api/v1/portfolio/brief" && input instanceof Request && input.method === "POST") {
     // only the demo book's brief is recorded (configs/demo_book.yaml), so any other book can't be answered here
     const ccns = new Set<string>(JSON.parse(await input.text()).ccns)

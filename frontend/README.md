@@ -1,7 +1,7 @@
 # frontend/: the Precursor Intelligence workbench (React)
 
 The app underwriters use: this month's scores, facility search, each facility's score with its drivers, citations
-and penalties, and the model's health. It is served by the API's Cloud Run service from the
+and penalties, the model's health, and what the CMS requirements say. It is served by the API's Cloud Run service from the
 built `dist/` (`docs/adr/0001-ui-hosting-and-auth.md`).
 
 **Stack:** React 19, Vite, TypeScript, Tailwind CSS 4, TanStack Query, React Router, a typed client generated from the
@@ -29,7 +29,7 @@ src/
   app/          shell (rail, freshness line), routes, Google sign-in
   api/          the contract (openapi.yaml), its generated types, the client and the query hooks
   components/   states (loading, empty, error), the evidence mark, shared table and scale pieces
-  features/     overview, facilities, facility (profile), model (health)
+  features/     overview, facilities, facility (profile), model (health), regulations (evidence search)
   lib/          formatting: dates as calendar days, probabilities, names
   styles/       design tokens (Tailwind theme) and base styles
 fixtures/       recorded API responses and the fixture server (dev and tests only)
@@ -47,7 +47,8 @@ Agent 1's briefs (`brief/<ccn>-<question type>.json`, for every profile), Agent 
 and Agent 4's brief of the demo book (`portfolio_brief.json`, its CCNs in `portfolio_book.json`, from
 `configs/demo_book.yaml`) are the fallback templates' over that same build, recorded through the agent runner with no
 model call, so `fallback` is true in each; their floats are rounded to 12 places, so a re-recording is identical on
-any machine. The fixture server answers a book brief for the demo book only.
+any machine. So are Agent 2's answers to the evidence search's examples (`evidence_search.json`, one of them an
+abstention). The fixture server answers a book brief for the demo book only, and a search for those questions only.
 
 ## Design
 The product brief is `PRODUCT.md` at the repo root; the visual direction ("The Register": every claim ends in a

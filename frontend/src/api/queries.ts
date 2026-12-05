@@ -99,3 +99,14 @@ export const usePortfolioBrief = (ccns: string, asked: boolean) =>
     ...monthly,
     retry: false,
   })
+
+/** Agent 2's answer to one question about the CMS requirements: fetched only for a question the reader submits
+ * (null: none yet), since one not cached is a live run. */
+export const useEvidenceSearch = (question: string | null) =>
+  useQuery({
+    queryKey: ["evidence-search", question],
+    queryFn: ({ signal }) => call(api.POST("/api/v1/evidence/search", { body: { question: question ?? "" }, signal })),
+    enabled: question !== null,
+    ...monthly,
+    retry: false,
+  })

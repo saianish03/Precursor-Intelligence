@@ -26,8 +26,11 @@ import gcsfs
 import polars as pl
 
 from precursorintelligence.agents.cache import InMemoryAnswerCache
+from precursorintelligence.agents.corpus import DEFAULT_PREFIX, load_corpus
 from precursorintelligence.agents.counter import InMemoryDailyCounter
 from precursorintelligence.agents.evidence_holder import EvidenceHolder
+from precursorintelligence.agents.evidence_retriever import AGENT_NAME as RETRIEVER
+from precursorintelligence.agents.evidence_retriever import corpus_data_version, evidence_retriever
 from precursorintelligence.agents.facility_investigation import QuestionType, brief_request
 from precursorintelligence.agents.model import ModelPair
 from precursorintelligence.agents.model_ops import model_ops
@@ -48,6 +51,13 @@ DEMO_BOOK = load_demo_book(Path(__file__).resolve().parents[1] / "configs" / "de
 DIGITS = 12  # recorded answers' floats: summation order moves the 17th digit between machines
 # the frontend's tests read these facilities by CCN, so every recording keeps them (the README says so)
 TEST_CCNS = ("145938", "445331", "555806")
+# the evidence search's example questions (frontend/src/features/regulations), and one it should abstain on
+SEARCHES = (
+    "What does F689 say about supervision to prevent accidents?",
+    "What does F0880 require for an infection prevention and control program?",
+    "A nursing home must protect each resident from abuse and neglect by anybody.",
+    "What premium should we charge this facility?",
+)
 MONTHS = (
     36  # dated in (cutoff - 36 months, cutoff], as build-evidence (configs/agents.yaml evidence)
 )
@@ -221,8 +231,10 @@ def main() -> None:
 async def record_answers(root: str, ccns: list[str], data_as_of: dict[str, Any]) -> None:
     """The agents' fallback answers, each as its endpoint's body (``FacilityBrief.of``, ``OpsReportBody.of``,
     ``PortfolioBrief.of``: the answer's fields with the full data version): each facility's brief for every question
-    type, Agent 3's report (``ops_report.json``) and Agent 4's brief of the demo book (``portfolio_brief.json``, its
-    CCNs in ``portfolio_book.json``). The current evidence build was checked against these scores above."""
+    type, Agent 3's report (``ops_report.json``), Agent 4's brief of the demo book (``portfolio_brief.json``, its
+    CCNs in ``portfolio_book.json``) and Agent 2's answer to each of ``SEARCHES`` (``evidence_search.json``, as
+    ``POST /evidence/search`` answers: with the corpus and prompt versions). The current evidence build was checked
+    against these scores above."""
     settings = load_agents_settings()
     never_answers = ScriptedChatModel(steps={"*": [say("No answer.")] * 1000})
     runtime = Runtime(
@@ -277,6 +289,27 @@ async def record_answers(root: str, ccns: list[str], data_as_of: dict[str, Any])
         raise SystemExit("the portfolio brief isn't the fallback template's")
     write("portfolio_book.json", DEMO_BOOK)
     write("portfolio_brief.json", answer_body(portfolio.output, data_as_of))
+    corpus = load_corpus(FsspecObjectStore(f"gs://{root}"), prefix=DEFAULT_PREFIX)
+    searches = []
+    for question in SEARCHES:
+        found = await run_agent(
+            runtime,
+            evidence_retriever(),
+            {"question": question, "as_of": None},
+            data=corpus_data_version(corpus),
+            tools=corpus,
+            request_id="fixture",
+        )
+        if not found.output.fallback:
+            raise SystemExit(f"the answer to {question!r} isn't the search alone's")
+        searches.append(
+            {
+                **rounded(found.output.model_dump(mode="json")),
+                "corpus_version": corpus.version,
+                "prompt_version": runtime.prompt(RETRIEVER).version,
+            }
+        )
+    write("evidence_search.json", searches)
 
 
 def answer_body(output: Any, data_as_of: dict[str, Any]) -> dict[str, Any]:

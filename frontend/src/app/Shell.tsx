@@ -12,6 +12,7 @@ const NAV = [
   { to: "/", label: "This month", end: true },
   { to: "/facilities", label: "Facilities", end: false },
   { to: "/model", label: "Model health", end: false },
+  { to: "/regulations", label: "Regulations", end: false },
 ]
 
 export function Shell() {
