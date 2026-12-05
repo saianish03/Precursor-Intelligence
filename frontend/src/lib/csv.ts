@@ -1,3 +1,5 @@
+import type { Schemas } from "@/api/client"
+
 type Cell = string | number | null | { text: string }
 
 /**
@@ -30,4 +32,37 @@ export function download(name: string, text: string, type = "text/csv") {
   a.download = name
   a.click()
   URL.revokeObjectURL(url)
+}
+
+/** Facility rows as a CSV, with the month and model they were scored with (Facilities and Your watchlist). */
+export function facilityCsv(rows: Schemas["FacilityRow"][], asOf: Schemas["DataAsOf"]) {
+  const header = [
+    "ccn",
+    "name",
+    "city",
+    "state",
+    "chain_id",
+    "chain_name",
+    "beds",
+    "p",
+    "risk_percentile",
+    "risk_decile",
+    "score_month",
+    "model_version",
+  ]
+  const body = rows.map((r) => [
+    asText(r.ccn),
+    r.name,
+    r.city,
+    r.state,
+    r.chain_id,
+    r.chain_name,
+    r.beds,
+    r.p,
+    r.risk_percentile,
+    r.risk_decile,
+    asOf.score_month,
+    asOf.model_version,
+  ])
+  return toCsv(header, body)
 }

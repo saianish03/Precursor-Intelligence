@@ -5,7 +5,8 @@ import { renderAt } from "@/test/render"
 describe("pages on recorded data", () => {
   it("this month lists the riskiest facilities and the month and model they come from", async () => {
     renderAt("/")
-    expect(await screen.findByRole("heading", { level: 1, name: "November 2026" })).toBeInTheDocument()
+    // the first page of a cold run imports the whole app, and the shell also loads the watchlist: give it time
+    expect(await screen.findByRole("heading", { level: 1, name: "November 2026" }, { timeout: 3000 })).toBeInTheDocument()
     expect(await screen.findByRole("link", { name: "Palm Garden of Mattoon" })).toBeInTheDocument()
     // gold is verified this month, so the freshness line flags only the two skewed features
     expect(screen.queryByText("Gold data not verified")).not.toBeInTheDocument()

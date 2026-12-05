@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { render, screen, within } from "@testing-library/react"
+import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { createRef } from "react"
+import { publicSummary } from "../../../fixtures/server"
 import { Landing } from "./Landing"
 
 // What the fixture server answers this test (the recorded summary by default).
@@ -12,61 +12,101 @@ vi.mock("../../../fixtures/server", async (original) => {
 })
 
 function renderLanding() {
+  const onSignIn = vi.fn()
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
-      <Landing heroButton={createRef()} closeButton={createRef()} signInProblem={null} />
+      <Landing onSignIn={onSignIn} />
     </QueryClientProvider>,
   )
-  return userEvent.setup()
+  return { user: userEvent.setup(), onSignIn }
 }
 
-const chip = (d: number) => screen.getByRole("button", { name: `tenth ${d}` })
+const s = publicSummary()
+const pct = (x: number) => `${(x * 100).toFixed(1)}%`
+
+/** The page's text with a space between text nodes, so a caption and the number after it don't run together. */
+function words(root: Node) {
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  const out: string[] = []
+  while (walk.nextNode()) out.push(walk.currentNode.textContent ?? "")
+  return out.join(" ")
+}
 
 describe("Landing", () => {
   beforeEach(() => {
     server.answer = null
   })
 
-  it("states the month's claim from the live summary, its chips marking their tenth until Escape", async () => {
-    const user = renderLanding()
-    const claim = await screen.findByRole("heading", { level: 1, name: /riskiest tenth of U.S. nursing homes/ })
-    expect(claim).toHaveTextContent("averages a 59% chance tenth 1 of a serious CMS citation within a year")
-    expect(claim).toHaveTextContent("The least risky tenth averages 7% tenth 10")
-    expect(screen.getByText(/From the November 2026 scores, model version 3\./)).toBeInTheDocument()
-    expect(chip(1)).toHaveAttribute("aria-pressed", "true")
-
-    await user.click(chip(10))
-    expect(chip(10)).toHaveAttribute("aria-pressed", "true")
-    expect(chip(1)).toHaveAttribute("aria-pressed", "false")
-    expect(document.getElementById("tenth-10")).toHaveClass("bg-mark")
-    expect(screen.getByText("Marked: least risky tenth, average 0.065 across 1,468 homes.")).toBeInTheDocument()
-
-    await user.keyboard("{Escape}")
-    expect(chip(10)).toHaveAttribute("aria-pressed", "false")
-    expect(document.getElementById("tenth-10")).not.toHaveClass("bg-mark")
+  it("leads with the month's totals from the public summary", async () => {
+    renderLanding()
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Every nursing home. Scored every month. Before the citation." }),
+    ).toBeInTheDocument()
+    expect(await screen.findByText(/each of the 14,681 CMS-certified nursing homes in the U\.S\./)).toBeInTheDocument()
+    expect(screen.getByText("November 2026 scores · model v3 · public CMS data")).toBeInTheDocument()
+    const figures = screen.getByRole("region", { name: "Key figures" })
+    const top = s.deciles.find((d) => d.risk_decile === 1)!
+    expect(within(figures).getByText("nursing homes scored, Nov 2026")).toBeInTheDocument()
+    expect(figures).toHaveTextContent("14,681")
+    expect(figures).toHaveTextContent(pct(top.mean_p))
+    expect(figures).toHaveTextContent(pct(s.evaluation.ranking.precision_at_10))
+    expect(within(figures).getByText("of our riskiest 10% were cited within 12 months")).toBeInTheDocument()
+    expect(figures).toHaveTextContent(`${s.evaluation.ranking.lift_at_10.toFixed(2)}×`)
+    expect(
+      screen.getByText(`On held-out months, ${pct(s.evaluation.ranking.base_rate)} of homes got one.`, { exact: false }),
+    ).toBeInTheDocument()
   })
 
-  it("shows the held-out test's figures and ranks the model against the simple rules", async () => {
+  it("has the parts in the prototype's order, and no facility, chain or CCN", async () => {
     renderLanding()
-    await screen.findByText("homes scored for November 2026")
-    expect(screen.getByText("14,681")).toBeInTheDocument()
-    expect(screen.getByText("56%")).toBeInTheDocument()
-    expect(screen.getByText("2.2×")).toBeInTheDocument()
-    const tested = screen.getByRole("region", { name: "How it's tested" })
-    const rows = within(tested).getAllByRole("row").slice(1)
-    expect(rows.map((r) => r.textContent)).toEqual([
-      "Precursor's model0.470",
-      "Severity of the last 24 months' citations0.390",
-      "CMS star rating0.329",
-      "Any G to L citation before0.308",
+    await screen.findByText(/each of the 14,681/)
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
+      "Where risk sits, state by state.",
+      "Public CMS records in, a calibrated score with its evidence out.",
+      "The citations that matter for a liability book.",
+      "From the national picture to one home's evidence in three clicks.",
+      "Discover. Prioritize. Understand. Investigate. Verify. Decide. ",
     ])
-    expect(within(tested).getByText(/95% interval: 0\.454 to 0\.486/)).toBeInTheDocument()
-    // every figure opens the record it rests on
-    expect(screen.getByRole("link", { name: "56%" })).toHaveAttribute("href", "#tested")
-    expect(screen.getByRole("link", { name: "14,681" })).toHaveAttribute("href", "#register")
-    expect(screen.getByRole("link", { name: "2.8 percentage points" })).toHaveAttribute("href", "#calibration")
-    expect(document.getElementById("calibration")).toHaveTextContent("expected calibration error 0.028")
+    expect(screen.getByText("Sign in to see each state's share of the riskiest homes.")).toBeInTheDocument()
+    expect(screen.getByText("Illustrative scores")).toBeInTheDocument()
+    // a CCN is six digits; the riskiest homes' names are in the overview, never here
+    const text = words(document.body)
+    expect(text).not.toMatch(/\b\d{6}\b/)
+    expect(text).not.toMatch(/Palm Garden|Illinois holds/)
+  })
+
+  it("opens sign-in from every sign-in button, card and the map", async () => {
+    const { user, onSignIn } = renderLanding()
+    await user.click(screen.getByRole("button", { name: "Sign in" }))
+    await user.click(screen.getByRole("button", { name: "Sign in with Google" }))
+    await user.click(screen.getByRole("button", { name: "Request access" }))
+    await user.click(screen.getByRole("button", { name: "Risk map: sign in to explore it" }))
+    await user.click(screen.getByRole("button", { name: /^A 3D risk map/ }))
+    expect(onSignIn).toHaveBeenCalledTimes(5)
+  })
+
+  it("reads 'Open dashboard' on every sign-in button for a reader already signed in", async () => {
+    const onSignIn = vi.fn()
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <Landing signedIn onSignIn={onSignIn} />
+      </QueryClientProvider>,
+    )
+    expect(screen.queryByRole("button", { name: /Sign in|Request access/ })).not.toBeInTheDocument()
+    const user = userEvent.setup()
+    for (const b of screen.getAllByRole("button", { name: "Open dashboard" })) await user.click(b)
+    await user.click(screen.getByRole("button", { name: "Risk map: open dashboard" }))
+    // the nav, the hero and the close, then the map
+    expect(onSignIn).toHaveBeenCalledTimes(4)
+    expect(screen.getByText("Open the dashboard to see each state's share of the riskiest homes.")).toBeInTheDocument()
+  })
+
+  it("shows skeletons while the summary loads", () => {
+    server.answer = () => new Promise<Response>(() => {})
+    renderLanding()
+    const figures = screen.getByRole("region", { name: "Key figures" })
+    expect(within(figures).queryByRole("definition")).not.toBeInTheDocument()
   })
 
   it("still pitches and signs in when the summary can't be read", async () => {
@@ -75,13 +115,16 @@ describe("Landing", () => {
         status: 503,
         headers: { "Content-Type": "application/json" },
       })
-    renderLanding()
-    expect(
-      await screen.findByRole("heading", { level: 1, name: /Every U.S. nursing home's chance of a serious CMS citation/ }),
-    ).toBeInTheDocument()
-    expect(screen.getByRole("heading", { name: "See this month's scores" })).toBeInTheDocument()
-    expect(screen.getByRole("region", { name: "What is estimated" })).toBeInTheDocument()
-    expect(screen.queryByRole("region", { name: "How it's tested" })).not.toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: /tenth/ })).not.toBeInTheDocument()
-  })
+    const { user, onSignIn } = renderLanding()
+    // the summary query retries a 503 twice (about 3 s) before it gives up
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Key figures" })).not.toBeInTheDocument(), {
+      timeout: 6000,
+    })
+    expect(screen.getByText(/every CMS-certified nursing home in the U\.S\./)).toBeInTheDocument()
+    expect(screen.getByText("Public CMS data")).toBeInTheDocument()
+    expect(screen.queryByText(/On held-out months/)).not.toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Sign in with Google" }))
+    await user.click(screen.getByRole("button", { name: "Sign in" }))
+    expect(onSignIn).toHaveBeenCalledTimes(2)
+  }, 10_000)
 })

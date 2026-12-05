@@ -11,6 +11,7 @@ import type { FromList } from "../facilities/FacilityTable"
 import { Citations, PenaltyTable } from "./Citations"
 import { BriefPanel } from "./BriefPanel"
 import { CaseBrief } from "./CaseBrief"
+import { WatchButton } from "../watchlist/WatchButtons"
 import { driverRecords, driverText, firstCited, type Cited } from "./driverRecords"
 
 export function FacilityPage() {
@@ -77,6 +78,9 @@ function Profile({ p }: { p: Schemas["FacilityProfile"] }) {
             {f.beds !== null && <span>{fmtInt(f.beds)} certified beds</span>}
             <span>{f.chain_name ? `Chain: ${displayName(f.chain_name)}` : f.chain_id ? `Chain ${f.chain_id}` : "Independent"}</span>
           </p>
+          <div className="mt-3">
+            <WatchButton ccn={f.ccn} />
+          </div>
         </div>
         <div {...scoreRec} className={`${scoreRec.className} md:max-w-xs md:text-right`}>
           <div className="text-display font-bold text-risk">{fmtP(p.score.p)}</div>

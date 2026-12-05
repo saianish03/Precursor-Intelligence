@@ -96,6 +96,9 @@
   --animate-flow: flow 8s linear infinite;
   --animate-ai-scan: ai-scan 3.6s cubic-bezier(0.45, 0, 0.25, 1) infinite;
   --animate-ai-pulse: ai-pulse 2s ease-out infinite;
+  --animate-shimmer: shimmer 1.2s linear infinite;
+  --animate-blink: blink 1s steps(1) infinite;
+  --animate-word-in: word-in 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
 
   @keyframes rise {
     from {
@@ -111,6 +114,26 @@
   @keyframes ai-scan {
     to {
       background-position: 140% 0;
+    }
+  }
+  @keyframes shimmer {
+    to {
+      background-position: -200% 0;
+    }
+  }
+  @keyframes word-in {
+    from {
+      opacity: 0;
+      transform: translateY(0.35em);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes blink {
+    50% {
+      opacity: 0;
     }
   }
   @keyframes ai-pulse {
@@ -218,7 +241,9 @@
     /* a loop squeezed to 0.01ms would flicker, so the loops stop outright */
     .animate-flow,
     .ai-panel::after,
-    .ai-panel .ai-dot {
+    .ai-panel .ai-dot,
+    .ai-panel .ai-skeleton,
+    .ai-panel .ai-cursor::after {
       animation: none !important;
     }
   }
@@ -248,9 +273,9 @@
     --color-sev-low: rgb(255 255 255 / 0.1);
     --color-survey: var(--color-ai-muted);
     color-scheme: dark;
+    /* no overflow clip: a chip's preview may hang below the panel's edge */
     position: relative;
     isolation: isolate;
-    overflow: hidden;
     color: var(--color-ink);
     border: 1px solid var(--color-ai-edge);
     border-radius: var(--radius-panel);
@@ -282,6 +307,7 @@
     position: absolute;
     inset: 0;
     z-index: -1;
+    border-radius: inherit;
     pointer-events: none;
     background-image:
       linear-gradient(rgb(140 200 255 / 0.07) 1px, transparent 1px),
@@ -298,7 +324,8 @@
   .ai-panel::after {
     content: "";
     position: absolute;
-    inset: 0 0 auto;
+    /* kept clear of the rounded corners */
+    inset: 0 var(--radius-panel) auto;
     height: 2px;
     pointer-events: none;
     background: linear-gradient(
@@ -350,6 +377,34 @@
   .ai-panel :focus-visible {
     outline-color: var(--color-ai-chip);
   }
+  .ai-panel option {
+    background: var(--color-ai-via);
+    color: var(--color-ai-ink);
+  }
+  /* a chip's preview floats on a solid blue, not the panel's see-through paper */
+  .ai-panel [role="tooltip"] {
+    background: var(--color-ai-from);
+    border-color: var(--color-ai-edge);
+  }
+  /* "the agent is writing": a blinking cursor after the title, and lines that shimmer in light blue */
+  .ai-panel .ai-cursor::after {
+    content: "\258D";
+    margin-left: 2px;
+    color: var(--color-ai-chip);
+    animation: var(--animate-blink);
+  }
+  .ai-panel .ai-skeleton {
+    height: 11px;
+    border-radius: var(--radius);
+    background: linear-gradient(
+      90deg,
+      rgb(92 214 255 / 0.1),
+      rgb(143 228 255 / 0.45),
+      rgb(92 214 255 / 0.1)
+    );
+    background-size: 200% 100%;
+    animation: var(--animate-shimmer);
+  }
   @media print {
     /* on paper an AI answer is plain dark text on white, marked by its title and source line */
     .ai-panel {
@@ -364,6 +419,165 @@
     .ai-panel::before,
     .ai-panel::after {
       display: none;
+    }
+  }
+}
+
+/*
+ * The signed-out landing (features/landing/Landing.tsx): navy in both themes, so it uses brand, night, night-2 and
+ * on-navy. Its motion: the opening mark drawing in, the pipeline's sweep, the closing words rising in, and the page
+ * snapping part by part. Each stops under reduced motion.
+ */
+@layer components {
+  html.landing-on,
+  html.landing-on body {
+    background: var(--color-night);
+  }
+  /* part by part on a wide, tall screen; free scrolling on small screens and under reduced motion */
+  @media (min-width: 1100px) and (min-height: 641px) and (prefers-reduced-motion: no-preference) {
+    html.landing-on {
+      scroll-snap-type: y mandatory;
+      scroll-padding-top: 4rem;
+    }
+    .landing-part {
+      scroll-snap-align: start;
+      scroll-snap-stop: always;
+      height: calc(100dvh - 4rem);
+      overflow: hidden;
+    }
+  }
+
+  /* a faint grid behind the hero */
+  .landing-grid::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image:
+      linear-gradient(color-mix(in srgb, var(--color-accent-teal) 5%, transparent) 1px, transparent 1px),
+      linear-gradient(90deg, color-mix(in srgb, var(--color-accent-teal) 5%, transparent) 1px, transparent 1px);
+    background-size: 32px 32px;
+  }
+  .landing-grid > * {
+    position: relative;
+  }
+
+  /* the opening: the mark draws in line by line, the coral short line last */
+  .landing-intro {
+    transition:
+      opacity 0.6s ease,
+      transform 0.7s cubic-bezier(0.7, 0, 0.3, 1);
+  }
+  .landing-intro[data-closing] {
+    opacity: 0;
+    transform: translateY(-30px);
+    pointer-events: none;
+  }
+  .landing-intro-mark rect {
+    transform-box: fill-box;
+    transform-origin: left center;
+    transform: scaleX(0);
+    animation: landing-grow 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+  }
+  .landing-intro-mark rect.v {
+    transform-origin: center top;
+    transform: scaleY(0);
+    animation-name: landing-grow-y;
+  }
+  .landing-fade-up {
+    opacity: 0;
+    animation: landing-fade-up 0.6s ease forwards;
+  }
+
+  /* How it works: a light sweeping along the pipeline, each step's badge lighting in turn */
+  .landing-pipe::after {
+    content: "";
+    position: absolute;
+    left: 24px;
+    right: 24px;
+    top: 23px;
+    height: 4px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, transparent, var(--color-accent-teal), var(--color-accent-coral), transparent)
+      no-repeat;
+    background-size: 200px 4px;
+    animation: landing-sweep 4.8s linear infinite;
+  }
+  .landing-badge {
+    animation: landing-badge 4.8s ease-in-out infinite;
+  }
+
+  .landing-blink {
+    animation: landing-blink 1.8s ease-in-out infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .landing-intro-mark rect {
+      transform: none;
+      animation: none;
+    }
+    .landing-fade-up {
+      opacity: 1;
+      animation: none;
+    }
+    .landing-pipe::after,
+    .landing-badge,
+    .landing-blink {
+      animation: none !important;
+    }
+  }
+
+  @keyframes landing-grow {
+    to {
+      transform: scaleX(1);
+    }
+  }
+  @keyframes landing-grow-y {
+    to {
+      transform: scaleY(1);
+    }
+  }
+  @keyframes landing-fade-up {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes landing-sweep {
+    from {
+      background-position: -200px 0;
+    }
+    to {
+      background-position: calc(100% + 200px) 0;
+    }
+  }
+  @keyframes landing-badge {
+    0%,
+    26%,
+    100% {
+      background: var(--color-night-2);
+      color: var(--color-accent-teal);
+      transform: none;
+    }
+    8%,
+    18% {
+      background: var(--color-accent-teal);
+      color: var(--color-night);
+      transform: scale(1.08);
+    }
+  }
+  @keyframes tour-progress {
+    from {
+      transform: scaleX(0);
+    }
+  }
+  @keyframes landing-blink {
+    50% {
+      opacity: 0.35;
     }
   }
 }
