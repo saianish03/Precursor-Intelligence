@@ -46,4 +46,35 @@ describe("pages on recorded data", () => {
     expect(within(first).getByText("−16.5 pts")).toBeInTheDocument()
     expect(screen.getByText(/19 of 49 states are more than 5 points off after shrinkage/)).toBeInTheDocument()
   })
+
+  it("the home page leads with the month's totals, and every sign-in button opens the dashboard", async () => {
+    renderAt("/home")
+    const figures = await screen.findByRole("region", { name: "Key figures" })
+    expect(await within(figures).findByText("nursing homes scored, Nov 2026")).toBeInTheDocument()
+    expect(figures).toHaveTextContent("14,681")
+    expect(screen.getAllByRole("button", { name: "Open dashboard" }).length).toBeGreaterThan(0)
+    expect(screen.queryByRole("button", { name: /^Sign in$|Request access/ })).not.toBeInTheDocument()
+  })
+
+  it("the watchlist starts empty and offers this month's 5 riskiest homes", async () => {
+    renderAt("/watchlist")
+    expect(await screen.findByText("Your watchlist is empty")).toBeInTheDocument()
+    expect(await screen.findByRole("button", { name: "Add this month's 5 riskiest homes" })).toBeEnabled()
+    localStorage.clear()
+  })
+
+  it("AI agents lists the four agents in production", async () => {
+    renderAt("/agents")
+    const table = await screen.findByRole("table", { name: "The AI agents in production" })
+    expect(within(table).getAllByRole("row")).toHaveLength(5)
+  })
+
+  it("methodology says what the score is, what it is not, and where its data comes from", async () => {
+    renderAt("/method")
+    for (const name of ["What the score is", "What the score is not", "Data sources"]) {
+      expect(await screen.findByRole("region", { name })).toBeInTheDocument()
+    }
+    expect(screen.getByText(/It is not a prediction of an insurance claim\./)).toBeInTheDocument()
+  })
 })
+
