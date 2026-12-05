@@ -257,6 +257,16 @@ stay in Cloud Logging (30 days by default).
 - **A day's estimate that looks wrong:** compare the counter's `cost_usd` with the summed `llm_call` lines. The counter
   adds a run's cost after the run, and a failed add is only logged ("a run's cost ... couldn't be added to the
   counter"), so the logs are the fuller record.
+- **Where the alerts go** (`infra/terraform/envs/prod/observability.tf`: the fallback rate, the daily spend and any
+  other alert there): the notification channels in the repository variable `ALERT_NOTIFICATION_CHANNELS`, which
+  `terraform.yml` passes to Terraform. Unset, an alert only opens an incident in the console. To send them to the team:
+  ```bash
+  gcloud components install beta     # once
+  gcloud beta monitoring channels create --type=email --display-name="Precursor team" \
+    --channel-labels=email_address=<team email>          # prints the channel's name: projects/.../notificationChannels/<id>
+  gh variable set ALERT_NOTIFICATION_CHANNELS --body '["projects/precursor-intel-mlops/notificationChannels/<id>"]'
+  ```
+  The next Terraform apply on `dev` attaches it (re-run the last Terraform run on `dev`, or merge any `infra/` change).
 
 ## 7. Troubleshooting
 | Symptom | Cause | Do |

@@ -34,7 +34,7 @@ variable "fallback_alert_min_runs" {
 }
 
 variable "alert_notification_channels" {
-  description = "Notification channel IDs (projects/<p>/notificationChannels/<id>) for the agents' alerts. Empty: an alert opens an incident in the console and notifies no one. Channels are made by hand, since email addresses stay out of this repository."
+  description = "Notification channel IDs (projects/<p>/notificationChannels/<id>) for the agents' alerts, from the repository variable ALERT_NOTIFICATION_CHANNELS (terraform.yml). Empty: an alert opens an incident in the console and notifies no one. Channels are made by hand, since email addresses stay out of this repository."
   type        = list(string)
   default     = []
 }

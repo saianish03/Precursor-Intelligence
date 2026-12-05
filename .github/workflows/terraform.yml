@@ -34,6 +34,10 @@ env:
   TF_IN_AUTOMATION: "true"
   TF_WORKING_DIR: infra/terraform/envs/prod
   WIF_PROVIDER: projects/852874974077/locations/global/workloadIdentityPools/github/providers/github-repo
+  # Where the alerts in observability.tf go: the repository variable ALERT_NOTIFICATION_CHANNELS, a JSON list of
+  # notification channel IDs (projects/<p>/notificationChannels/<id>). The channels are made by hand, since they hold
+  # email addresses (docs/runbooks/agents.md, section 6). Unset: [], and an alert notifies no one.
+  TF_VAR_alert_notification_channels: ${{ vars.ALERT_NOTIFICATION_CHANNELS || '[]' }}
 
 jobs:
   plan:
