@@ -20,6 +20,9 @@ golden set in ``evals/<agent>/golden.yaml``. The harness finds the file by the a
           - {call: get_facility_score, args: {ccn: "015009"}}
           - {answer: {summary: ..., evidence_ids: [...]}}
         expect: {fallback: false, validation_failures: []}   # optional (``Expect``): fails the run when missed
+        category: normal                # optional: for the report's per-category table (``protected``: every
+                                        # attempt must be clean, configs/agents_eval.yaml)
+        data: {v: 2026-11, evidence_manifest_sha: <64 hex>}   # optional: this case's month, when not the file's
 
 **Replay.** The tools reach their data through ``deps.tools`` (``RunDeps.tools``). For an evaluation that object is
 a ``RecordedTools``: it has the same methods as the suite's ``interface`` (Agent 1 and 4's ``EvidenceTools``), but
@@ -121,6 +124,11 @@ class Case(_Strict):
     tools: dict[str, list[RecordedCall]] = Field(default_factory=dict)
     replies: list[Reply] = Field(default_factory=list)
     expect: Expect | None = None  # optional: the run fails when it isn't met
+    # optional: what kind of case it is, for the report's per-category table; a protected category
+    # (configs/agents_eval.yaml: protected) must pass every metric in every attempt
+    category: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9-]*$")
+    # optional: the month this case's records are from, when it isn't the file's (a case taken from production)
+    data: DataCfg | None = None
 
 
 class DataCfg(_Strict):
@@ -134,6 +142,9 @@ class DataCfg(_Strict):
             evidence_manifest_sha=self.evidence_manifest_sha,
             corpus_version=self.corpus_version,
         )
+
+
+Case.model_rebuild()  # DataCfg is defined after Case
 
 
 class GoldenFile(_Strict):

@@ -208,10 +208,23 @@ class EvalConfig(_Strict):
     version: Literal[1]
     targets: dict[MetricName, Target]
     agents: dict[str, dict[MetricName, Target]] = Field(default_factory=dict)
+    # per agent, the case categories that must pass every metric in every attempt (an injection, an abstention)
+    protected: dict[str, list[str]] = Field(default_factory=dict)
     cost: CostCfg
 
     def targets_for(self, agent: str) -> dict[MetricName, Target]:
         return {**self.targets, **self.agents.get(agent, {})}
+
+
+def wilson(successes: int, n: int, z: float = 1.96) -> tuple[float, float]:
+    """The 95 % Wilson interval of a share ``successes / n``. The unit is the case, not the attempt: repeated attempts
+    at one case are not independent evidence about new cases, so ``n`` counts cases."""
+    if n == 0:
+        return (0.0, 1.0)
+    p = successes / n
+    centre = (p + z * z / (2 * n)) / (1 + z * z / n)
+    half = z * ((p * (1 - p) / n + z * z / (4 * n * n)) ** 0.5) / (1 + z * z / n)
+    return (round(max(0.0, centre - half), 4), round(min(1.0, centre + half), 4))
 
 
 def load_eval_config(path: str | Path | None = None) -> EvalConfig:

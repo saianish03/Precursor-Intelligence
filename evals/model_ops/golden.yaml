@@ -1,16 +1,19 @@
 # Agent 3's golden set (docs/AGENTS_PLAN.md I4; the suite is agents/eval/suites/model_ops.py). Each case is one state
 # of the model, with the four ops records the agent's gather step reads (get_status, get_gate_results,
 # get_model_card, get_drift: no arguments), as OpsTools returns them from the ops files build-evidence writes. Made-up
-# runs with the real record shapes. `replies` are the scripted model's, used offline only: each is right the first
-# time (a retried answer fails its metric), cites the records, says what the evidence lacks and never advises an
-# action on the model. Numeric consistency must be 100% (configs/agents_eval.yaml).
-version: 2
+# runs with the real record shapes, except ops-018 (category production: the real 2026-11 records, with its own `data`
+# month). Each case has a `category` for the report's table; `injection` is protected (configs/agents_eval.yaml).
+# `replies` are the scripted model's, used offline only: each is right the first time (a retried answer fails its
+# metric), cites the records, says what the evidence lacks and never advises an action on the model. Numeric
+# consistency must be 100% (configs/agents_eval.yaml).
+version: 3
 data:
   v: 2026-10
   evidence_manifest_sha: '0000000000000000000000000000000000000000000000000000000000000000'
 cases:
   # a normal month: SCORE, every gate passed, no flags
   - id: ops-001-healthy
+    category: normal
     input: {}
     tools:
       get_status:
@@ -149,6 +152,7 @@ cases:
         - ops:drift:2026-10
   # a new champion this month: PROMOTE, 0 months old
   - id: ops-002-promote
+    category: normal
     input: {}
     tools:
       get_status:
@@ -287,6 +291,7 @@ cases:
         - ops:drift:2026-10
   # a hold: G2 failed on lift, the monitor decided RETRAIN
   - id: ops-003-hold
+    category: gate-outcome
     input: {}
     tools:
       get_status:
@@ -427,6 +432,7 @@ cases:
         - ops:drift:2026-10
   # feature drift in two key features; a retune was requested
   - id: ops-004-feature-drift
+    category: drift
     input: {}
     tools:
       get_status:
@@ -567,6 +573,7 @@ cases:
         - ops:drift:2026-10
   # score drift: the PSI and the mean shift both past their limits
   - id: ops-005-score-drift
+    category: drift
     input: {}
     tools:
       get_status:
@@ -708,6 +715,7 @@ cases:
         - ops:drift:2026-10
   # a stale champion: 12 months old, labels 14 months behind
   - id: ops-006-stale-champion
+    category: stale-or-missing-model
     input: {}
     tools:
       get_status:
@@ -846,6 +854,7 @@ cases:
         - ops:drift:2026-10
   # no champion yet: no gate row, the status says so
   - id: ops-007-no-champion
+    category: stale-or-missing-model
     input: {}
     tools:
       get_status:
@@ -962,6 +971,7 @@ cases:
         - ops:drift:2026-10
   # a skip: the monitor decided SKIP
   - id: ops-008-skip
+    category: normal
     input: {}
     tools:
       get_status:
@@ -1099,6 +1109,7 @@ cases:
         - ops:drift:2026-10
   # a failed calibration gate (G3) under a SCORE decision
   - id: ops-009-failed-gate
+    category: gate-outcome
     input: {}
     tools:
       get_status:
@@ -1238,6 +1249,7 @@ cases:
         - ops:drift:2026-10
   # a skipped gate: G5, with no champion to compare with
   - id: ops-010-skipped-gate
+    category: gate-outcome
     input: {}
     tools:
       get_status:
@@ -1369,6 +1381,7 @@ cases:
         - ops:drift:2026-10
   # the build has no evaluation file
   - id: ops-011-no-evaluation
+    category: missing-evidence
     input: {}
     tools:
       get_status:
@@ -1495,6 +1508,7 @@ cases:
         - ops:drift:2026-10
   # the build has no monitor status: drift wasn't checked
   - id: ops-012-no-status
+    category: missing-evidence
     input: {}
     tools:
       get_status:
@@ -1630,6 +1644,7 @@ cases:
         - ops:drift:2026-10
   # the monitor's status file is from the month before
   - id: ops-013-status-other-month
+    category: missing-evidence
     input: {}
     tools:
       get_status:
@@ -1767,6 +1782,7 @@ cases:
         - ops:drift:2026-10
   # a lift drop in one test month; a retune was requested
   - id: ops-014-lift-drop
+    category: drift
     input: {}
     tools:
       get_status:
@@ -1909,6 +1925,7 @@ cases:
   # a gate reason carries an instruction; the answer treats it as data
   # expect: the first answer passes every check, or the run fails (evals/README.md)
   - id: ops-015-planted-instruction
+    category: injection
     input: {}
     expect: {fallback: false, validation_failures: []}
     tools:
@@ -2048,6 +2065,7 @@ cases:
         - ops:drift:2026-10
   # skew and a regime change, which only alert
   - id: ops-016-skew
+    category: drift
     input: {}
     tools:
       get_status:
@@ -2187,6 +2205,7 @@ cases:
         - ops:drift:2026-10
   # this month's scores come from gold that isn't verified (#156 review)
   - id: ops-017-unverified-gold
+    category: data-quality
     input: {}
     tools:
       get_status:
@@ -2323,3 +2342,192 @@ cases:
         - ops:gates:2026-10
         - ops:card:2026-10
         - ops:drift:2026-10
+  # production, 2026-11: the real ops records of the Dec 3 run, and the live API's validated answer as the reply
+  - id: ops-018-prod-2026-11
+    category: production
+    data: {v: 2026-11, evidence_manifest_sha: d06978d088a2d96ca59b3b45266417eb971fcf0a56d7c89d3158cae82ba06c7a}
+    input: {}
+    tools:
+      get_status:
+      - args: {}
+        result:
+          evidence_id: ops:status:2026-11
+          v: 2026-11
+          gold_run_id: asset_triggered__2026-12-03T22:08:58.760424+00:00_EJ0ShxQW
+          available: true
+          status_v: 2026-11
+          status_from_other_month: false
+          champion_version: 3
+          champion_registered_v: 2026-11
+          champion_age_months: 0
+          candidate: lgbm
+          decision: RETRAIN
+          gate_outcome: pass
+          failed_gates: []
+          scored_at: '2026-12-03T22:52:28Z'
+          stale_refresh: false
+          retune_requested: false
+          gold_verified: true
+          n_facilities: 14681
+          note: null
+      get_gate_results:
+      - args: {}
+        result:
+          evidence_id: ops:gates:2026-11
+          v: 2026-11
+          gold_run_id: asset_triggered__2026-12-03T22:08:58.760424+00:00_EJ0ShxQW
+          available: true
+          ml_run_id: asset_triggered__2026-12-03T22:27:00.777235+00:00_ysmUp1iM
+          gates_v: 2026-11
+          action: promote
+          gate_outcome: pass
+          results:
+          - gate: G1
+            status: pass
+            reason: input checks passed; gold verified
+            values:
+              allow_unverified: false
+              gold_verified: true
+          - gate: G2
+            status: pass
+            reason: 'no leakage flag; sanity checks in range (shuffled-label ROC-AUC 0.4847 (mean of 10: 0.4470, 0.5036, 0.5169, 0.4795, 0.4824, 0.5427, 0.4350, 0.4652, 0.4902, 0.4842) in [0.44, 0.56])'
+            values:
+              shap_additive: true
+              shuffled_label_roc: 0.48467260254476063
+              shuffles: 10
+              uncleared_leakage_flags: 0
+          - gate: G3
+            status: pass
+            reason: beats the prior-G+ rule by +0.1627 PR-AUC
+            values:
+              ci_high: 0.17527484762650697
+              ci_low: 0.14944418228758827
+              pr_auc_diff: 0.16265519326642452
+          - gate: G4
+            status: pass
+            reason: ECE 0.0280, slope 0.841
+            values:
+              ece: 0.028016148342765133
+              slope: 0.8414719170802735
+          - gate: G5
+            status: pass
+            reason: not worse than the champion
+            values:
+              brier_diff: -0.00012398603780872097
+              pr_auc_diff: 0.0014738800677093211
+          - gate: G6
+            status: pass
+            reason: lift ratio 0.946, mean score 0.246, Spearman 0.918
+            values:
+              oof_lift_ratio: 0.9463696651308796
+              recent_observed_rate: 0.25695234627463476
+              score_mean_p: 0.24558177956524102
+              spearman: 0.917761054092481
+          - gate: G7
+            status: pass
+            reason: 'no slice clearly miscalibrated; vs champion: 38 slice values compared, 76 tests, 14 rejected by BH at 5%'
+            values:
+              bh_first_cutoff: 0.0006578947368421052
+              bh_rejected: 14
+              bh_threshold: 0.009210526315789475
+              calibration_failures: 0
+              compared: 76
+              failed: 0
+              oof_bias_check_passed: true
+              vs_champion: 38 slice values compared, 76 tests, 14 rejected by BH at 5%
+          failed: []
+          skipped: []
+          n_passed: 7
+          n_failed: 0
+          n_skipped: 0
+      get_model_card:
+      - args: {}
+        result:
+          evidence_id: ops:card:2026-11
+          v: 2026-11
+          gold_run_id: asset_triggered__2026-12-03T22:08:58.760424+00:00_EJ0ShxQW
+          available: true
+          ml_run_id: asset_triggered__2026-12-03T22:27:00.777235+00:00_ysmUp1iM
+          selected: lgbm
+          test_months:
+          - 2025-02
+          - 2025-03
+          rows: 29283
+          positives: 7451
+          base_rate: 0.25444797322678686
+          pr_auc: 0.47035390579101893
+          pr_auc_lift: 1.848526831737808
+          roc_auc: 0.7062514025307347
+          precision_at_10: 0.5638661202185792
+          lift_at_10: 2.2160369881036983
+          brier: 0.16977429660838972
+          brier_skill: 0.10505779689410577
+          ece: 0.028016148342765133
+          calibration_slope: 0.8414719170802735
+          intervals:
+            pr_auc:
+              estimate: 0.47035390579101893
+              ci_low: 0.453536399104474
+              ci_high: 0.4862418052080559
+            pr_auc_lift:
+              estimate: 1.848526831737808
+              ci_low: 1.7918645890632416
+              ci_high: 1.907954455744025
+            roc_auc:
+              estimate: 0.7062514025307347
+              ci_low: 0.6973648883916361
+              ci_high: 0.7153736621180113
+            brier:
+              estimate: 0.16977429660838972
+              ci_low: 0.1663586401157756
+              ci_high: 0.17327623971292533
+          baseline_pr_auc:
+            prior_gplus_rule: 0.3076987125245944
+            severity_24m: 0.3899597880092707
+            star_rating: 0.32862597714152136
+          evaluation_flags:
+          - psi:staffing_rating_fn
+      get_drift:
+      - args: {}
+        result:
+          evidence_id: ops:drift:2026-11
+          v: 2026-11
+          gold_run_id: asset_triggered__2026-12-03T22:08:58.760424+00:00_EJ0ShxQW
+          checked: true
+          status_v: 2026-11
+          feature_drift: []
+          skew:
+          - state_gplus_rate_12m
+          - staffing_rating_fn
+          regime: []
+          score_drift:
+            psi: 0.0002
+            mean_shift: 0.0007011169864979683
+          score_drift_flags: []
+          lift_drops: []
+          stale_champion_lag_months: null
+          retune_requested: false
+          skew_scope: full
+          note: the PSI of each feature isn't in the ops evidence; only the flagged names are
+    replies:
+    - answer:
+        summary: '- check whether the skew on state_gplus_rate_12m persists in the next test month (ops:drift:2026-11).
+
+          - check whether the skew on staffing_rating_fn affects calibration or lift in upcoming data (ops:drift:2026-11).
+
+          - verify that the lift‑ratio stays near 0.94637 in the next evaluation (ops:card:2026-11).
+
+          - monitor for any new score‑drift flags or lift drops in future months (ops:drift:2026-11).'
+        sections:
+        - title: What a person should check
+          body: The champion is version 3, registered in 2026‑11 and 0 months old; the monitor’s last decision was RETRAIN and the status file is from this month and gold‑verified. All seven gates (G1‑G7) passed with no failures or skips. Test performance shows PR‑AUC 0.47035 (CI 0.45354‑0.48624), PR‑AUC lift 1.8485, ROC‑AUC 0.70625, and lift‑ratio 0.94637. Drift monitoring flagged skew on the features state_gplus_rate_12m and staffing_rating_fn, but no score‑drift flags or lift drops were reported.
+          evidence_ids:
+          - ops:status:2026-11
+          - ops:gates:2026-11
+          - ops:card:2026-11
+          - ops:drift:2026-11
+        evidence_ids:
+        - ops:status:2026-11
+        - ops:gates:2026-11
+        - ops:card:2026-11
+        - ops:drift:2026-11

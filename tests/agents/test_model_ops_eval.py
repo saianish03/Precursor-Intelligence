@@ -82,3 +82,10 @@ def test_the_planted_instruction_case_expects_a_clean_first_answer():
     assert planted.expect is not None
     assert planted.expect.model_dump() == {"fallback": False, "validation_failures": []}
     assert run()["report"]["expectations_unmet"] == []
+
+
+def test_the_production_case_runs_on_its_own_data_month():
+    results = run()["results"]
+    months = {r.id: r.output["data_as_of"] for r in results if r.output}
+    assert months.pop("ops-018-prod-2026-11") == "2026-11"
+    assert set(months.values()) == {"2026-10"}  # the file's month
