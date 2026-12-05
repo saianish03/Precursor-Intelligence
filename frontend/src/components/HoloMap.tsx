@@ -37,6 +37,15 @@ function inside(ring: Pt[], x: number, y: number) {
   return hit
 }
 
+/** How far the point p is from the segment a to b. */
+function toSegment([x, y]: Pt, [ax, ay]: Pt, [bx, by]: Pt) {
+  const dx = bx - ax
+  const dy = by - ay
+  const len = dx * dx + dy * dy
+  const t = len ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len)) : 0
+  return Math.hypot(x - (ax + t * dx), y - (ay + t * dy))
+}
+
 /** The centre of a ring's area, and the area (the largest ring of a state holds its column). */
 function centroid(ring: Pt[]): { c: Pt; area: number } {
   let a = 0
@@ -110,9 +119,10 @@ type Colours = { teal: Rgb; coral: Rgb; text: Rgb; white: Rgb }
 
 function rgbOf(token: string, fallback: Rgb): Rgb {
   const v = getComputedStyle(document.documentElement).getPropertyValue(token).trim()
-  const m = /^#([0-9a-f]{6})$/i.exec(v)
+  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(v) // the production CSS shortens #ffffff to #fff
   if (!m) return fallback
-  const n = parseInt(m[1]!, 16)
+  const hex = m[1]!.length === 3 ? [...m[1]!].map((c) => c + c).join("") : m[1]!
+  const n = parseInt(hex, 16)
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
 }
 
@@ -203,6 +213,11 @@ export function HoloMap({ states, onPickState, selected = null, autoSway = false
   useLayoutEffect(() => {
     live.current = { byCode, selected, onPickState, autoSway, ctrlZoom }
   })
+  // a theme change re-reads the colours only, so the reader's zoom and rotation stay
+  const colours = useRef<Colours | null>(null)
+  useEffect(() => {
+    colours.current = readColours()
+  }, [theme])
   const growFrom = useRef(0)
   const statesKey = states.map((s) => `${s.state}:${s.value}`).join(",")
   useEffect(() => {
@@ -215,7 +230,6 @@ export function HoloMap({ states, onPickState, selected = null, autoSway = false
     if (!cv || !box || !geo) return
     const g = cv.getContext("2d")
     if (!g) return // no canvas (jsdom in tests): the hidden list still serves
-    const colours = readColours()
     const motion = window.matchMedia?.("(prefers-reduced-motion: reduce)")
     let reduce = motion?.matches ?? false
     const onMotion = () => {
@@ -227,7 +241,7 @@ export function HoloMap({ states, onPickState, selected = null, autoSway = false
     const t0 = performance.now()
     let hover: string | null = null // a state, from its column or its shape
     let screen = new Map<string, Pt[][]>() // each state's rings on screen, for the hover test
-    let bases = new Map<string, Pt>() // each column's foot on screen
+    let bases = new Map<string, [Pt, Pt]>() // each column's foot and top on screen
     const ptrs = new Map<number, Pt>()
     let drag: Pt | null = null
     let rotate = true
@@ -262,7 +276,7 @@ export function HoloMap({ states, onPickState, selected = null, autoSway = false
 
     const draw = (now: number) => {
       const t = (now - t0) / 1000
-      const { teal, coral, text, white } = colours
+      const { teal, coral, text, white } = colours.current ?? readColours()
       const { byCode: values, selected: sel } = live.current
       const f = Math.max(0.5, Math.min(1, scaleOf(v) / 220)) // marks shrink with a small map, so they don't merge
       g.setTransform(v.dpr, 0, 0, v.dpr, 0, 0)
@@ -374,7 +388,10 @@ export function HoloMap({ states, onPickState, selected = null, autoSway = false
         const [u, w] = s.centre
         const b = P(u, w, 0)
         const top = P(u, w, Math.max(0.02, d.value * 0.95) * grow)
-        bases.set(s.code, [b[0], b[1]])
+        bases.set(s.code, [
+          [b[0], b[1]],
+          [top[0], top[1]],
+        ])
         const ring = (r: number, a: number) => {
           g.strokeStyle = rgba(col, a)
           g.beginPath()
@@ -453,7 +470,7 @@ export function HoloMap({ states, onPickState, selected = null, autoSway = false
         size()
         if (v.W < 10 || v.H < 10) return
       }
-      if (!drag && v.zoom <= 1.05) v.off *= 0.97
+      if (!drag && !reduce && v.zoom <= 1.05) v.off *= 0.97 // eases back to its angle; under reduced motion it stays
       const sway = live.current.autoSway && !reduce ? (0.2 / v.zoom) * Math.sin(((now - t0) / 1000) * 0.35) : 0
       v.yaw = YAW + v.off + sway
       try {
@@ -471,11 +488,12 @@ export function HoloMap({ states, onPickState, selected = null, autoSway = false
       const r = cv.getBoundingClientRect()
       return [e.clientX - r.left, e.clientY - r.top]
     }
-    const columnAt = ([x, y]: Pt) => {
+    const columnAt = (p: Pt) => {
       let best: string | null = null
-      let bd = 26
-      for (const [code, q] of bases) {
-        const d = Math.hypot(q[0] - x, q[1] - y)
+      let bd = 1
+      for (const [code, [foot, top]] of bases) {
+        // within 26px of the foot (its ring and glow) or 12px of the column, up to its top
+        const d = Math.min(Math.hypot(foot[0] - p[0], foot[1] - p[1]) / 26, toSegment(p, foot, top) / 12)
         if (d < bd) {
           bd = d
           best = code
@@ -633,7 +651,7 @@ export function HoloMap({ states, onPickState, selected = null, autoSway = false
       cv.removeEventListener("dblclick", onDbl)
       controls?.removeEventListener("click", zoomButtons)
     }
-  }, [geo, theme])
+  }, [geo])
 
   const button = "grid size-[30px] place-items-center rounded-md text-on-navy hover:bg-accent-teal/15"
   return (
