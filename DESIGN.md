@@ -294,11 +294,11 @@ The signed-out pages use larger display sizes for their headlines (up to about 4
 From 768px the shell is a 248px sticky rail and the content column; below it the rail becomes a top bar with a menu
 button. The top bar holds the freshness line, the search box, the "Recorded data" pill in fixture mode, the theme
 switch, the user's initials and Sign out. Pages use a 12-column grid with 18px gaps: 8/4 and 6/6 on Overview, 7/5 on
-Model health. The facility page is a header panel, then, from 1280px, two columns (evidence on the left, the briefs
-and "About this score" in a 400px column on the right); below that it is one column, the case first. Nothing is sticky.
-Panels have 20px padding; table cells 6px by 8px. A table fits the box it is given, not the window: the citation
-table's Corrected and the penalty table's Record columns show when the table itself is 40rem wide or more, and on a
-phone the AI agents table puts its last two columns under each agent. Nothing scrolls sideways from 390px up.
+Model health. The facility page is a header panel, then two columns from 1280px (evidence on the left, the briefs and
+"About this score" on the right) and one column below that, so the citation table keeps its width; nothing is sticky.
+Panels have 20px padding; table cells 6px by 8px. A table fits the box it is given, not the window: the citation table's
+Corrected and the penalty table's Record columns show when the table itself is 40rem wide or more, and on a phone the
+AI agents table puts its last two columns under each agent. Nothing scrolls sideways from 390px up.
 
 ## Elevation and depth
 

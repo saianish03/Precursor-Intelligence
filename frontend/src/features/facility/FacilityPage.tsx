@@ -123,8 +123,7 @@ function Profile({ p }: { p: Schemas["FacilityProfile"] }) {
       </header>
 
       {/* reading order (phones and paper): the case, the evidence, then the AI's brief of it. On wide screens the
-          case and the brief head the right column. Two columns from xl: at lg the rail leaves the left one 246px, too
-          narrow for the citation and penalty tables */}
+          case and the brief head the right column */}
       <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_400px] xl:grid-rows-[auto_auto_1fr]">
         <CaseBrief p={p} className="xl:col-start-2 xl:row-start-1" />
         <div className="grid min-w-0 content-start gap-8 xl:col-start-1 xl:row-span-3 xl:row-start-1">
