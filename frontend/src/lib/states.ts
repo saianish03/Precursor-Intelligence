@@ -13,3 +13,14 @@ const STATES: Record<string, string> = {
 
 /** "IL" as "Illinois"; an unknown code stays as it is. */
 export const stateName = (code: string) => STATES[code] ?? code
+
+const CODES: Record<string, string> = Object.fromEntries(Object.entries(STATES).map(([code, name]) => [name, code]))
+
+/** "Illinois" as "IL"; undefined for a name that isn't a state or territory here. */
+export const stateCode = (name: string): string | undefined => CODES[name]
+
+// Alaska, Hawaii and the territories sit outside the contiguous map: no column, though their rows stay in the tables.
+const OFF_MAP = new Set(["AK", "HI", "PR", "GU", "VI", "AS", "MP"])
+
+/** Whether the risk map draws the state: the 48 contiguous states and DC. */
+export const onMap = (code: string) => code in STATES && !OFF_MAP.has(code)
