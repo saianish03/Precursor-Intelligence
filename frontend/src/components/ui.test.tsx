@@ -14,7 +14,10 @@ describe("the shared pieces", () => {
     expect(within(panel).getByText("highest probability first")).toBeInTheDocument()
     expect(within(panel).getByRole("button", { name: "Search" })).toBeInTheDocument()
     expect(panel).toHaveClass("animate-rise")
-    expect(panel.style.animationDelay).toBe("120ms")
+    // the stagger applies only when motion is allowed: under reduced motion a panel shows at once, not after its delay
+    expect(panel.style.animationDelay).toBe("")
+    expect(panel.style.getPropertyValue("--rise-delay")).toBe("120ms")
+    expect(panel).toHaveClass("motion-safe:[animation-delay:var(--rise-delay)]")
   })
 
   it("a panel without a title has no header", () => {

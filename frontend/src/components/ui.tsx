@@ -1,4 +1,4 @@
-import { createContext, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react"
+import { createContext, useEffect, useEffectEvent, useRef, useState, type CSSProperties, type ReactNode } from "react"
 import { flushSync } from "react-dom"
 import { useRecord } from "@/components/evidence"
 import { cn, decileLabel, fmtPct, isHarm } from "@/lib/format"
@@ -171,7 +171,11 @@ export const td = "border-b border-rule-soft px-2 py-2 align-top"
 const card =
   "min-w-0 scroll-mt-20 rounded-panel border border-rule-soft bg-paper shadow-panel transition-[border-color,box-shadow] duration-200 hover:border-transparent hover:[background:linear-gradient(var(--color-paper),var(--color-paper))_padding-box,linear-gradient(120deg,var(--color-accent-teal),var(--color-accent-coral),var(--color-accent-amber))_border-box]"
 
-/** A panel of the page. `i` is its place on the page: it rises in 60ms after the one before it. */
+/**
+ * A panel of the page. `i` is its place on the page: it rises in 60ms after the one before it. The delay applies only
+ * when motion is allowed: reduced motion shortens the animation but not its delay, and the rise's backwards fill would
+ * hold the panel invisible for all of it.
+ */
 export function Panel({
   title,
   sub,
@@ -193,8 +197,8 @@ export function Panel({
     <section
       id={id}
       aria-label={title}
-      className={cn(card, "animate-rise", className)}
-      style={i ? { animationDelay: `${i * 60}ms` } : undefined}
+      className={cn(card, "animate-rise motion-safe:[animation-delay:var(--rise-delay)]", className)}
+      style={i ? ({ "--rise-delay": `${i * 60}ms` } as CSSProperties) : undefined}
     >
       {title && (
         <header className="flex flex-wrap items-start justify-between gap-3 border-b border-rule-soft px-5 pt-4 pb-3">
@@ -289,7 +293,7 @@ export function Kpi({
   tone: keyof typeof KPI_LINE
 }) {
   return (
-    <div className={cn(card, "relative animate-rise overflow-hidden p-5 nth-2:[animation-delay:60ms] nth-3:[animation-delay:120ms] nth-4:[animation-delay:180ms]")}>
+    <div className={cn(card, "relative animate-rise overflow-hidden p-5 motion-safe:nth-2:[animation-delay:60ms] motion-safe:nth-3:[animation-delay:120ms] motion-safe:nth-4:[animation-delay:180ms]")}>
       <span aria-hidden className={cn("absolute inset-x-0 top-0 h-[3px] bg-linear-90", KPI_LINE[tone])} />
       <p className="text-sm font-semibold text-muted">{label}</p>
       <p

@@ -60,6 +60,18 @@ describe("the top bar", () => {
     expect(router.state.location.search).toBe("?q=mattoon")
   })
 
+  it("on Facilities, keeps the page's filters and book and starts from the first page", async () => {
+    const user = userEvent.setup()
+    const { router } = renderAt("/facilities?state=IL&ccns=145584,145427,145337&offset=50")
+    await user.type(await screen.findByRole("searchbox", { name: "Search name, city or CCN" }), "mattoon{Enter}")
+    const params = new URLSearchParams(router.state.location.search)
+    expect(router.state.location.pathname).toBe("/facilities")
+    expect(params.get("state")).toBe("IL")
+    expect(params.get("ccns")).toBe("145584,145427,145337")
+    expect(params.get("q")).toBe("mattoon")
+    expect(params.has("offset")).toBe(false)
+  })
+
   it("focuses the search on / and on Ctrl+K", async () => {
     const user = userEvent.setup()
     renderAt("/model")

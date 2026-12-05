@@ -56,7 +56,7 @@ export function Shell() {
       <a href="#main" className="sr-only z-30 bg-paper p-2 focus:not-sr-only focus:fixed focus:top-2 focus:left-2">
         Skip to content
       </a>
-      <div className="flex flex-col bg-navy text-rail-text md:sticky md:top-0 md:h-dvh print:hidden">
+      <div className="flex flex-col bg-navy text-rail-text md:sticky md:top-0 md:h-dvh md:overflow-y-auto print:hidden">
         <div className="flex items-center justify-between px-5 py-4 md:block md:pt-5 md:pb-4">
           <Link to="/" className="rounded-sm">
             <Wordmark />
@@ -202,9 +202,13 @@ function Freshness() {
   )
 }
 
-/** Opens Facilities on what was typed. "/" and Ctrl+K (Cmd+K) reach it from anywhere. */
+/**
+ * Opens Facilities on what was typed. "/" and Ctrl+K (Cmd+K) reach it from anywhere. On Facilities it keeps the page's
+ * filters and book, as the page's own box does, and goes back to the first page.
+ */
 function FacilitySearch() {
   const navigate = useNavigate()
+  const { pathname, search } = useLocation()
   const box = useRef<HTMLInputElement>(null)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -223,7 +227,11 @@ function FacilitySearch() {
       onSubmit={(e) => {
         e.preventDefault()
         const q = box.current?.value.trim()
-        if (q) navigate(`/facilities?${new URLSearchParams({ q })}`)
+        if (!q) return
+        const params = new URLSearchParams(pathname === "/facilities" ? search : "")
+        params.set("q", q)
+        params.delete("offset")
+        navigate(`/facilities?${params}`)
       }}
       className="flex min-w-0 flex-1 items-center gap-2 rounded-md border border-rule bg-paper px-2.5 py-1.5 focus-within:border-link sm:w-56 sm:flex-none lg:w-72"
     >
