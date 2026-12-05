@@ -4,7 +4,7 @@ import profile145427 from "../../../fixtures/facility/145427.json"
 import profile145584 from "../../../fixtures/facility/145584.json"
 import profile445331 from "../../../fixtures/facility/445331.json"
 import { api } from "@/api/client"
-import { recordDomId as recId } from "@/components/evidence"
+import { recordDomId as recId, shortId } from "@/components/evidence"
 import { renderAt } from "@/test/render"
 
 /** The strip's mark for one survey date, by the start of its label ("May 29, 2026: …"). */
@@ -53,7 +53,7 @@ describe("facility profile on recorded data", () => {
     spy.mockRestore()
   })
 
-  it("shows a marked citation that the G to L filter hides, and says why it's there", async () => {
+  it("unticks the G to L filter to show a marked citation it hides", async () => {
     // 145584's survey of 2026-07-07 has no G to L citation: its worst is D.
     const user = userEvent.setup()
     renderAt("/facilities/145584")
@@ -61,7 +61,7 @@ describe("facility profile on recorded data", () => {
     await user.click(await screen.findByLabelText("Only G to L citations"))
     await user.click(await stripMark("Jul 7, 2026"))
     expect(document.getElementById(recId(d.evidence_id))).toHaveAttribute("data-marked", "true")
-    expect(screen.getByText("The marked citation is shown although it isn't G to L.")).toBeInTheDocument()
+    expect(screen.getByLabelText("Only G to L citations")).not.toBeChecked()
   })
 
   it("announces a mark, and Escape clears it and returns focus to what made it", async () => {
@@ -179,7 +179,8 @@ describe("facility profile on recorded data", () => {
     renderAt("/facilities/145584")
     const first = profile145584.citations[0]!
     const table = await screen.findByRole("table", { name: /Citations in the last 36 months/ })
-    await user.click(within(table).getByRole("button", { name: first.evidence_id }))
+    // the chip shows the ID without its kind and CCN (both chips, phone and wide, are in the DOM here)
+    await user.click(within(table).getAllByRole("button", { name: shortId(first.evidence_id) })[0]!)
     expect(document.getElementById(recId(first.evidence_id))).toHaveAttribute("data-marked", "true")
   })
 

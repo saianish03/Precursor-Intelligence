@@ -2,6 +2,7 @@
 # origin. One Cloud Run service, `precursor-api` (docs/adr/0001-ui-hosting-and-auth.md; AGENTS_PLAN L3, L7).
 #
 #   docker build -f docker/backend.Dockerfile --build-arg PI_GIT_SHA=$(git rev-parse HEAD) \
+#     --build-arg PI_GIT_DIRTY=$(test -z "$(git status --porcelain)" && echo false || echo true) \
 #     --build-arg VITE_GOOGLE_CLIENT_ID=<client id> -t precursor-api:<tag> .
 #   docker run --rm -p 8080:8080 -e PI_API_OAUTH_CLIENT_ID=<client id> -e PI_API_EMAIL_ALLOWLIST=<emails> \
 #     precursor-api:<tag>                                   # then http://localhost:8080/api/v1/health
@@ -67,10 +68,14 @@ RUN useradd --create-home --uid 10001 api
 USER api
 
 ARG PI_GIT_SHA
+ARG PI_GIT_DIRTY=""
 RUN test -n "$PI_GIT_SHA" || { echo 'build with --build-arg PI_GIT_SHA=$(git rev-parse HEAD)' >&2; exit 1; }
-ENV PI_GIT_SHA=${PI_GIT_SHA}
+RUN case "$PI_GIT_DIRTY" in true|false|"") ;; *) echo "PI_GIT_DIRTY must be true, false or empty" >&2; exit 1;; esac
+ENV PI_GIT_SHA=${PI_GIT_SHA} \
+    PI_GIT_DIRTY=${PI_GIT_DIRTY}
 LABEL org.opencontainers.image.source=https://github.com/saianish03/Precursor-Intelligence \
-      org.opencontainers.image.revision=${PI_GIT_SHA}
+      org.opencontainers.image.revision=${PI_GIT_SHA} \
+      io.precursor.git-dirty=${PI_GIT_DIRTY}
 
 # Cloud Run sets PORT (8080 unless configured otherwise): `sh -c` reads it at start-up, and `exec` makes uvicorn
 # PID 1, so it gets Cloud Run's SIGTERM and shuts down cleanly. backend/app/main.py's `app` is a factory (K1),

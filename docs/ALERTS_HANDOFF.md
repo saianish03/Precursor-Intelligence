@@ -65,10 +65,10 @@ Details, sizes and fixes are in `AIRFLOW_PIPELINE.md` §9.
 
 | # | Problem | Status | Owner | Ticket 2? |
 |---|---|---|---|---|
-| 1 | The image did not pass the commit to gold (`PI_GIT_COMMIT`), so every container-built gold manifest had `git_commit: null` | **Fixed** in the Airflow PR; the manifest now records the full SHA | — | no |
+| 1 | The image did not pass the commit to gold (then `PI_GIT_COMMIT`, now `PI_GIT_SHA`), so every container-built gold manifest had `git_commit: null` | **Fixed** in the Airflow PR; the manifest now records the full SHA | — | no |
 | 2 | **Gold's peak memory:** about 2.1 GB on 237k rows (measured); ≈ 5 GB on the full archive's ≈ 590k rows (scaled). Too tight for an 8 GB VM with a 6g task limit. T25 (2026-11-20) measured more: the full-archive gold (775,400 rows × 148 columns) was OOM-killed at 10.46 GB under the old 10g limit, so the VM is now an e2-highmem-4 (32 GB, 20g limit; spec §14 #26), and the fix is needed only to go back to 16 GB | Open, low: gold-side fix (§9.1) | gold | alert on exit 137 |
 | 3 | Every run re-publishes gold, even unchanged; `gold/_staging/run=<id>/` and old object versions are never deleted (≈ 10 GB more per month on GCS) | Lifecycle **done** (2026-11-29): staged runs deleted after 30 days; old versions outside the scratch and staging prefixes kept on purpose (recovery). Open: skip-unchanged publish (§9.2) | gold + Terraform | no |
-| 4 | Gold manifest commit: the build arg defaulted to `"unknown"`; no dirty flag | **Default fixed:** the build fails without `PI_GIT_SHA`. The dirty flag is still open (§9.3) | image + gold | no |
+| 4 | Gold manifest commit: the build arg defaulted to `"unknown"`; no dirty flag | **Fixed:** the build fails without `PI_GIT_SHA`; the dirty flag is the `PI_GIT_DIRTY` build arg (P2-22 of #28, §9.3) | image + gold | no |
 | 5 | Out-of-memory kills (exit 137) are retried twice | **Fixed** (ticket 2): no-retry, and the alert names it (§9.4) | operator | **yes** |
 | 6 | No `execution_timeout` on `build_gold`: a hung run holds the lock | **Fixed:** `build_gold` 2 h (ticket 2); every other task 60 min and the run 8 h (L5, 2026-11-21; §9.4) | DAG | **yes** |
 | 7 | A failed `release_lock` leaves the run green (teardowns don't set the run state) | By design; **alert built** (ticket 2: `release_lock`'s own callback) | alerts | **yes** |
@@ -76,7 +76,7 @@ Details, sizes and fixes are in `AIRFLOW_PIPELINE.md` §9.
 | 9 | Error anomalies `no_vintage` / `download_*` don't fail the run | By design; **alert built** (ticket 2: `check_anomalies` → `alert_anomalies`) | alerts | **yes** |
 | 10 | `check_release` not built: the DAG runs daily and rebuilds gold each time, and "partial release stuck" can't be detected | **Fixed** 2026-11-07: `cms_nh_release_check` starts the pipeline only on READY / RESUME / CHANGED, and alerts once on a stuck partial release | pipeline | done |
 | 11 | Not run on GCP yet: the VM (T19) and its deploy script (T20, which emails its own failures through `infra/vm/pi-alert`) exist, but no pipeline run has happened there; the GCS path with credentials from the VM's metadata server is untested end to end (T23) | **Done** 2026-11-20/21: T23's smoke test and T25's full backfill ran on the VM as `sa-pipeline` (`runbooks/airflow-local.md` §8.4, §8.5) | infra | no |
-| 12 | Two variables carry the commit (`PI_GIT_SHA` for ingestion, `PI_GIT_COMMIT` for gold) | Open, cosmetic | image | no |
+| 12 | Two variables carried the commit (`PI_GIT_SHA` for ingestion, `PI_GIT_COMMIT` for gold) | **Fixed** (P2-22 of #28): `PI_GIT_SHA` only | image | no |
 
 ## 5. Definition of done (from the ticket)
 - **Forced cases:** a forced failure (run G) and a forced error anomaly each produce **one** alert.

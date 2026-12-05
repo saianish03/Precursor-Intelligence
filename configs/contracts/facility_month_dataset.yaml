@@ -1,0 +1,163 @@
+# Contract for gold/facility_month_dataset (docs/GOLD_DATASET_CONTRACT.md), in the validate baseline format
+# (validation/schema.py: TableSchema). Written by hand from the code, not inferred: the columns are gold's
+# KEY_COLUMNS (gold/verify.py), every feature in configs/feature_registry.yaml with its dtype, and y_/status_/split_
+# for every label in configs/labels.yaml, exactly what the spec §11 gate's columns_match_registry requires.
+# Not yet in configs/validation.yaml: the dataset is stored as t=YYYY-MM partitions plus one merged file, which
+# TableReader's gold layout (gold/<table>/part-0.parquet) does not read. tests/gold/test_dataset_contract.py
+# checks it against the registry, labels.yaml, the spine and labels contracts and the toy world's gold.
+# Every feature is nullable: assemble() left-joins each family onto the spine (gold/dataset.py), and a home with
+# no row in a source at t has no value. Ranges and allowed lists only where the code closes the domain (`# hand`).
+table: facility_month_dataset
+layer: gold
+inferred_from: {}  # hand: not inferred; see the header
+unique: [ccn, t]  # hand: one row per facility and month t (gold/dataset.py KEYS; gold/verify.py keys_unique)
+rules: [y_null_iff_unlabelled, y_matches_status, score_iff_immature]  # hand: gold/labels.py, gold/splits.py
+columns:
+  ccn: {dtype: String, nullable: false, pattern: '^[0-9A-Z]{6}$'}  # hand: as configs/contracts/spine.yaml
+  t: {dtype: String, nullable: false, pattern: '^\d{4}-(0[1-9]|1[0-2])$'}  # hand: as configs/contracts/spine.yaml
+  cutoff_date: {dtype: Date, nullable: false}  # hand: as configs/contracts/spine.yaml
+  days_since_last_std: {dtype: Float64, nullable: true, min: 0.0}  # hand: events are read only on or before cutoff_date
+  days_to_std_due: {dtype: Float64, nullable: true}
+  std_overdue: {dtype: Boolean, nullable: true}
+  n_std_36m: {dtype: Int64, nullable: true, min: 0}  # hand: a count (fill_zero when none found)
+  n_complaint_surveys_cited_12m: {dtype: Int64, nullable: true, min: 0}  # hand: a count (fill_zero when none found)
+  n_complaint_surveys_cited_24m: {dtype: Int64, nullable: true, min: 0}  # hand: a count (fill_zero when none found)
+  n_ic_surveys_12m: {dtype: Int64, nullable: true, min: 0}  # hand: a count (fill_zero when none found)
+  days_since_last_complaint_survey_cited: {dtype: Float64, nullable: true, min: 0.0}  # hand: events are read only on or before cutoff_date
+  no_std_on_record: {dtype: Boolean, nullable: true}
+  n_cit_12m: {dtype: Int64, nullable: true, min: 0}  # hand: a count (fill_zero when none found)
+  n_cit_24m: {dtype: Int64, nullable: true, min: 0}  # hand: a count (fill_zero when none found)
+  n_cit_AC_24m: {dtype: Int64, nullable: true, min: 0}  # hand: a count (fill_zero when none found)
+  n_cit_DF_24m: {dtype: Int64, nullable: true, min: 0}  # hand: a count (fill_zero when none found)
+  n_cit_GI_24m: {dtype: Int64, nullable: true, min: 0}  # hand: a count (fill_zero when none found)
+  n_cit_JL_24m: {dtype: Int64, nullable: true, min: 0}  # hand: a count (fill_zero when none found)
+  sev_points_12m: {dtype: Float64, nullable: true}
+  sev_points_24m: {dtype: Float64, nullable: true}
+  sev_points_per_bed_24m: {dtype: Float64, nullable: true}
+  max_sev_last_std: {dtype: Float64, nullable: true}
+  gplus_last_std: {dtype: Boolean, nullable: true}
+  max_sev_prev_std: {dtype: Float64, nullable: true}
+  gplus_prev_std: {dtype: Boolean, nullable: true}
+  n_gplus_surveys_36m: {dtype: Int64, nullable: true, min: 0}  # hand: a count (fill_zero when none found)
+  days_since_last_gplus: {dtype: Float64, nullable: true, min: 0.0}  # hand: events are read only on or before cutoff_date
+  n_complaint_cit_12m: {dtype: Int64, nullable: true, min: 0}  # hand: a count (fill_zero when none found)
+  n_complaint_gplus_24m: {dtype: Int64, nullable: true, min: 0}  # hand: a count (fill_zero when none found)
+  n_ic_cit_24m: {dtype: Int64, nullable: true, min: 0}  # hand: a count (fill_zero when none found)
+  n_cat_abuse_24m: {dtype: Int64, nullable: true, min: 0}  # hand: a count (fill_zero when none found)
+  n_cat_qol_care_24m: {dtype: Int64, nullable: true, min: 0}  # hand: a count (fill_zero when none found)
+  n_cat_assessment_24m: {dtype: Int64, nullable: true, min: 0}  # hand: a count (fill_zero when none found)
+  n_cat_nursing_physician_24m: {dtype: Int64, nullable: true, min: 0}  # hand: a count (fill_zero when none found)
+  n_cat_resident_rights_24m: {dtype: Int64, nullable: true, min: 0}  # hand: a count (fill_zero when none found)
+  n_cat_administration_24m: {dtype: Int64, nullable: true, min: 0}  # hand: a count (fill_zero when none found)
+  n_repeat_tags_last_std: {dtype: Float64, nullable: true}
+  n_uncorrected: {dtype: Int64, nullable: true, min: 0}  # hand: a count (fill_zero when none found)
+  n_fines_24m: {dtype: Int64, nullable: true, min: 0}  # hand: a count (fill_zero when none found)
+  fine_dollars_24m: {dtype: Float64, nullable: true}
+  max_fine_24m: {dtype: Float64, nullable: true}
+  n_denials_24m: {dtype: Int64, nullable: true, min: 0}  # hand: a count (fill_zero when none found)
+  denial_days_24m: {dtype: Float64, nullable: true}
+  any_penalty_36m: {dtype: Boolean, nullable: true}
+  days_since_last_penalty: {dtype: Float64, nullable: true, min: 0.0}  # hand: events are read only on or before cutoff_date
+  certified_beds: {dtype: Float64, nullable: true}
+  occupancy: {dtype: Float64, nullable: true}
+  ownership_group: {dtype: String, nullable: true, allowed: [for_profit, government, non_profit]}  # hand: AS-IS from silver provider_by_vintage.ownership_group
+  provider_type: {dtype: String, nullable: true, allowed: [Medicaid, Medicare, Medicare and Medicaid]}  # hand: AS-IS from silver provider_by_vintage.provider_type
+  state: {dtype: String, nullable: true, pattern: '^[A-Z]{2}$'}  # hand: two-letter state code, as silver
+  resident_family_council: {dtype: String, nullable: true, allowed: [BOTH, FAMILY, NONE, RESIDENT]}  # hand: AS-IS from silver provider_by_vintage.resident_family_council
+  sprinkler_status: {dtype: String, nullable: true, allowed: ['NO', PARTIAL, 'YES']}  # hand: AS-IS from silver provider_by_vintage.sprinkler_status
+  provider_in_hospital: {dtype: Boolean, nullable: true}
+  ccrc: {dtype: Boolean, nullable: true}
+  facility_age_years: {dtype: Float64, nullable: true}
+  sff_status: {dtype: String, nullable: true, allowed: [NONE, SFF, SFF_CANDIDATE]}  # hand: AS-IS from silver provider_by_vintage.special_focus_status
+  abuse_icon: {dtype: Boolean, nullable: true}
+  changed_ownership_12m: {dtype: Boolean, nullable: true}
+  most_recent_inspection_over_2y: {dtype: Boolean, nullable: true}
+  hprd_aide: {dtype: Float64, nullable: true}
+  hprd_lpn: {dtype: Float64, nullable: true}
+  hprd_rn: {dtype: Float64, nullable: true}
+  hprd_total: {dtype: Float64, nullable: true}
+  hprd_weekend_total: {dtype: Float64, nullable: true}
+  hprd_weekend_rn: {dtype: Float64, nullable: true}
+  hprd_pt: {dtype: Float64, nullable: true}
+  adj_hprd_rn: {dtype: Float64, nullable: true}
+  adj_hprd_total: {dtype: Float64, nullable: true}
+  rn_share: {dtype: Float64, nullable: true}
+  weekend_gap: {dtype: Float64, nullable: true}
+  turnover_total: {dtype: Float64, nullable: true}
+  turnover_rn: {dtype: Float64, nullable: true}
+  admin_departures: {dtype: Float64, nullable: true}
+  turnover_total_fn: {dtype: String, nullable: true, allowed: [insufficient_data, many_days_without_rn, measure_not_validated, missing_not_submitted, new_facility, no_staffing_data, none, not_yet_confirmed, rating_not_validated, sff_not_rated, staffing_criteria_not_met, staffing_not_validated, staffing_rating_downgraded, too_few_residents, turnover_criteria_not_met, turnover_invalid_min_points]}  # hand: features.yaml footnote_reasons, or none (gold/features/common.py footnote_reason)
+  turnover_rn_fn: {dtype: String, nullable: true, allowed: [insufficient_data, many_days_without_rn, measure_not_validated, missing_not_submitted, new_facility, no_staffing_data, none, not_yet_confirmed, rating_not_validated, sff_not_rated, staffing_criteria_not_met, staffing_not_validated, staffing_rating_downgraded, too_few_residents, turnover_criteria_not_met, turnover_invalid_min_points]}  # hand: features.yaml footnote_reasons, or none (gold/features/common.py footnote_reason)
+  admin_departures_fn: {dtype: String, nullable: true, allowed: [insufficient_data, many_days_without_rn, measure_not_validated, missing_not_submitted, new_facility, no_staffing_data, none, not_yet_confirmed, rating_not_validated, sff_not_rated, staffing_criteria_not_met, staffing_not_validated, staffing_rating_downgraded, too_few_residents, turnover_criteria_not_met, turnover_invalid_min_points]}  # hand: features.yaml footnote_reasons, or none (gold/features/common.py footnote_reason)
+  reported_staffing_fn: {dtype: String, nullable: true, allowed: [insufficient_data, many_days_without_rn, measure_not_validated, missing_not_submitted, new_facility, no_staffing_data, none, not_yet_confirmed, rating_not_validated, sff_not_rated, staffing_criteria_not_met, staffing_not_validated, staffing_rating_downgraded, too_few_residents, turnover_criteria_not_met, turnover_invalid_min_points]}  # hand: features.yaml footnote_reasons, or none (gold/features/common.py footnote_reason)
+  pt_staffing_fn: {dtype: String, nullable: true, allowed: [insufficient_data, many_days_without_rn, measure_not_validated, missing_not_submitted, new_facility, no_staffing_data, none, not_yet_confirmed, rating_not_validated, sff_not_rated, staffing_criteria_not_met, staffing_not_validated, staffing_rating_downgraded, too_few_residents, turnover_criteria_not_met, turnover_invalid_min_points]}  # hand: features.yaml footnote_reasons, or none (gold/features/common.py footnote_reason)
+  staffing_rating_fn: {dtype: String, nullable: true, allowed: [insufficient_data, many_days_without_rn, measure_not_validated, missing_not_submitted, new_facility, no_staffing_data, none, not_yet_confirmed, rating_not_validated, sff_not_rated, staffing_criteria_not_met, staffing_not_validated, staffing_rating_downgraded, too_few_residents, turnover_criteria_not_met, turnover_invalid_min_points]}  # hand: features.yaml footnote_reasons, or none (gold/features/common.py footnote_reason)
+  qm_rating_fn: {dtype: String, nullable: true, allowed: [insufficient_data, many_days_without_rn, measure_not_validated, missing_not_submitted, new_facility, no_staffing_data, none, not_yet_confirmed, rating_not_validated, sff_not_rated, staffing_criteria_not_met, staffing_not_validated, staffing_rating_downgraded, too_few_residents, turnover_criteria_not_met, turnover_invalid_min_points]}  # hand: features.yaml footnote_reasons, or none (gold/features/common.py footnote_reason)
+  avg_residents_per_day_fn: {dtype: String, nullable: true, allowed: [insufficient_data, many_days_without_rn, measure_not_validated, missing_not_submitted, new_facility, no_staffing_data, none, not_yet_confirmed, rating_not_validated, sff_not_rated, staffing_criteria_not_met, staffing_not_validated, staffing_rating_downgraded, too_few_residents, turnover_criteria_not_met, turnover_invalid_min_points]}  # hand: features.yaml footnote_reasons, or none (gold/features/common.py footnote_reason)
+  health_inspection_rating_fn: {dtype: String, nullable: true, allowed: [insufficient_data, many_days_without_rn, measure_not_validated, missing_not_submitted, new_facility, no_staffing_data, none, not_yet_confirmed, rating_not_validated, sff_not_rated, staffing_criteria_not_met, staffing_not_validated, staffing_rating_downgraded, too_few_residents, turnover_criteria_not_met, turnover_invalid_min_points]}  # hand: features.yaml footnote_reasons, or none (gold/features/common.py footnote_reason)
+  overall_rating_fn: {dtype: String, nullable: true, allowed: [insufficient_data, many_days_without_rn, measure_not_validated, missing_not_submitted, new_facility, no_staffing_data, none, not_yet_confirmed, rating_not_validated, sff_not_rated, staffing_criteria_not_met, staffing_not_validated, staffing_rating_downgraded, too_few_residents, turnover_criteria_not_met, turnover_invalid_min_points]}  # hand: features.yaml footnote_reasons, or none (gold/features/common.py footnote_reason)
+  staffing_rating: {dtype: Float64, nullable: true, min: 1.0, max: 5.0}  # hand: CMS star rating, as AS-IS from silver
+  qm_rating: {dtype: Float64, nullable: true, min: 1.0, max: 5.0}  # hand: CMS star rating, as AS-IS from silver
+  health_inspection_rating: {dtype: Float64, nullable: true, min: 1.0, max: 5.0}  # hand: CMS star rating, as AS-IS from silver
+  overall_rating: {dtype: Float64, nullable: true, min: 1.0, max: 5.0}  # hand: CMS star rating, as AS-IS from silver
+  chain_id: {dtype: String, nullable: true}
+  d6_hprd_total: {dtype: Float64, nullable: true}
+  d6_hprd_rn: {dtype: Float64, nullable: true}
+  d12_hprd_total: {dtype: Float64, nullable: true}
+  d12_turnover_total: {dtype: Float64, nullable: true}
+  qm_ls_adl_decline: {dtype: Float64, nullable: true}
+  qm_ls_adl_decline_fn: {dtype: String, nullable: true, allowed: [insufficient_data, many_days_without_rn, measure_not_validated, missing_not_submitted, new_facility, no_staffing_data, none, not_yet_confirmed, rating_not_validated, sff_not_rated, staffing_criteria_not_met, staffing_not_validated, staffing_rating_downgraded, too_few_residents, turnover_criteria_not_met, turnover_invalid_min_points]}  # hand: features.yaml footnote_reasons, or none (gold/features/common.py footnote_reason)
+  qm_ls_antianxiety: {dtype: Float64, nullable: true}
+  qm_ls_antianxiety_fn: {dtype: String, nullable: true, allowed: [insufficient_data, many_days_without_rn, measure_not_validated, missing_not_submitted, new_facility, no_staffing_data, none, not_yet_confirmed, rating_not_validated, sff_not_rated, staffing_criteria_not_met, staffing_not_validated, staffing_rating_downgraded, too_few_residents, turnover_criteria_not_met, turnover_invalid_min_points]}  # hand: features.yaml footnote_reasons, or none (gold/features/common.py footnote_reason)
+  qm_ls_antipsychotic: {dtype: Float64, nullable: true}
+  qm_ls_antipsychotic_fn: {dtype: String, nullable: true, allowed: [insufficient_data, many_days_without_rn, measure_not_validated, missing_not_submitted, new_facility, no_staffing_data, none, not_yet_confirmed, rating_not_validated, sff_not_rated, staffing_criteria_not_met, staffing_not_validated, staffing_rating_downgraded, too_few_residents, turnover_criteria_not_met, turnover_invalid_min_points]}  # hand: features.yaml footnote_reasons, or none (gold/features/common.py footnote_reason)
+  d6_qm_ls_antipsychotic: {dtype: Float64, nullable: true}
+  qm_ls_catheter: {dtype: Float64, nullable: true}
+  qm_ls_catheter_fn: {dtype: String, nullable: true, allowed: [insufficient_data, many_days_without_rn, measure_not_validated, missing_not_submitted, new_facility, no_staffing_data, none, not_yet_confirmed, rating_not_validated, sff_not_rated, staffing_criteria_not_met, staffing_not_validated, staffing_rating_downgraded, too_few_residents, turnover_criteria_not_met, turnover_invalid_min_points]}  # hand: features.yaml footnote_reasons, or none (gold/features/common.py footnote_reason)
+  qm_ls_depressive: {dtype: Float64, nullable: true}
+  qm_ls_depressive_fn: {dtype: String, nullable: true, allowed: [insufficient_data, many_days_without_rn, measure_not_validated, missing_not_submitted, new_facility, no_staffing_data, none, not_yet_confirmed, rating_not_validated, sff_not_rated, staffing_criteria_not_met, staffing_not_validated, staffing_rating_downgraded, too_few_residents, turnover_criteria_not_met, turnover_invalid_min_points]}  # hand: features.yaml footnote_reasons, or none (gold/features/common.py footnote_reason)
+  qm_ls_ed_per_1000: {dtype: Float64, nullable: true}
+  qm_ls_ed_per_1000_fn: {dtype: String, nullable: true, allowed: [insufficient_data, many_days_without_rn, measure_not_validated, missing_not_submitted, new_facility, no_staffing_data, none, not_yet_confirmed, rating_not_validated, sff_not_rated, staffing_criteria_not_met, staffing_not_validated, staffing_rating_downgraded, too_few_residents, turnover_criteria_not_met, turnover_invalid_min_points]}  # hand: features.yaml footnote_reasons, or none (gold/features/common.py footnote_reason)
+  qm_ls_falls_major_injury: {dtype: Float64, nullable: true}
+  qm_ls_falls_major_injury_fn: {dtype: String, nullable: true, allowed: [insufficient_data, many_days_without_rn, measure_not_validated, missing_not_submitted, new_facility, no_staffing_data, none, not_yet_confirmed, rating_not_validated, sff_not_rated, staffing_criteria_not_met, staffing_not_validated, staffing_rating_downgraded, too_few_residents, turnover_criteria_not_met, turnover_invalid_min_points]}  # hand: features.yaml footnote_reasons, or none (gold/features/common.py footnote_reason)
+  d6_qm_ls_falls_major_injury: {dtype: Float64, nullable: true}
+  qm_ls_hosp_per_1000: {dtype: Float64, nullable: true}
+  qm_ls_hosp_per_1000_fn: {dtype: String, nullable: true, allowed: [insufficient_data, many_days_without_rn, measure_not_validated, missing_not_submitted, new_facility, no_staffing_data, none, not_yet_confirmed, rating_not_validated, sff_not_rated, staffing_criteria_not_met, staffing_not_validated, staffing_rating_downgraded, too_few_residents, turnover_criteria_not_met, turnover_invalid_min_points]}  # hand: features.yaml footnote_reasons, or none (gold/features/common.py footnote_reason)
+  qm_ls_mobility_decline: {dtype: Float64, nullable: true}
+  qm_ls_mobility_decline_fn: {dtype: String, nullable: true, allowed: [insufficient_data, many_days_without_rn, measure_not_validated, missing_not_submitted, new_facility, no_staffing_data, none, not_yet_confirmed, rating_not_validated, sff_not_rated, staffing_criteria_not_met, staffing_not_validated, staffing_rating_downgraded, too_few_residents, turnover_criteria_not_met, turnover_invalid_min_points]}  # hand: features.yaml footnote_reasons, or none (gold/features/common.py footnote_reason)
+  qm_ls_pressure_ulcer: {dtype: Float64, nullable: true}
+  qm_ls_pressure_ulcer_fn: {dtype: String, nullable: true, allowed: [insufficient_data, many_days_without_rn, measure_not_validated, missing_not_submitted, new_facility, no_staffing_data, none, not_yet_confirmed, rating_not_validated, sff_not_rated, staffing_criteria_not_met, staffing_not_validated, staffing_rating_downgraded, too_few_residents, turnover_criteria_not_met, turnover_invalid_min_points]}  # hand: features.yaml footnote_reasons, or none (gold/features/common.py footnote_reason)
+  d6_qm_ls_pressure_ulcer: {dtype: Float64, nullable: true}
+  qm_ls_restraints: {dtype: Float64, nullable: true}
+  qm_ls_restraints_fn: {dtype: String, nullable: true, allowed: [insufficient_data, many_days_without_rn, measure_not_validated, missing_not_submitted, new_facility, no_staffing_data, none, not_yet_confirmed, rating_not_validated, sff_not_rated, staffing_criteria_not_met, staffing_not_validated, staffing_rating_downgraded, too_few_residents, turnover_criteria_not_met, turnover_invalid_min_points]}  # hand: features.yaml footnote_reasons, or none (gold/features/common.py footnote_reason)
+  qm_ls_uti: {dtype: Float64, nullable: true}
+  qm_ls_uti_fn: {dtype: String, nullable: true, allowed: [insufficient_data, many_days_without_rn, measure_not_validated, missing_not_submitted, new_facility, no_staffing_data, none, not_yet_confirmed, rating_not_validated, sff_not_rated, staffing_criteria_not_met, staffing_not_validated, staffing_rating_downgraded, too_few_residents, turnover_criteria_not_met, turnover_invalid_min_points]}  # hand: features.yaml footnote_reasons, or none (gold/features/common.py footnote_reason)
+  qm_ls_weight_loss: {dtype: Float64, nullable: true}
+  qm_ls_weight_loss_fn: {dtype: String, nullable: true, allowed: [insufficient_data, many_days_without_rn, measure_not_validated, missing_not_submitted, new_facility, no_staffing_data, none, not_yet_confirmed, rating_not_validated, sff_not_rated, staffing_criteria_not_met, staffing_not_validated, staffing_rating_downgraded, too_few_residents, turnover_criteria_not_met, turnover_invalid_min_points]}  # hand: features.yaml footnote_reasons, or none (gold/features/common.py footnote_reason)
+  qm_ss_ed_visit: {dtype: Float64, nullable: true}
+  qm_ss_ed_visit_fn: {dtype: String, nullable: true, allowed: [insufficient_data, many_days_without_rn, measure_not_validated, missing_not_submitted, new_facility, no_staffing_data, none, not_yet_confirmed, rating_not_validated, sff_not_rated, staffing_criteria_not_met, staffing_not_validated, staffing_rating_downgraded, too_few_residents, turnover_criteria_not_met, turnover_invalid_min_points]}  # hand: features.yaml footnote_reasons, or none (gold/features/common.py footnote_reason)
+  qm_ss_new_antipsychotic: {dtype: Float64, nullable: true}
+  qm_ss_new_antipsychotic_fn: {dtype: String, nullable: true, allowed: [insufficient_data, many_days_without_rn, measure_not_validated, missing_not_submitted, new_facility, no_staffing_data, none, not_yet_confirmed, rating_not_validated, sff_not_rated, staffing_criteria_not_met, staffing_not_validated, staffing_rating_downgraded, too_few_residents, turnover_criteria_not_met, turnover_invalid_min_points]}  # hand: features.yaml footnote_reasons, or none (gold/features/common.py footnote_reason)
+  qm_ss_rehosp: {dtype: Float64, nullable: true}
+  qm_ss_rehosp_fn: {dtype: String, nullable: true, allowed: [insufficient_data, many_days_without_rn, measure_not_validated, missing_not_submitted, new_facility, no_staffing_data, none, not_yet_confirmed, rating_not_validated, sff_not_rated, staffing_criteria_not_met, staffing_not_validated, staffing_rating_downgraded, too_few_residents, turnover_criteria_not_met, turnover_invalid_min_points]}  # hand: features.yaml footnote_reasons, or none (gold/features/common.py footnote_reason)
+  d6_qm_ss_rehosp: {dtype: Float64, nullable: true}
+  qm_missing_count: {dtype: Int64, nullable: true, min: 0}  # hand: a count (fill_zero when none found)
+  qm_age_months_mds: {dtype: Float64, nullable: true}
+  qm_age_months_claims: {dtype: Float64, nullable: true}
+  qm_def_post_2025_02: {dtype: Boolean, nullable: true}
+  qm_def_post_2026_02: {dtype: Boolean, nullable: true}
+  state_gplus_rate_12m: {dtype: Float64, nullable: true}
+  state_median_hprd_total: {dtype: Float64, nullable: true}
+  rel_hprd_total: {dtype: Float64, nullable: true}
+  rel_sev_points_24m: {dtype: Float64, nullable: true}
+  era: {dtype: String, nullable: true, allowed: [2025_07_plus, pre_2025_07]}  # hand: gold/features/context.py, features.yaml rating_method_change
+  penalty_regime_2025_10: {dtype: Boolean, nullable: true}
+  y_g12: {dtype: Int8, nullable: true, min: 0, max: 1}  # hand: as configs/contracts/labels.yaml
+  status_g12: {dtype: String, nullable: false, allowed: [positive, negative, censored, immature]}  # hand: as configs/contracts/labels.yaml
+  y_g6: {dtype: Int8, nullable: true, min: 0, max: 1}  # hand: as configs/contracts/labels.yaml
+  status_g6: {dtype: String, nullable: false, allowed: [positive, negative, censored, immature]}  # hand: as configs/contracts/labels.yaml
+  y_pen12: {dtype: Int8, nullable: true, min: 0, max: 1}  # hand: as configs/contracts/labels.yaml
+  status_pen12: {dtype: String, nullable: false, allowed: [positive, negative, censored, immature]}  # hand: as configs/contracts/labels.yaml
+  split_g12: {dtype: String, nullable: false, allowed: [train, calib, purge, test, score]}  # hand: as configs/contracts/labels.yaml
+  split_g6: {dtype: String, nullable: false, allowed: [train, calib, purge, test, score]}  # hand: as configs/contracts/labels.yaml
+  split_pen12: {dtype: String, nullable: false, allowed: [train, calib, purge, test, score]}  # hand: as configs/contracts/labels.yaml

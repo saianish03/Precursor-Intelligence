@@ -123,10 +123,18 @@ def _repo(tmp_path):
     return tmp_path
 
 
-def test_git_state_marks_a_dirty_working_tree(tmp_path, monkeypatch):
-    from precursorintelligence.gold.dataset import GIT_COMMIT_ENV, git_state
+def _no_image_env(monkeypatch):
+    from precursorintelligence.common import build_info
 
-    monkeypatch.delenv(GIT_COMMIT_ENV, raising=False)
+    names = (build_info.GIT_SHA_ENV, build_info.GIT_DIRTY_ENV)
+    for name in names:
+        monkeypatch.delenv(name, raising=False)
+
+
+def test_git_state_marks_a_dirty_working_tree(tmp_path, monkeypatch):
+    from precursorintelligence.gold.dataset import git_state
+
+    _no_image_env(monkeypatch)
     repo = _repo(tmp_path)
     commit, dirty = git_state(repo)
     assert commit and len(commit) == 40 and dirty is False
@@ -141,9 +149,37 @@ def test_git_state_marks_a_dirty_working_tree(tmp_path, monkeypatch):
 
 
 def test_git_state_without_a_checkout(tmp_path, monkeypatch):
-    from precursorintelligence.gold.dataset import GIT_COMMIT_ENV, git_state
+    from precursorintelligence.gold.dataset import git_state
 
-    monkeypatch.delenv(GIT_COMMIT_ENV, raising=False)
+    _no_image_env(monkeypatch)
     assert git_state(tmp_path) == (None, None)
-    monkeypatch.setenv(GIT_COMMIT_ENV, "abc123")  # images: the commit is known, the tree is not
+    monkeypatch.setenv("PI_GIT_SHA", "abc123")  # an image built without PI_GIT_DIRTY: tree unknown
     assert git_state(tmp_path) == ("abc123", None)
+    monkeypatch.setenv("PI_GIT_DIRTY", "false")  # CI/CD: built from a clean checkout
+    assert git_state(tmp_path) == ("abc123", False)
+    monkeypatch.setenv("PI_GIT_DIRTY", "true")  # a laptop build with uncommitted changes
+    assert git_state(tmp_path) == ("abc123", True)
+
+
+def test_git_state_image_env_wins_over_a_checkout(tmp_path, monkeypatch):
+    from precursorintelligence.gold.dataset import git_state
+
+    _no_image_env(monkeypatch)
+    repo = _repo(tmp_path)
+    monkeypatch.setenv("PI_GIT_SHA", "b" * 40)
+    monkeypatch.setenv("PI_GIT_DIRTY", "false")
+    assert git_state(repo) == ("b" * 40, False)
+
+
+@pytest.mark.parametrize(
+    ("raw", "want"),
+    [("true", True), ("false", False), (" TRUE ", True), ("", None), ("maybe", None), (None, None)],
+)
+def test_image_git_dirty(monkeypatch, raw, want):
+    from precursorintelligence.common.build_info import image_git_dirty
+
+    if raw is None:
+        monkeypatch.delenv("PI_GIT_DIRTY", raising=False)
+    else:
+        monkeypatch.setenv("PI_GIT_DIRTY", raw)
+    assert image_git_dirty() is want

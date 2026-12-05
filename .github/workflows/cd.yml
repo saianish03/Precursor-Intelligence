@@ -86,13 +86,13 @@ jobs:
           # No provenance or SBOM attachments: one plain manifest per tag, so the registry's keep-the-5-newest
           # cleanup counts releases, not attachments.
           docker build --provenance=false --sbom=false -f docker/pipeline.Dockerfile \
-            --build-arg PI_GIT_SHA="$GITHUB_SHA" -t "$REGISTRY/pipeline:$GITHUB_SHA" .
+            --build-arg PI_GIT_SHA="$GITHUB_SHA" --build-arg PI_GIT_DIRTY=false -t "$REGISTRY/pipeline:$GITHUB_SHA" .
           docker build --provenance=false --sbom=false -f docker/airflow.Dockerfile \
-            --build-arg PI_GIT_SHA="$GITHUB_SHA" -t "$REGISTRY/airflow:$GITHUB_SHA" .
+            --build-arg PI_GIT_SHA="$GITHUB_SHA" --build-arg PI_GIT_DIRTY=false -t "$REGISTRY/airflow:$GITHUB_SHA" .
           docker build --provenance=false --sbom=false -f docker/mlflow.Dockerfile \
-            --build-arg PI_GIT_SHA="$GITHUB_SHA" -t "$REGISTRY/mlflow:$GITHUB_SHA" .
+            --build-arg PI_GIT_SHA="$GITHUB_SHA" --build-arg PI_GIT_DIRTY=false -t "$REGISTRY/mlflow:$GITHUB_SHA" .
           docker build --provenance=false --sbom=false -f docker/backend.Dockerfile \
-            --build-arg PI_GIT_SHA="$GITHUB_SHA" --build-arg VITE_GOOGLE_CLIENT_ID="$VITE_GOOGLE_CLIENT_ID" \
+            --build-arg PI_GIT_SHA="$GITHUB_SHA" --build-arg PI_GIT_DIRTY=false --build-arg VITE_GOOGLE_CLIENT_ID="$VITE_GOOGLE_CLIENT_ID" \
             -t "$REGISTRY/api:$GITHUB_SHA" .
 
       # The per-image checks of CI's images job (ci.yml), on the exact images about to be pushed, plus the commit label
@@ -109,6 +109,7 @@ jobs:
           docker run --rm "$REGISTRY/pipeline:$GITHUB_SHA" precursor-pipeline --help > /dev/null
           docker run --rm "$REGISTRY/pipeline:$GITHUB_SHA" python -c "import fairlearn, lightgbm, mlflow, optuna, shap, sklearn"
           test "$(docker run --rm "$REGISTRY/pipeline:$GITHUB_SHA" printenv PI_GIT_SHA)" = "$GITHUB_SHA"
+          test "$(docker run --rm "$REGISTRY/pipeline:$GITHUB_SHA" printenv PI_GIT_DIRTY)" = false
           help=$(docker run --rm "$REGISTRY/mlflow:$GITHUB_SHA" mlflow server --help)
           for flag in --allowed-hosts --serve-artifacts --artifacts-destination --workers; do
             grep -q -- "$flag" <<< "$help" || { echo "::error::mlflow server has no $flag"; exit 1; }
@@ -134,6 +135,7 @@ jobs:
           docker run --rm "$api" test -f /app/frontend/dist/index.html
           test "$(docker run --rm "$api" id -u)" = 10001
           test "$(docker run --rm "$api" printenv PI_GIT_SHA)" = "$GITHUB_SHA"
+          test "$(docker run --rm "$api" printenv PI_GIT_DIRTY)" = false
           docker run -d --name api -e PI_API_OAUTH_CLIENT_ID=ci -e PI_API_EMAIL_ALLOWLIST=ci@example.com \
             -p 8080:8080 "$api"
           trap 'docker logs --tail 100 api; docker rm -f api > /dev/null' EXIT

@@ -18,6 +18,7 @@ from typing import Any
 
 import polars as pl
 
+from ..common.build_info import image_git_dirty, image_git_sha
 from .context import Context, utc_now, utc_stamp
 from .inventory import JUNK
 from .layout import OTHER, parse_date
@@ -384,7 +385,8 @@ def write_manifest(ctx: Context, res: ResolveOutput, inv: list[dict[str, Any]]) 
         "run_id": ctx.run_id,
         "written_at": now,
         "env": ctx.settings.env.env,
-        "code_version": os.environ.get("PI_GIT_SHA"),  # set by the image build; null locally
+        "code_version": image_git_sha(),  # PI_GIT_SHA, set by the image build; null locally
+        "code_dirty": image_git_dirty(),  # PI_GIT_DIRTY: built from uncommitted changes; null if unknown
         "sources_config_sha256": hashlib.sha256(ctx.cfg.model_dump_json().encode()).hexdigest(),
         "latest_vintage": res.latest_vintage,
         "counts": {

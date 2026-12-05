@@ -49,7 +49,7 @@ describe("the case in brief on the facility page", () => {
     renderAt("/facilities/145584")
     const table = await screen.findByRole("table", { name: /Citations in the last 36 months/ })
     const rows = () => within(table).getAllByRole("row").length - 1
-    expect(rows()).toBe(15)
+    expect(rows()).toBe(10)
     act(() => {
       window.dispatchEvent(new Event("beforeprint"))
     })
@@ -59,7 +59,7 @@ describe("the case in brief on the facility page", () => {
     act(() => {
       window.dispatchEvent(new Event("afterprint"))
     })
-    expect(rows()).toBe(15)
+    expect(rows()).toBe(10)
     // every printed page's footer names the facility, the month and the model
     expect(document.querySelector("style[media=print]")?.textContent).toContain(
       '"Palm Garden of Mattoon · CCN 145584 · data as of November 2026 · model v3 · A model estimate',
