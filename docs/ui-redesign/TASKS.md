@@ -31,7 +31,7 @@ Update this table in every PR you open: set its status and add its link.
 | 3 | Tanoj | `feat/ui-landing-ai` | Landing, sign-in, the five AI panels, Regulations, AI agents, Methodology | after PR 2 merges | any time | Merged | [#226](https://github.com/saianish03/Precursor-Intelligence/pull/226) |
 | 4 | Nishanth | `feat/ui-watchlist`, then `feat/ui-screens` | 4a: the watchlist (4.3, 4.4); 4b: Overview, Facilities, facility page | after PR 2 merges | any time | Merged | [#225](https://github.com/saianish03/Precursor-Intelligence/pull/225) (4a), [#227](https://github.com/saianish03/Precursor-Intelligence/pull/227) (4b) |
 | 5 | Anish | `feat/ui-map-citations` | Holographic map, citations chart and table, Model health | after PR 2 merges | any time | Merged | [#228](https://github.com/saianish03/Precursor-Intelligence/pull/228) |
-| 6 | Anish | `feat/ui-final-checks` | Final checks across the app | after PRs 3, 4, 5 merge | when its checks pass | Not started | |
+| 6 | Anish | `feat/ui-final-checks` | Final checks across the app | after PRs 3, 4, 5 merge | when its checks pass | In review | [#237](https://github.com/saianish03/Precursor-Intelligence/pull/237) |
 
 PR 2 can be written while PR 1 is open, using the names under [Shared names](#shared-names). It merges second.
 PRs 3, 4 and 5 run at the same time. PR 6 runs last, when nothing else is open, so it may touch any file.
