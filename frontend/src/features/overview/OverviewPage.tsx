@@ -235,7 +235,7 @@ function StateTop({ row, onBack }: { row: StateRow; onBack: () => void }) {
               <span className="font-bold text-accent-coral">{fmtPct(r.p)}</span>
               <SideBar value={r.p} />
               <span className="col-span-2 text-sm">
-                {titleCase(r.city)} · {r.chain_name ? displayName(r.chain_name) : "Independent"}
+                {titleCase(r.city)} · {r.chain_name ? displayName(r.chain_name) : r.chain_id ? `Chain ${r.chain_id}` : "Independent"}
               </span>
             </li>
           ))}
