@@ -434,8 +434,24 @@ def test_with_repeats_a_case_passes_a_metric_only_when_every_attempt_does(monkey
     assert fallback["ci95"] == list(wilson(1, 3))
     assert fallback["attempt_rate"] == pytest.approx(1 / 6, abs=1e-4)
     assert fallback["failing"] == ["demo-001"] and fallback["flaky"] == ["demo-001"]
+    assert fallback["met_at_95"] is False  # <= 5 % can't be shown with 3 cases
+    # a 100 % target never holds at an interval's edge, at any number of cases: left blank
+    assert metric(rep, "citation_validity")["met_at_95"] is None
     assert not rep["passed"]
     assert "× 2 attempts" in markdown(rep)
+
+
+def test_each_attempt_runs_with_its_own_request_id(monkeypatch):
+    ids = []
+    real = harness.run_agent
+
+    async def spy(*args, **kw):
+        ids.append(kw["request_id"])
+        return await real(*args, **kw)
+
+    monkeypatch.setattr(harness, "run_agent", spy)
+    run(repeats=2)
+    assert ids[:2] == ["eval-demo-001-1", "eval-demo-001-2"] and len(set(ids)) == 6
 
 
 def test_a_protected_category_fails_the_run_when_any_of_its_cases_isnt_clean():
@@ -452,6 +468,15 @@ def test_a_protected_category_fails_the_run_when_any_of_its_cases_isnt_clean():
     assert "Protected cases not clean (each fails the run): demo-001" in markdown(rep)
     # in a category that isn't protected, the same case is only counted
     assert build_report(SUITE, results, facts, targets)["passed"]
+
+
+def test_a_protected_category_that_no_case_has_fails_the_run():
+    # a typo in configs/agents_eval.yaml, or a case that lost its category, would otherwise protect nothing
+    results, facts = run()
+    targets = load_eval_config().targets_for("demo")
+    rep = build_report(SUITE, results, facts, targets, protected=["injection"])
+    assert rep["protected_missing"] == ["injection"] and not rep["passed"]
+    assert "Protected categories that no case has (each fails the run): injection" in markdown(rep)
 
 
 def test_the_command_repeats_each_case_and_reports_the_cost_per_answer_and_the_grader(tmp_path):

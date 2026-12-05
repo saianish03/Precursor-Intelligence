@@ -105,11 +105,13 @@ passes a metric only when every attempt passed it, since attempts at one case sa
 metric the report gives:
 
 - the rate over cases and its 95 % (Wilson) interval: with 18 cases, no failure still allows up to 18 %, so a rate
-  that meets its target can miss it at the interval's edge ("Met at the CI edge");
+  that meets its target can miss it at the interval's edge ("Met at the CI edge"). A 100 % target can't hold at the
+  edge at any number of cases, so that cell is blank for it;
 - the rate over attempts, and the cases whose attempts disagreed (flaky).
 
-It also has a table of each category's clean cases, the cost per model-written answer and per answer right the first
-time (the spend on attempts that fell back included), and `grader`, the version of the checks (the rules digest and
+The report also has a table of each category's clean cases (a protected category that no case has, a typo or a case
+that lost its category, fails the run), the cost per model-written answer and per answer right the first time (the
+spend on attempts that fell back included), and `grader`, the version of the checks (the rules digest and
 the hashes of `guardrails.py` and `metrics.py`). A score moves with the grader as well as the agent, so compare two
 runs only when their grader matches.
 
