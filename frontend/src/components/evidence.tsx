@@ -10,6 +10,7 @@ import {
   useState,
   type ReactNode,
 } from "react"
+import { createPortal } from "react-dom"
 import { useLocation, useNavigate } from "react-router"
 import { cn } from "@/lib/format"
 
@@ -205,8 +206,9 @@ export function EvidenceChip({
 
 export function MarkBar() {
   const { marked, missing, clear } = useEvidenceMark()
-  // The live region stays in the page while empty, so a screen reader announces each mark as it appears.
-  return (
+  // The live region stays in the page while empty, so a screen reader announces each mark as it appears. Drawn into
+  // the body, so a bar asked for inside an AI panel keeps the page's colours, not the panel's.
+  return createPortal(
     <div
       className={cn(
         "fixed right-6 bottom-6 z-20 print:hidden",
@@ -226,6 +228,7 @@ export function MarkBar() {
           <X aria-hidden className="size-3.5" /> Clear
         </button>
       )}
-    </div>
+    </div>,
+    document.body,
   )
 }

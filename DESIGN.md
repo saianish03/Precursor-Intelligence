@@ -348,9 +348,9 @@ agent writes it.
 
 ### Pills, badges and meters
 - **Pills:** small rounded labels for states: risk, watch (amber), low (green), attention.
-- **Rank badge:** a circle with the rank; 1 and 2 coral-to-red with white text, 3 amber with dark text, others grey.
+- **Rank badge:** a circle with the rank; 1 and 2 coral-to-red and 3 amber, all with `night` text (white on coral is only 2.82:1), others grey.
 - **Risk meter:** a thin track under a probability with a fill to the probability on a 0-to-100% scale.
-- **Probability:** the percentage in an orange-to-red gradient, then the risk meter.
+- **Probability:** the percentage in an `attn`-to-`risk` gradient (both 5:1 or more on paper), then the risk meter.
 - **Severity badge:** a bold letter on a 3px tile, risk with on-accent type for G to L, no-harm grey with ink for A to F.
   Its title states the class, so colour is never the only signal.
 - **Data flag:** 600-weight attention type on the attention tint, linking to the evidence behind it.

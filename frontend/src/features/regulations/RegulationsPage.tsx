@@ -2,10 +2,11 @@ import { useMemo, useState } from "react"
 import { useSearchParams } from "react-router"
 import type { Schemas } from "@/api/client"
 import { useEvidenceSearch } from "@/api/queries"
-import { AgentError, AnswerText, Cites, readable, Writing } from "@/components/agent"
+import { AgentError, AnswerFoot, AnswerHeading, AnswerText, Cites, NotePill, readable, Writing } from "@/components/agent"
+import { AiPanel } from "@/components/AiPanel"
 import { EvidenceProvider, MarkBar, useRecord } from "@/components/evidence"
-import { PageTitle, Section } from "@/components/ui"
-import { fmtMonth } from "@/lib/format"
+import { button, PageHead, Panel } from "@/components/ui"
+import { cn, fmtMonth } from "@/lib/format"
 import { passageOf } from "./links"
 
 type Answer = Schemas["EvidenceSearchResponse"]
@@ -41,49 +42,52 @@ export function RegulationsPage() {
   }
   return (
     <>
-      <PageTitle title="Regulations">
-        Ask what the CMS nursing-home requirements say about a question or a claim. The answer quotes CMS's
-        deficiency-tag descriptions word for word, or says they don't answer it.
-      </PageTitle>
-      <form
-        role="search"
-        className="grid max-w-2xl gap-2"
-        onSubmit={(e) => {
-          e.preventDefault()
-          ask(draft)
-        }}
-      >
-        <label className="grid gap-1 text-sm font-semibold">
-          Question or claim
-          <textarea
-            name="q"
-            rows={2}
-            maxLength={MAX}
-            required
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault()
-                e.currentTarget.form?.requestSubmit()
-              }
-            }}
-            className="rounded border border-rule bg-paper px-2.5 py-1.5 font-normal"
-          />
-        </label>
-        <span>
+      <PageHead
+        title="Regulations"
+        sub={
+          <p className="max-w-[760px] text-[0.9375rem]">
+            Ask what the CMS nursing-home requirements say about a question or a claim. The answer quotes CMS's
+            deficiency-tag descriptions word for word, or says they don't answer it.
+          </p>
+        }
+      />
+      <Panel>
+        <form
+          role="search"
+          onSubmit={(e) => {
+            e.preventDefault()
+            ask(draft)
+          }}
+        >
+          <label className="grid gap-1.5 text-sm font-semibold">
+            Question or claim
+            <textarea
+              name="q"
+              rows={2}
+              maxLength={MAX}
+              required
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                // Enter asks; Shift+Enter adds a line
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault()
+                  e.currentTarget.form?.requestSubmit()
+                }
+              }}
+              className="w-full resize-y rounded-lg border border-rule bg-paper px-3 py-2.5 text-base font-normal"
+            />
+          </label>
           <button
             type="submit"
             disabled={search.isFetching}
-            className="rounded border border-navy bg-navy px-3 py-1.5 text-sm font-semibold text-paper disabled:opacity-60"
+            className={cn(button("primary"), "mt-2.5")}
           >
             Search the requirements
           </button>
-        </span>
-      </form>
-      <div className="mt-3 max-w-2xl text-sm">
-        <p className="text-muted">Or try one:</p>
-        <ul className="mt-1 grid gap-1">
+        </form>
+        <p className="mt-3.5 text-muted">Or try one:</p>
+        <ul className="mt-1.5 grid justify-items-start gap-1.5">
           {EXAMPLES.map((q) => (
             <li key={q}>
               <button
@@ -97,9 +101,9 @@ export function RegulationsPage() {
             </li>
           ))}
         </ul>
-      </div>
+      </Panel>
       {asked !== null && (
-        <Section title="Answer" note="AI, quoting the CMS requirements" className="mt-8">
+        <AiPanel title="Answer" source="AI, quoting the CMS requirements" className="mt-[18px] animate-rise">
           {search.isFetching ? (
             <Writing title="Searching the requirements" note="A new search takes up to half a minute." />
           ) : search.error ? (
@@ -107,7 +111,7 @@ export function RegulationsPage() {
           ) : (
             search.data && <Found a={search.data} />
           )}
-        </Section>
+        </AiPanel>
       )}
     </>
   )
@@ -120,56 +124,49 @@ function Found({ a }: { a: Answer }) {
   return (
     <EvidenceProvider records={records}>
       <article>
-        <p className="text-sm text-muted">Asked: “{a.question}”</p>
+        <p>Asked: “{a.question}”</p>
         {a.abstained ? (
-          <div className="mt-3 max-w-prose text-sm">
-            <p className="font-semibold">The requirements don't answer this.</p>
-            {a.abstain_reason && <p className="mt-1">{readable(a.abstain_reason)}</p>}
-            <p className="mt-1 text-muted">
+          <div className="mt-2.5 grid max-w-prose gap-1.5 border-l-[3px] border-accent-amber py-1.5 pl-3.5">
+            <p className="font-bold">The requirements don't answer this.</p>
+            {a.abstain_reason && <p>{readable(a.abstain_reason)}</p>}
+            <p className="text-muted">
               The search answers only what CMS's requirements say. It doesn't predict, price or decide.
             </p>
           </div>
         ) : (
-          <div className="mt-3 grid gap-x-10 gap-y-6 lg:grid-cols-2">
-            <div>
-              <h3 className="mb-1 text-sm font-bold">What CMS says</h3>
-              <ul className="grid gap-3">
+          <div className="mt-3 grid gap-7 lg:grid-cols-2">
+            <div className="min-w-0">
+              <AnswerHeading>What CMS says</AnswerHeading>
+              <ul className="grid gap-4">
                 {quotes.map((q) => (
                   <Quote key={q.evidence_id} q={q} />
                 ))}
               </ul>
             </div>
-            <div>
+            <div className="min-w-0">
+              <AnswerHeading>What it says, in plain words</AnswerHeading>
               {a.fallback ? (
-                <div className="text-sm">
-                  <p className="inline-block rounded-sm bg-attn-tint px-2 py-0.5 font-semibold text-attn">
-                    Built from the search alone
-                  </p>
-                  <p className="mt-1 text-muted">
-                    The AI's reading didn't pass the checks, so these are the closest passages, quoted whole, with no
-                    claims drawn from them.
-                  </p>
-                </div>
+                <p className="text-sm text-muted">
+                  <NotePill>Built from the search alone</NotePill> The AI's reading didn't pass the checks, so these
+                  are the closest passages, quoted whole, with no claims drawn from them.
+                </p>
               ) : (
-                <>
-                  <h3 className="mb-1 text-sm font-bold">What it says, in plain words</h3>
-                  <ul className="grid gap-3">
-                    {claims.map((c) => (
-                      <li key={c.claim}>
-                        <AnswerText text={c.claim} />
-                        <Cites ids={c.evidence_ids} label={passageLabel} />
-                      </li>
-                    ))}
-                  </ul>
-                </>
+                <ul className="grid gap-3">
+                  {claims.map((c) => (
+                    <li key={c.claim}>
+                      <AnswerText text={c.claim} />
+                      <Cites ids={c.evidence_ids} label={passageLabel} />
+                    </li>
+                  ))}
+                </ul>
               )}
             </div>
           </div>
         )}
-        <p className="mt-4 border-t border-rule-soft pt-2 text-sm text-muted">
+        <AnswerFoot>
           {a.caveat}
           {a.data_as_of && ` Tag descriptions as of ${fmtMonth(a.data_as_of)}.`}
-        </p>
+        </AnswerFoot>
       </article>
       <MarkBar />
     </EvidenceProvider>
@@ -181,9 +178,11 @@ function Quote({ q }: { q: Schemas["Quote"] }) {
   const source = month ? `${tag}, wording of ${fmtMonth(month)}` : tag
   const props = useRecord(q.evidence_id, `${source}: ${q.text}`)
   return (
-    <li {...props} className={props.className}>
-      <blockquote className="border-l-2 border-rule pl-3 font-serif text-sm leading-relaxed">{q.text}</blockquote>
-      <p className="mt-0.5 pl-3.5 text-sm text-muted">{source}</p>
+    <li {...props} className={cn("rounded-r border-l-[3px] border-ai-accent py-1 pl-4", props.className)}>
+      <blockquote className="text-[1rem] leading-relaxed">
+        <q>{q.text}</q>
+      </blockquote>
+      <p className="mt-2 font-mono text-xs text-muted">{source}</p>
     </li>
   )
 }

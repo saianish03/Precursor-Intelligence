@@ -105,6 +105,7 @@ export async function fixtureFetch(input: RequestInfo | URL): Promise<Response> 
   const url = new URL(input instanceof Request ? input.url : String(input), "http://fixtures")
   const path = url.pathname
   if (path === "/api/v1/public/summary") return json(publicSummary())
+  if (path === "/api/v1/access-requests") return json({ received: true }, 202)
   if (path === "/api/v1/status") return json(status)
   if (path === "/api/v1/overview") return json(overview)
   if (path === "/api/v1/ops") return json(ops)

@@ -115,8 +115,12 @@ describe("the routes", () => {
 
   it("/home is the landing for a signed-in reader, outside the shell", async () => {
     renderAt("/home")
-    expect(await screen.findByText(/Coming in PR 3/)).toBeInTheDocument()
+    expect(await screen.findByRole("heading", { level: 1, name: /^Every nursing home\./ })).toBeInTheDocument()
     expect(screen.queryByRole("navigation", { name: "Primary" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /Sign in|Request access/ })).not.toBeInTheDocument()
+    // one click back to the app
+    await userEvent.click(screen.getAllByRole("button", { name: "Open dashboard" })[0]!)
+    expect(await screen.findByRole("navigation", { name: "Primary" })).toBeInTheDocument()
   })
 
   it("an unknown path says so and links back", async () => {

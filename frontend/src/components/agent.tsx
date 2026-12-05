@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { ApiError } from "@/api/client"
 import { EvidenceChip, shortId } from "@/components/evidence"
-import { ErrorPanel, Skeleton } from "@/components/states"
+import { ErrorPanel } from "@/components/states"
 import { cn, fmtWait } from "@/lib/format"
 
 /** Citations shown before "n more", everywhere a list of them can run long: one driver can count 19 surveys. */
@@ -11,7 +11,11 @@ export const FIRST_CITED = 3
 export const firstCited = <T,>(items: T[], all: boolean) =>
   all || items.length <= FIRST_CITED + 1 ? items : items.slice(0, FIRST_CITED)
 
-/** An agent's answer on its way: what is being written, the seconds so far, and a skeleton of the prose. */
+/**
+ * An agent's answer on its way, inside its AiPanel: what is being written (with a blinking cursor), the seconds so far,
+ * and five lines that shimmer in light blue where the prose will be. The cursor and the shimmer stop under reduced
+ * motion (styles/index.css).
+ */
 export function Writing({ title, note }: { title: string; note: string }) {
   const [seconds, setSeconds] = useState(0)
   useEffect(() => {
@@ -19,20 +23,18 @@ export function Writing({ title, note }: { title: string; note: string }) {
     return () => clearInterval(t)
   }, [])
   return (
-    <div className="mt-4">
-      <p role="status" className="text-sm font-semibold">
+    <div className="grid gap-2">
+      <p role="status" className="ai-cursor font-bold text-ink">
         {title}
       </p>
-      <p className="mt-1 text-sm text-muted">
+      <p className="text-sm text-muted">
         {/* not announced: a screen reader would read out every second */}
         <span aria-hidden>{seconds} s. </span>
         {note}
       </p>
-      <div aria-hidden className="mt-3 grid gap-2">
-        {["w-full", "w-11/12", "w-4/5", "w-full", "w-2/3"].map((w, i) => (
-          <Skeleton key={i} className={cn("h-3.5", w)} />
-        ))}
-      </div>
+      {["w-full", "w-[92%]", "w-[85%]", "w-[95%]", "w-[60%]"].map((w, i) => (
+        <span key={i} aria-hidden className={cn("ai-skeleton block", w)} />
+      ))}
     </div>
   )
 }
@@ -54,7 +56,7 @@ export function AgentError({
 }) {
   if (error instanceof ApiError && error.status === 429)
     return (
-      <div role="status" className="mt-4 rounded border border-attn/40 bg-attn-tint p-3 text-sm">
+      <div role="status" className="rounded border border-attn/40 bg-attn-tint p-3 text-sm">
         <p className="font-semibold text-attn">No more AI {answers} today</p>
         <p className="mt-1">
           {error.message}
@@ -63,25 +65,31 @@ export function AgentError({
         </p>
       </div>
     )
+  return <ErrorPanel error={error} what={what} onRetry={onRetry} />
+}
+
+/** A small amber label at the start of a note: "Written by the fixed template", "Not checked." */
+export function NotePill({ children }: { children: ReactNode }) {
   return (
-    <div className="mt-4">
-      <ErrorPanel error={error} what={what} onRetry={onRetry} />
-    </div>
+    <span className="mr-1.5 inline-block rounded-full border border-attn/40 bg-attn-tint px-2 py-px text-[0.71875rem] font-semibold whitespace-nowrap text-attn">
+      {children}
+    </span>
   )
 }
 
 /** Marks an answer the fallback template wrote: a normal state, shown as what it is. */
 export function TemplateNote() {
   return (
-    <div className="mb-3 text-sm">
-      <p className="inline-block rounded-sm bg-attn-tint px-2 py-0.5 font-semibold text-attn">
-        Written by the fixed template
-      </p>
-      <p className="mt-1 text-muted">
-        The AI's answer didn't pass the checks, so this is the template's: the same records in fixed sentences.
-      </p>
-    </div>
+    <p className="mb-2.5 text-sm text-muted">
+      <NotePill>Written by the fixed template</NotePill>{" "}
+      The AI's answer didn't pass the checks, so this is the template's: the same records in fixed sentences.
+    </p>
   )
+}
+
+/** The line under an answer: its caveat, and the month and model it is from. */
+export function AnswerFoot({ children }: { children: ReactNode }) {
+  return <p className="mt-3.5 border-t border-rule-soft pt-2.5 text-[0.78125rem] text-muted">{children}</p>
 }
 
 /** An answer's citations as chips: the first few, and the rest on request. */
@@ -116,9 +124,27 @@ const CITED_IDS = new RegExp(String.raw`\s*[(\[【]\s*${ID}(?:\s*[,;]\s*${ID})*\
  */
 export const readable = (text: string) => text.replace(/\u202F/g, " ").replace(CITED_IDS, "")
 
-/** One paragraph of an agent's prose, its own line breaks kept: an answer can be a list of "- " lines. */
-export function AnswerText({ text, className }: { text: string; className?: string }) {
-  return <p className={cn("font-serif text-sm leading-relaxed whitespace-pre-line", className)}>{readable(text)}</p>
+/**
+ * One paragraph of an agent's prose in Merriweather, its own line breaks kept: an answer can be a list of "- " lines.
+ * `lead` is the answer's summary, a step larger.
+ */
+export function AnswerText({ text, lead, className }: { text: string; lead?: boolean; className?: string }) {
+  return (
+    <p
+      className={cn(
+        "font-serif leading-[1.7] whitespace-pre-line",
+        lead ? "text-[0.96875rem]" : "text-[0.90625rem]",
+        className,
+      )}
+    >
+      {readable(text)}
+    </p>
+  )
+}
+
+/** A section title inside an answer. */
+export function AnswerHeading({ children }: { children: ReactNode }) {
+  return <h3 className="mt-3.5 mb-1.5 text-base font-bold">{children}</h3>
 }
 
 /** An answer's prose in the agent's type: its summary and its sections, each followed by the records it cites. */
@@ -135,12 +161,12 @@ export function Prose({
 }) {
   return (
     <>
-      <AnswerText text={summary} />
+      <AnswerText text={summary} lead />
       <Cites ids={evidenceIds} label={label} />
       {sections.map((s) => (
-        <section key={s.title} className="mt-4">
-          <h3 className="text-sm font-bold">{s.title}</h3>
-          <AnswerText text={s.body} className="mt-1" />
+        <section key={s.title}>
+          <AnswerHeading>{s.title}</AnswerHeading>
+          <AnswerText text={s.body} />
           <Cites ids={s.evidence_ids} label={label} />
         </section>
       ))}

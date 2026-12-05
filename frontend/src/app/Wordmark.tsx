@@ -14,13 +14,16 @@ export function Wordmark() {
   )
 }
 
-/** The register mark alone, in the current colour (decorative: the name beside it is the text). */
-export function LogoMark({ className }: { className?: string }) {
+/**
+ * The register mark alone, in the current colour (decorative: the name beside it is the text). `accent` draws its
+ * short line in coral, as the signed-out pages show it.
+ */
+export function LogoMark({ className, accent }: { className?: string; accent?: boolean }) {
   return (
     <svg viewBox="0 0 45 26" fill="currentColor" aria-hidden className={`h-[26px] w-[45px] shrink-0 ${className ?? ""}`}>
       <rect width="3" height="26" />
       <rect x="7" width="38" height="2" />
-      <rect x="7" y="7" width="13" height="2" />
+      <rect x="7" y="7" width="13" height="2" className={accent ? "fill-accent-coral" : undefined} />
       <rect x="23" y="7" width="22" height="2" />
       <rect x="7" y="14" width="38" height="2" />
       <rect x="7" y="21" width="38" height="2" />
