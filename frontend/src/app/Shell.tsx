@@ -1,19 +1,47 @@
-import { Menu, X } from "lucide-react"
-import { useEffect, useState } from "react"
+import {
+  Activity,
+  BookOpen,
+  Bot,
+  Building2,
+  House,
+  LayoutDashboard,
+  Menu,
+  Moon,
+  Scale,
+  Search,
+  Star,
+  Sun,
+  X,
+  type LucideIcon,
+} from "lucide-react"
+import { useEffect, useRef, useState } from "react"
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router"
 import { useStatus } from "@/api/queries"
 import { Skeleton } from "@/components/states"
+import { Pill } from "@/components/ui"
 import { cn, fmtDate, fmtMonth, modelName } from "@/lib/format"
 import { isShortcut } from "@/lib/keys"
+import { useTheme } from "@/lib/theme"
 import { useSession } from "./auth"
 import { Wordmark } from "./Wordmark"
 
-const NAV = [
-  { to: "/", label: "This month", end: true },
-  { to: "/facilities", label: "Facilities", end: false },
-  { to: "/model", label: "Model health", end: false },
-  { to: "/regulations", label: "Regulations", end: false },
+type Item = { to: string; label: string; icon: LucideIcon; end?: boolean }
+
+// A string is a group label.
+const NAV: (Item | string)[] = [
+  { to: "/home", label: "Home page", icon: House },
+  "Risk",
+  { to: "/", label: "Portfolio overview", icon: LayoutDashboard, end: true },
+  { to: "/facilities", label: "Facilities", icon: Building2 },
+  { to: "/regulations", label: "Regulations", icon: Scale },
+  { to: "/watchlist", label: "Your watchlist", icon: Star },
+  "Trust",
+  { to: "/model", label: "Model health", icon: Activity },
+  { to: "/agents", label: "AI agents", icon: Bot },
+  { to: "/method", label: "Methodology", icon: BookOpen },
 ]
+
+const flagsText = (n: number) => `${n} data flag${n > 1 ? "s" : ""}`
 
 export function Shell() {
   const [open, setOpen] = useState(false)
@@ -23,32 +51,19 @@ export function Shell() {
     setLastPath(pathname)
     setOpen(false)
   }
-  const navigate = useNavigate()
-  // "/" goes to the facility search from any page, as on most search tools.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "/" || !isShortcut(e)) return
-      e.preventDefault()
-      const box = document.querySelector<HTMLInputElement>("input[name=q]")
-      if (box) box.focus()
-      else navigate("/facilities", { state: { focusSearch: true } })
-    }
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
-  }, [navigate])
   return (
-    <div className="min-h-dvh md:grid md:grid-cols-[232px_minmax(0,1fr)] print:block">
+    <div className="min-h-dvh md:grid md:grid-cols-[248px_minmax(0,1fr)] print:block">
       <a href="#main" className="sr-only z-30 bg-paper p-2 focus:not-sr-only focus:fixed focus:top-2 focus:left-2">
         Skip to content
       </a>
-      <aside className="bg-navy text-rail-text md:sticky md:top-0 md:h-dvh print:hidden">
-        <div className="flex items-center justify-between px-5 py-4 md:block md:pt-5 md:pb-6">
+      <div className="flex flex-col bg-navy text-rail-text md:sticky md:top-0 md:h-dvh print:hidden">
+        <div className="flex items-center justify-between px-5 py-4 md:block md:pt-5 md:pb-4">
           <Link to="/" className="rounded-sm">
             <Wordmark />
           </Link>
           <button
             type="button"
-            className="rounded p-2 text-paper md:hidden"
+            className="rounded p-2 text-on-navy md:hidden"
             aria-expanded={open}
             aria-controls="primary-nav"
             onClick={() => setOpen((o) => !o)}
@@ -57,26 +72,34 @@ export function Shell() {
             <span className="sr-only">Menu</span>
           </button>
         </div>
-        <nav id="primary-nav" aria-label="Primary" className={cn("pb-3 md:block", !open && "hidden")}>
-          {NAV.map((n) => (
-            <NavLink
-              key={n.to}
-              to={n.to}
-              end={n.end}
-              className={({ isActive }) =>
-                cn(
-                  "block px-5 py-2.5 font-medium text-rail-text hover:bg-navy-2 hover:text-paper",
-                  isActive && "bg-navy-2 font-semibold text-paper",
-                )
-              }
-            >
-              {n.label}
-            </NavLink>
-          ))}
+        <nav id="primary-nav" aria-label="Primary" className={cn("grid gap-0.5 px-2.5 pb-3 md:grid", !open && "hidden")}>
+          {NAV.map((n) =>
+            typeof n === "string" ? (
+              <p key={n} className="px-2.5 pt-3.5 pb-1.5 font-mono text-[0.625rem] tracking-[0.13em] text-rail-text/70 uppercase">
+                {n}
+              </p>
+            ) : (
+              <NavLink
+                key={n.to}
+                to={n.to}
+                end={n.end}
+                className={({ isActive }) =>
+                  cn(
+                    "flex items-center gap-3 rounded-md px-2.5 py-2 font-medium text-rail-text hover:bg-navy-2 hover:text-on-navy",
+                    isActive && "bg-navy-2 font-semibold text-on-navy shadow-[inset_3px_0_0_var(--color-accent-teal)]",
+                  )
+                }
+              >
+                <n.icon aria-hidden className="size-[18px] shrink-0" />
+                {n.label}
+              </NavLink>
+            ),
+          )}
         </nav>
-      </aside>
+        <RailStatus />
+      </div>
       <div className="min-w-0">
-        <Freshness />
+        <TopBar />
         <main id="main" className="px-4 py-6 md:px-7 print:p-0">
           <Outlet />
         </main>
@@ -85,57 +108,164 @@ export function Shell() {
   )
 }
 
-/** The month and model behind every number on the page, and anything a reader should know before trusting them. */
-function Freshness() {
-  const status = useStatus()
-  const session = useSession()
-  const s = status.data
+/** The model behind every score, at the rail's foot. */
+function RailStatus() {
+  const s = useStatus().data
+  if (!s) return null
   return (
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-1.5 border-b border-rule bg-paper px-4 py-2.5 text-sm text-muted md:px-7">
-      {s ? (
-        <>
-          <span>
-            Scores for <b className="font-semibold text-ink">{fmtMonth(s.score_month)}</b>
-          </span>
-          <span>
-            Model <b className="font-semibold text-ink">v{s.model_version}, {modelName(s.candidate)}</b>
-          </span>
-          <span>
-            Scored <b className="font-semibold text-ink">{fmtDate(s.scored_at)}</b>
-          </span>
-          {!s.gold_verified && (
-            <Link to="/model#data" className="rounded-sm bg-attn-tint px-2 py-0.5 font-semibold text-attn">
-              Gold data not verified
-            </Link>
-          )}
-          {s.stale_refresh && (
-            <Link to="/model#data" className="rounded-sm bg-attn-tint px-2 py-0.5 font-semibold text-attn">
-              Labels from an older month
-            </Link>
-          )}
-          {s.flags.length > 0 && (
-            <Link to="/model#drift" className="text-link hover:underline">
-              {s.flags.length} data flag{s.flags.length > 1 ? "s" : ""}
-            </Link>
-          )}
-        </>
-      ) : status.isPending ? (
-        <Skeleton className="h-4 w-96" />
-      ) : (
-        <span className="text-attn">The month being served couldn't be loaded.</span>
+    <aside
+      aria-label="Production model"
+      className="mx-3 mt-auto mb-4 hidden rounded-lg border border-on-navy/10 bg-on-navy/5 px-3.5 py-3 text-sm md:block"
+    >
+      <p className="font-semibold text-on-navy">Production model v{s.model_version}</p>
+      <p className="mt-0.5">
+        {modelName(s.candidate)} · Scored {fmtDate(s.scored_at)}
+      </p>
+      {s.flags.length > 0 && (
+        <p className="mt-1.5 flex items-center gap-1.5">
+          <span aria-hidden className="size-1.5 rounded-full bg-accent-amber" />
+          {/* named apart from the top bar's link of the same words */}
+          <Link to="/model#drift" aria-label={`See the ${flagsText(s.flags.length)}`} className="text-on-navy hover:underline">
+            {flagsText(s.flags.length)}
+          </Link>
+        </p>
       )}
-      <span className="ml-auto flex items-center gap-3">
-        {session.fixtures ? (
-          <span className="rounded-sm bg-ink px-2 py-0.5 font-semibold text-paper">Recorded data, no API</span>
-        ) : (
-          <>
-            {session.email && <span>{session.email}</span>}
-            <button type="button" onClick={session.signOut} className="font-semibold text-link hover:underline">
-              Sign out
-            </button>
-          </>
+    </aside>
+  )
+}
+
+/** The month and model behind every number on the page, then search, the theme and who is signed in. */
+function TopBar() {
+  const session = useSession()
+  return (
+    <header className="relative z-20 flex flex-wrap items-center gap-x-5 gap-y-2.5 bg-paper/82 px-4 py-2.5 text-sm text-muted backdrop-blur-md md:sticky md:top-0 md:px-7 print:static print:px-0">
+      <Freshness />
+      <span className="ml-auto flex w-full items-center gap-3 sm:w-auto print:hidden">
+        <FacilitySearch />
+        {session.fixtures && <Pill tone="neutral">Recorded data</Pill>}
+        <ThemeSwitch />
+        {session.email && (
+          <span
+            title={session.email}
+            className="grid size-8 shrink-0 place-items-center rounded-full bg-accent-teal-2 text-sm font-bold text-on-accent"
+          >
+            <span aria-hidden>{initials(session.email)}</span>
+            <span className="sr-only">Signed in as {session.email}</span>
+          </span>
+        )}
+        {!session.fixtures && (
+          <button type="button" onClick={session.signOut} className="font-semibold text-link hover:underline">
+            Sign out
+          </button>
         )}
       </span>
-    </div>
+      <span
+        aria-hidden
+        className="absolute inset-x-0 bottom-0 h-0.5 animate-flow bg-[linear-gradient(90deg,var(--color-accent-teal),var(--color-accent-coral),var(--color-accent-amber),var(--color-accent-teal))] bg-size-[300%_100%] opacity-85 print:hidden"
+      />
+    </header>
   )
+}
+
+function Freshness() {
+  const status = useStatus()
+  const s = status.data
+  if (status.isPending) return <Skeleton className="h-4 w-96" />
+  if (!s) return <span className="text-attn">The month being served couldn't be loaded.</span>
+  return (
+    <span className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
+      <span>
+        Scores for <b className="font-semibold text-ink">{fmtMonth(s.score_month)}</b>
+      </span>
+      <span>
+        Model <b className="font-semibold text-ink">v{s.model_version}, {modelName(s.candidate)}</b>
+      </span>
+      <span>
+        Scored <b className="font-semibold text-ink">{fmtDate(s.scored_at)}</b>
+      </span>
+      {!s.gold_verified && (
+        <Link to="/model#data" className="rounded-full bg-attn-tint px-2.5 py-0.5 font-semibold text-attn">
+          Gold data not verified
+        </Link>
+      )}
+      {s.stale_refresh && (
+        <Link to="/model#data" className="rounded-full bg-attn-tint px-2.5 py-0.5 font-semibold text-attn">
+          Labels from an older month
+        </Link>
+      )}
+      {s.flags.length > 0 && (
+        <Link to="/model#drift" className="text-link hover:underline">
+          {flagsText(s.flags.length)}
+        </Link>
+      )}
+    </span>
+  )
+}
+
+/** Opens Facilities on what was typed. "/" and Ctrl+K (Cmd+K) reach it from anywhere. */
+function FacilitySearch() {
+  const navigate = useNavigate()
+  const box = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const slash = e.key === "/" && isShortcut(e)
+      const k = e.key.toLowerCase() === "k" && (e.ctrlKey || e.metaKey) && !e.altKey
+      if (!slash && !k) return
+      e.preventDefault()
+      box.current?.focus()
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [])
+  return (
+    <form
+      role="search"
+      onSubmit={(e) => {
+        e.preventDefault()
+        const q = box.current?.value.trim()
+        if (q) navigate(`/facilities?${new URLSearchParams({ q })}`)
+      }}
+      className="flex min-w-0 flex-1 items-center gap-2 rounded-md border border-rule bg-paper px-2.5 py-1.5 focus-within:border-link sm:w-56 sm:flex-none lg:w-72"
+    >
+      <Search aria-hidden className="size-4 shrink-0" />
+      <input
+        ref={box}
+        type="search"
+        aria-label="Search name, city or CCN"
+        placeholder="Search name, city or CCN"
+        maxLength={80}
+        onKeyDown={(e) => e.key === "Escape" && e.currentTarget.blur()}
+        className="w-full min-w-0 bg-transparent text-ink outline-none"
+      />
+      <kbd aria-hidden className="rounded-sm border border-rule px-1.5 font-mono text-[0.65625rem]">
+        /
+      </kbd>
+    </form>
+  )
+}
+
+function ThemeSwitch() {
+  const { theme, toggle } = useTheme()
+  const dark = theme === "dark"
+  const icon =
+    "absolute size-[17px] transition-[transform,opacity] duration-450 ease-[cubic-bezier(.2,.8,.2,1)] motion-reduce:transition-none"
+  return (
+    <button
+      type="button"
+      onClick={toggle}
+      aria-pressed={dark}
+      title={dark ? "Switch to light mode" : "Switch to dark mode"}
+      className="relative grid size-[34px] shrink-0 place-items-center overflow-hidden rounded-full border border-rule bg-paper text-ink hover:border-accent-teal hover:text-link"
+    >
+      <span className="sr-only">Dark mode</span>
+      <Moon aria-hidden className={cn(icon, dark && "-translate-y-6 rotate-90 opacity-0")} />
+      <Sun aria-hidden className={cn(icon, "text-accent-amber", !dark && "translate-y-6 -rotate-90 opacity-0")} />
+    </button>
+  )
+}
+
+/** "sai.tanoj@…" gives "ST"; a name of one part gives its first two letters. */
+export function initials(email: string) {
+  const [first = "", second] = (email.split("@", 1)[0] ?? "").split(/[._-]/).filter(Boolean)
+  return (second ? first.charAt(0) + second.charAt(0) : first.slice(0, 2)).toUpperCase()
 }

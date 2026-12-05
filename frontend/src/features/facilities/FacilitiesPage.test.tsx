@@ -43,13 +43,11 @@ describe("facilities: a book, chains, keys, sort and export", () => {
     expect(router.state.location.search).toBe("")
   })
 
-  it("/ jumps to the search from any page, and j and k move between rows", async () => {
+  it("/ goes to the top bar's search here too, and j and k move between rows", async () => {
     const user = userEvent.setup()
-    const { router } = renderAt("/model")
-    await screen.findByRole("heading", { level: 1, name: "Model health" })
+    renderAt("/facilities")
     await user.keyboard("/")
-    expect(router.state.location.pathname).toBe("/facilities")
-    expect(await screen.findByLabelText("Name, city or CCN")).toHaveFocus()
+    expect(await screen.findByRole("searchbox", { name: "Search name, city or CCN" })).toHaveFocus()
     await user.keyboard("{Escape}")
     const rows = await rowLinks()
     await user.keyboard("jj")

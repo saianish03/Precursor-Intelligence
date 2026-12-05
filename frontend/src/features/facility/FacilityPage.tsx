@@ -8,7 +8,7 @@ import { Empty, ErrorPanel, Skeleton, TableSkeleton } from "@/components/states"
 import { Bar, DecileMeter, ExpandAll, Section, td, useDocumentTitle, usePrinting } from "@/components/ui"
 import { chanceInWords, decileLabel, displayName, fmtInt, fmtMonth, fmtP, fmtPct, fmtSigned, titleCase } from "@/lib/format"
 import type { FromList } from "../facilities/FacilityTable"
-import { CitationStrip, CitationTable, PenaltyTable, SeverityGrid } from "./Citations"
+import { Citations, PenaltyTable } from "./Citations"
 import { BriefPanel } from "./BriefPanel"
 import { CaseBrief } from "./CaseBrief"
 import { driverRecords, driverText, firstCited, type Cited } from "./driverRecords"
@@ -109,16 +109,14 @@ function Profile({ p }: { p: Schemas["FacilityProfile"] }) {
             <Drivers p={p} />
           </Section>
           <Section title="Citations, last 36 months" note={`to ${month}`}>
-            <CitationStrip citations={p.citations} scoreMonth={p.data_as_of.score_month} />
-            <SeverityGrid citations={p.citations} />
-            <CitationTable citations={p.citations} />
+            <Citations citations={p.citations} scoreMonth={p.data_as_of.score_month} />
           </Section>
           <Section title="Penalties, last 36 months">
             <PenaltyTable penalties={p.penalties} />
           </Section>
         </div>
         <BriefPanel ccn={f.ccn} className="lg:col-start-2 lg:row-start-2" />
-        <aside className="grid content-start gap-8 lg:sticky lg:top-4 lg:col-start-2 lg:row-start-3 lg:self-start">
+        <aside className="grid content-start gap-8 lg:sticky lg:top-20 lg:col-start-2 lg:row-start-3 lg:self-start">
           <Section title="About this score">
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
               <dt className="text-muted">Month</dt>
