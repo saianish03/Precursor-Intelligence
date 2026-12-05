@@ -13,6 +13,22 @@ import { Tour } from "./Tour"
 
 type Summary = Schemas["PublicSummary"]
 
+/** The landing's sign-in buttons, and how they read for a reader already signed in. */
+const SIGNED_OUT = {
+  nav: "Sign in",
+  hero: "Sign in with Google",
+  map: "Sign in to explore it",
+  mapLine: "Sign in to see each state's share of the riskiest homes.",
+  close: "Request access",
+}
+const DASHBOARD = {
+  nav: "Open dashboard",
+  hero: "Open dashboard",
+  map: "Open dashboard",
+  mapLine: "Open the dashboard to see each state's share of the riskiest homes.",
+  close: "Open dashboard",
+}
+
 const wrap = "mx-auto w-full max-w-[1200px] px-5"
 /** One part of the page: it fills the screen, and the page snaps to it (styles/index.css, .landing-part). */
 const part = "landing-part scroll-mt-16 min-[1100px]:min-h-[calc(100dvh-4rem)]"
@@ -33,9 +49,19 @@ const shortMonth = (iso: string) =>
  * figures, the risk map, how it works, what we predict, inside the app, the close), with an auto-tour. Every figure is
  * from the open public summary, totals only: no facility, chain or CCN. Without the summary the page still pitches
  * and signs in. `onSignIn` is every "Sign in" and "Request access"; `intro` plays the opening (left out under reduced
- * motion).
+ * motion). `signedIn` is the same page for a reader already signed in (`/home`): each of those buttons reads "Open
+ * dashboard".
  */
-export function Landing({ onSignIn, intro = false }: { onSignIn: () => void; intro?: boolean }) {
+export function Landing({
+  onSignIn,
+  intro = false,
+  signedIn = false,
+}: {
+  onSignIn: () => void
+  intro?: boolean
+  signedIn?: boolean
+}) {
+  const cta = signedIn ? DASHBOARD : SIGNED_OUT
   const summary = usePublicSummary()
   const s = summary.data
   const [reduced] = useState(prefersReducedMotion)
@@ -77,9 +103,9 @@ export function Landing({ onSignIn, intro = false }: { onSignIn: () => void; int
             <button
               type="button"
               onClick={onSignIn}
-              className="rounded-[7px] border border-on-navy/30 px-4 py-[7px] font-semibold text-on-navy hover:border-on-navy/60"
+              className="rounded-[7px] border border-on-navy/30 px-4 py-[7px] font-semibold whitespace-nowrap text-on-navy hover:border-on-navy/60"
             >
-              Sign in
+              {cta.nav}
             </button>
           </nav>
         </div>
@@ -87,7 +113,7 @@ export function Landing({ onSignIn, intro = false }: { onSignIn: () => void; int
 
       <main>
         <div id="l-top" className={cn(part, "flex flex-col")}>
-          <Hero s={s} month={month} onSignIn={onSignIn} onMap={jump("l-map")} />
+          <Hero s={s} month={month} onSignIn={onSignIn} label={cta.hero} onMap={jump("l-map")} />
           <Figures s={s} failed={summary.isError} ready={!opening} />
         </div>
 
@@ -109,8 +135,8 @@ export function Landing({ onSignIn, intro = false }: { onSignIn: () => void; int
               tenth.
             </p>
           </div>
-          <LandingMap onOpen={onSignIn} action="Sign in to explore it" />
-          <p className="pb-20 text-sm text-on-navy/70">Sign in to see each state's share of the riskiest homes.</p>
+          <LandingMap onOpen={onSignIn} action={cta.map} />
+          <p className="pb-20 text-sm text-on-navy/70">{cta.mapLine}</p>
         </section>
 
         <section
@@ -186,7 +212,7 @@ export function Landing({ onSignIn, intro = false }: { onSignIn: () => void; int
         </section>
 
         <div id="l-close" className={cn(part, "flex flex-col justify-between bg-night-2")}>
-          <Close onSignIn={onSignIn} />
+          <Close onSignIn={onSignIn} label={cta.close} />
           <footer className="border-t border-accent-teal/12">
             <div className={cn(wrap, "flex flex-wrap justify-between gap-4 pt-6 pb-[34px] text-[0.78125rem] text-on-navy/55")}>
               <span>
@@ -215,11 +241,13 @@ function Hero({
   s,
   month,
   onSignIn,
+  label,
   onMap,
 }: {
   s: Summary | undefined
   month: string | null
   onSignIn: () => void
+  label: string
   onMap: (e: MouseEvent) => void
 }) {
   return (
@@ -257,7 +285,7 @@ function Hero({
               onClick={onSignIn}
               className="rounded-full bg-accent-teal-2 px-[22px] py-3 text-[0.9375rem] font-semibold text-on-accent transition-transform active:scale-[0.98]"
             >
-              Sign in with Google
+              {label}
             </button>
             <a
               href="#l-map"
@@ -512,7 +540,7 @@ const rise = (on: boolean, delay: number): { className: string; style?: CSSPrope
     : { className: "opacity-0 motion-reduce:opacity-100" }
 
 /** The closing part: the words rise in one after another, 160 ms apart, "Decide." in coral. */
-function Close({ onSignIn }: { onSignIn: () => void }) {
+function Close({ onSignIn, label }: { onSignIn: () => void; label: string }) {
   const ref = useRef<HTMLElement>(null)
   const seen = useSeen(ref)
   const order = WORDS.flat()
@@ -564,7 +592,7 @@ function Close({ onSignIn }: { onSignIn: () => void }) {
             onClick={onSignIn}
             className="group mt-[26px] inline-flex items-center gap-2.5 rounded-[2px] bg-on-navy px-6 py-[15px] text-base font-bold text-brand"
           >
-            Request access
+            {label}
             <ArrowRight aria-hidden className="size-4 transition-transform group-hover:translate-x-1" />
           </button>
         </div>

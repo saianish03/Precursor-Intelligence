@@ -86,6 +86,22 @@ describe("Landing", () => {
     expect(onSignIn).toHaveBeenCalledTimes(5)
   })
 
+  it("reads 'Open dashboard' on every sign-in button for a reader already signed in", async () => {
+    const onSignIn = vi.fn()
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <Landing signedIn onSignIn={onSignIn} />
+      </QueryClientProvider>,
+    )
+    expect(screen.queryByRole("button", { name: /Sign in|Request access/ })).not.toBeInTheDocument()
+    const user = userEvent.setup()
+    for (const b of screen.getAllByRole("button", { name: "Open dashboard" })) await user.click(b)
+    await user.click(screen.getByRole("button", { name: "Risk map: open dashboard" }))
+    // the nav, the hero and the close, then the map
+    expect(onSignIn).toHaveBeenCalledTimes(4)
+    expect(screen.getByText("Open the dashboard to see each state's share of the riskiest homes.")).toBeInTheDocument()
+  })
+
   it("shows skeletons while the summary loads", () => {
     server.answer = () => new Promise<Response>(() => {})
     renderLanding()
