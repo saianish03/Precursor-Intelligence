@@ -44,14 +44,18 @@ export function useWatchlist() {
   const { data, status, error } = useQuery({ queryKey: KEY, queryFn: load, staleTime: Infinity, retry: false })
   const ccns = data?.ccns ?? []
   // A change waits for the saved list, so a click before it loads can't overwrite it with a list of one.
-  const current = async () => {
+  const ready = async () => {
     try {
-      return (await client.ensureQueryData({ queryKey: KEY, queryFn: load })).ccns
+      await client.ensureQueryData({ queryKey: KEY, queryFn: load })
+      return true
     } catch (e) {
       toast(e instanceof ApiError ? e.message : "Your watchlist couldn't be loaded. Try again.")
-      return null
+      return false
     }
   }
+  // Read right before a change, not when the load answered: several clicks can wait on one load, and each must build
+  // on the change saved just before it.
+  const latest = () => client.getQueryData<Saved>(KEY)?.ccns ?? []
   return {
     ccns,
     /** "pending" until the saved list has loaded, so a page doesn't show an empty list that isn't */
@@ -59,21 +63,21 @@ export function useWatchlist() {
     error,
     has: (ccn: string) => ccns.includes(ccn),
     toggle: async (ccn: string) => {
-      const list = await current()
-      if (!list) return
+      if (!(await ready())) return
+      const list = latest()
       if (list.includes(ccn)) return save(client, list.filter((c) => c !== ccn), "Removed from your watchlist")
       if (list.length >= WATCHLIST_MAX) return toast(`Your watchlist holds up to ${WATCHLIST_MAX} facilities`)
       save(client, [ccn, ...list], "Added to your watchlist")
     },
     add: async (more: string[]) => {
-      const list = await current()
-      if (!list) return
+      if (!(await ready())) return
+      const list = latest()
       const added = more.filter((c) => !list.includes(c)).slice(0, WATCHLIST_MAX - list.length)
       if (!added.length) return toast("Already on your watchlist")
       save(client, [...added, ...list], `Added ${added.length} ${added.length === 1 ? "facility" : "facilities"} to your watchlist`)
     },
     clear: async () => {
-      if (await current()) save(client, [], "Your watchlist is empty")
+      if (await ready()) save(client, [], "Your watchlist is empty")
     },
   }
 }

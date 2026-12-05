@@ -56,6 +56,12 @@ describe("your watchlist", () => {
     renderAt("/watchlist")
     await user.click(await screen.findByRole("button", { name: "Write a book brief for these" }))
     expect(await screen.findByRole("article")).toBeInTheDocument()
+    // a star changed while the brief is open keeps the brief of the list it was asked for: no new live run
+    const table = screen.getByRole("table", { name: "Watched facilities" })
+    await user.click(within(table).getAllByRole("button", { name: "Remove from your watchlist" })[0]!)
+    await waitFor(() => expect(within(screen.getByRole("table", { name: "Watched facilities" })).getAllByRole("row")).toHaveLength(12))
+    expect(screen.getByRole("article")).toBeInTheDocument()
+    expect(screen.queryByText(/Couldn't load the book brief/)).not.toBeInTheDocument()
   })
 })
 

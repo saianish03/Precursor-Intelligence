@@ -54,6 +54,22 @@ describe("the watchlist", () => {
     await waitFor(async () => expect((await saved()).ccns).toEqual(["145427"]))
   })
 
+  it("keeps every star clicked before the saved list has loaded", async () => {
+    const user = userEvent.setup()
+    // the first load is slow, as on a cold start: every click waits for it, then each builds on the one before
+    const get = api.GET.bind(api) as (...args: unknown[]) => ReturnType<typeof api.GET>
+    let loads = 0
+    vi.spyOn(api, "GET").mockImplementation((async (...args: unknown[]) => {
+      if (loads++ === 0) await new Promise((r) => setTimeout(r, 80))
+      return get(...args)
+    }) as unknown as typeof api.GET)
+    renderHarness()
+    for (const c of ["145584", "145427", "145337"]) await user.click(screen.getByRole("button", { name: `Watch ${c}` }))
+    await waitFor(async () => expect((await saved()).ccns).toEqual(["145337", "145427", "145584"]))
+    await new Promise((r) => setTimeout(r, 120))
+    expect((await saved()).ccns).toEqual(["145337", "145427", "145584"])
+  })
+
   it("lands quick clicks in order, so no star is lost", async () => {
     const user = userEvent.setup()
     renderHarness()
