@@ -766,13 +766,13 @@ NOT_NUMBERS = (
     # a chain, named by its CMS id, which is a number ("chain 88", "chain ID 373"): a name, not a count
     re.compile(r"\bchain\s+(?:ID\s+)?#?\d+\b", re.IGNORECASE),
     # a metric's cut, named by its share ("precision at the top 10 %", "lift@10%", "the top 10 % precision": the ops
-    # records' precision_at_10 and lift_at_10), and a confidence level ("a 95 % CI"): names, not values. Only next to
+    # records' precision_at_10 and lift_at_10; "top-10 %" too), and a confidence level ("a 95 % CI"): names, not values. Only next to
     # the metric's name, so a rate of "10 %" and a facility "in the top 10 %" (Agents 1 and 4) are still read
     re.compile(
-        r"\b(?:precision|lift)(?:\s*@\s*|\s+(?:at|in)\s+(?:the\s+)?(?:top\s+)?)10\s?(?:%|percent\b)",
+        r"\b(?:precision|lift)(?:\s*@\s*|\s+(?:at|in)\s+(?:the\s+)?(?:top[\s-]+)?)10\s?(?:%|percent\b)",
         re.IGNORECASE,
     ),
-    re.compile(r"\btop\s+10\s?(?:%|percent)\s+(?:precision|lift)\b", re.IGNORECASE),
+    re.compile(r"\btop[\s-]+10\s?(?:%|percent)\s+(?:precision|lift)\b", re.IGNORECASE),
     re.compile(r"\b95\s?(?:%|percent)\s+(?:CIs?|confidence)\b", re.IGNORECASE),
     # a range of years, "2023-2025" or "2023–2025": the bare-year rule below won't take a year after a hyphen
     re.compile(r"\b(?:19|20)\d{2}[-–](?:19|20)\d{2}\b"),
@@ -820,6 +820,8 @@ class WrittenNumber:
     thousands: bool
     percent: bool
     after_decile: bool = False  # written as a decile's label: "decile 7", "deciles 1, 7 and 9"
+    # the words that made it negative, with no sign written: "drop of", "days overdue"
+    sign_words: str | None = None
 
 
 # "decile 7": one number right after "decile"
@@ -857,8 +859,10 @@ def written_numbers(text: str) -> list[WrittenNumber]:
     for m in NUMBER.finditer(masked):
         value = float(m.group("int").replace(",", "") + (m.group("dec") or ""))
         sign = m.group("sign")
-        in_words = sign is None and (
+        in_words = (
             NEGATIVE_BEFORE.search(masked, 0, m.start()) or NEGATIVE_AFTER.match(masked, m.end())
+            if sign is None
+            else None
         )
         if sign in ("-", "\u2212", "\u2013") or in_words:
             value = -value
@@ -870,6 +874,7 @@ def written_numbers(text: str) -> list[WrittenNumber]:
                 thousands=m.group("k") is not None,
                 percent=m.group("pct") is not None,
                 after_decile=_decile_label(masked, m.start("int"), m.end()),
+                sign_words=in_words.group(0).strip(" -") if in_words else None,
             )
         )
     return found
@@ -1096,6 +1101,12 @@ def _hint(n: WrittenNumber, scope: list[str], ledger: RecordLookup, rules: Numbe
     for i in scope:
         for v, k in _record_values(ledger.record_of(i), rules):
             if _matches(flipped, v, k):
+                # no sign to fix: the words made it a change (llm-eval 47458154520)
+                if n.sign_words:
+                    return (
+                        f'; {i} holds {v:g}, but "{n.sign_words}" makes the text read it as {n.value:g}: reword it '
+                        f"so the text states {v:g}"
+                    )
                 return f"; {i} holds {v:g}, and the text reads it as {n.value:g}: write it with the record's sign"
     if not (n.dollar or n.percent or not n.value.is_integer()):
         return ""  # a bare count: too many records share small whole numbers to name one
