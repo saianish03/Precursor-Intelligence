@@ -270,14 +270,14 @@ function Hero({
       <div
         className={cn(
           wrap,
-          "grid items-center gap-9 py-14 min-[1100px]:grid-cols-[minmax(0,1fr)_minmax(0,1.12fr)] min-[1100px]:gap-14",
+          "grid items-center gap-9 py-14 min-[1100px]:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] min-[1100px]:gap-20",
         )}
       >
         <div>
           <Eyebrow>For long-term-care liability insurers</Eyebrow>
           <h1
             id="l-hero-title"
-            className="mt-4 text-[clamp(1.875rem,3.4vw,3.875rem)] leading-[1.04] font-extrabold tracking-[-0.03em] text-on-navy min-[520px]:whitespace-nowrap"
+            className="mt-4 text-[clamp(1.875rem,3.4vw,3rem)] leading-[1.04] font-extrabold tracking-[-0.03em] text-on-navy min-[520px]:whitespace-nowrap"
           >
             Every nursing home.{" "}
             <br />
