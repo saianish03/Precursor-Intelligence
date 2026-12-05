@@ -68,11 +68,12 @@ function Watched({ ccns }: { ccns: string[] }) {
   const book = ccns.join(",")
   const page = useFacilities({ ccns: book, sort: "p_desc", limit: WATCHLIST_MAX })
   const base = useStatus().data?.base_rate
-  const [briefing, setBriefing] = useState(false)
+  // the list as it was when the brief was asked for: a star changed later doesn't ask again (a live run)
+  const [briefFor, setBriefFor] = useState<string | null>(null)
   const brief = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (briefing) brief.current?.scrollIntoView({ block: "start" })
-  }, [briefing])
+    if (briefFor) brief.current?.scrollIntoView({ block: "start" })
+  }, [briefFor])
 
   if (page.isPending)
     return (
@@ -101,7 +102,7 @@ function Watched({ ccns }: { ccns: string[] }) {
       >
         <Download aria-hidden className="size-4" /> Download CSV
       </button>
-      <button type="button" onClick={() => setBriefing(true)} className={button("primary")}>
+      <button type="button" onClick={() => setBriefFor(book)} className={button("primary")}>
         Write a book brief for these
       </button>
     </>
@@ -210,9 +211,9 @@ function Watched({ ccns }: { ccns: string[] }) {
       <Panel title="Watched facilities" sub="highest probability first" i={6}>
         <FacilityTable rows={rows} caption="Watched facilities" star />
       </Panel>
-      {briefing && (
+      {briefFor && (
         <div ref={brief} className="mt-5 scroll-mt-20">
-          <BookBrief key={book} ccns={book} autoStart />
+          <BookBrief key={briefFor} ccns={briefFor} autoStart />
         </div>
       )}
     </>
