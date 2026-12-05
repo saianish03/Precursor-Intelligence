@@ -24,10 +24,11 @@ import threading
 from collections import deque
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, FastAPI, Request
+from pydantic import BaseModel
 
 from precursorintelligence.agents.gcs import Blob, BlobUnavailable, GcsBlobs
 from precursorintelligence.agents.settings import load_agents_settings
@@ -149,6 +150,18 @@ async def put_watchlist(
 access_router = APIRouter(tags=["public"])
 
 
+class AccessRequestLine(BaseModel):
+    """The JSON line each access request writes on stdout (Cloud Logging's jsonPayload): what the access-request alert
+    in infra/terraform/envs/prod/observability.tf counts (tests/agents/test_observability_tf.py keeps the two equal).
+    The stored object's name, never the email."""
+
+    severity: Literal["NOTICE"] = "NOTICE"
+    message: str
+    event: Literal["access_request_received"] = "access_request_received"
+    object: str
+    request_id: str
+
+
 def _forget_old(times: deque[datetime], now: datetime) -> None:
     while times and now - times[0] >= HOUR:
         times.popleft()
@@ -189,14 +202,9 @@ async def request_access(request: Request, body: AccessRequest) -> AccessRequest
     ).encode()
     name = f"access_requests/{now:%Y%m%dT%H%M%SZ}-{uuid4().hex[:8]}.json"
     await _call("Access requests", _blobs(request).write, name, data, if_generation_match=0)
-    # one JSON line on stdout (Cloud Logging's jsonPayload) for the alert: the object's name, never the email
-    line = {
-        "severity": "NOTICE",
-        "message": f"access request received: {name}",
-        "event": "access_request_received",
-        "object": name,
-        "request_id": request_id_of(request),
-    }
-    sys.stdout.write(json.dumps(line) + "\n")
+    line = AccessRequestLine(
+        message=f"access request received: {name}", object=name, request_id=request_id_of(request)
+    )
+    sys.stdout.write(line.model_dump_json() + "\n")
     sys.stdout.flush()
     return AccessRequestReceived()

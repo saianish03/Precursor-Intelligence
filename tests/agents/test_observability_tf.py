@@ -1,7 +1,8 @@
 """C4 (docs/AGENTS_PLAN.md): the Terraform metrics read the fields C2's log lines really have.
 
 The log-based metrics in infra/terraform/envs/prod/observability.tf match jsonPayload fields by name; a renamed field
-in logline.py would leave a metric counting nothing, with no error anywhere. These tests read the .tf file as text.
+in logline.py (or in the API's access-request line, ``AccessRequestLine``) would leave a metric counting nothing, with
+no error anywhere. These tests read the .tf file as text.
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ import typing
 from pathlib import Path
 
 import yaml
+from backend.app.routers.accounts import AccessRequestLine
 
 from precursorintelligence.agents.logline import CallLine, RunLine, call_line
 from precursorintelligence.agents.runner import CallLog
@@ -22,6 +24,7 @@ OUTCOMES = set(typing.get_args(RunLine.model_fields["outcome"].annotation))
 EVENTS = {
     typing.get_args(CallLine.model_fields["event"].annotation)[0],
     typing.get_args(RunLine.model_fields["event"].annotation)[0],
+    typing.get_args(AccessRequestLine.model_fields["event"].annotation)[0],
 }
 
 
@@ -34,7 +37,9 @@ def _default(variable: str) -> str:
 
 
 def test_every_jsonpayload_field_is_a_log_line_field() -> None:
-    fields = set(CallLine.model_fields) | set(RunLine.model_fields)
+    fields = (
+        set(CallLine.model_fields) | set(RunLine.model_fields) | set(AccessRequestLine.model_fields)
+    )
     used = set(re.findall(r"jsonPayload\.(\w+)", TF))
     assert used, "no jsonPayload fields found"
     assert used <= fields, used - fields
