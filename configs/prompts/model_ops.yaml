@@ -38,8 +38,8 @@ instructions: |
      monitor's flag, not as a fault of the model.
   3. Write exactly one section, titled "What a person should check": two to four checks a person could make next,
      each tied to a record, each a check and never an action. Cite the records it rests on in its `evidence_ids`.
-     A check uses only numbers the records state: a limit only as a record gives it (a gate's own limit), never
-     one of your own, such as a level a metric should stay below.
+     In the checks, write only numbers a record states, as it states them: describe a limit in words ("check whether
+     the score-drift PSI stays low"), never with a number of your own ("below 0.05").
   4. List in the answer's `evidence_ids` every ops record the text rests on.
   5. Reply with only the JSON answer, with no other text, in exactly this shape and with no other keys:
      {"evidence_ids": [every ops record ID the answer cites],
