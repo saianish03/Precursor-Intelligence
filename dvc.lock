@@ -51,12 +51,12 @@ stages:
       size: 1718
     - path: src/precursorintelligence/common
       hash: md5
-      md5: fb582464e54011887d100836c1325327.dir
-      size: 88811
-      nfiles: 12
+      md5: e6ee2535f9de7791da35eedeb9b27430.dir
+      size: 89789
+      nfiles: 13
     - path: src/precursorintelligence/gold
       hash: md5
-      md5: 16ae737931dd7e4e018a10ba0aa63e4b.dir
+      md5: 87e3fe14550bad6bea171b491df3ddb7.dir
       size: 119909
       nfiles: 18
     - path: src/precursorintelligence/harmonize
@@ -66,8 +66,8 @@ stages:
       nfiles: 18
     - path: src/precursorintelligence/ingestion
       hash: md5
-      md5: 25e164c4239ff83db90b1f9dd191951f.dir
-      size: 136856
+      md5: e5e1a7039a920981f2edd7a9cde1f421.dir
+      size: 137024
       nfiles: 19
     - path: tests/gold/make_toy_silver.py
       hash: md5
@@ -215,9 +215,9 @@ stages:
       nfiles: 13
     - path: src/precursorintelligence/common
       hash: md5
-      md5: fb582464e54011887d100836c1325327.dir
-      size: 88811
-      nfiles: 12
+      md5: e6ee2535f9de7791da35eedeb9b27430.dir
+      size: 89789
+      nfiles: 13
     - path: src/precursorintelligence/evaluation
       hash: md5
       md5: 19d5587987f841d14efc99221242f377.dir
@@ -230,7 +230,7 @@ stages:
       nfiles: 5
     - path: src/precursorintelligence/gold
       hash: md5
-      md5: 16ae737931dd7e4e018a10ba0aa63e4b.dir
+      md5: 87e3fe14550bad6bea171b491df3ddb7.dir
       size: 119909
       nfiles: 18
     - path: src/precursorintelligence/harmonize
@@ -240,8 +240,8 @@ stages:
       nfiles: 18
     - path: src/precursorintelligence/ingestion
       hash: md5
-      md5: 25e164c4239ff83db90b1f9dd191951f.dir
-      size: 136856
+      md5: e5e1a7039a920981f2edd7a9cde1f421.dir
+      size: 137024
       nfiles: 19
     - path: src/precursorintelligence/monitoring
       hash: md5
@@ -255,8 +255,8 @@ stages:
       nfiles: 6
     - path: src/precursorintelligence/training
       hash: md5
-      md5: 4bf10504a50466f0e6b4da03b5613051.dir
-      size: 154377
+      md5: 5512ef31e3e9a0dcb3644887764c4316.dir
+      size: 154582
       nfiles: 11
     - path: src/precursorintelligence/validation
       hash: md5
@@ -312,9 +312,9 @@ stages:
       nfiles: 13
     - path: src/precursorintelligence/common
       hash: md5
-      md5: fb582464e54011887d100836c1325327.dir
-      size: 88811
-      nfiles: 12
+      md5: e6ee2535f9de7791da35eedeb9b27430.dir
+      size: 89789
+      nfiles: 13
     - path: src/precursorintelligence/evaluation
       hash: md5
       md5: 19d5587987f841d14efc99221242f377.dir
@@ -327,7 +327,7 @@ stages:
       nfiles: 5
     - path: src/precursorintelligence/gold
       hash: md5
-      md5: 16ae737931dd7e4e018a10ba0aa63e4b.dir
+      md5: 87e3fe14550bad6bea171b491df3ddb7.dir
       size: 119909
       nfiles: 18
     - path: src/precursorintelligence/harmonize
@@ -337,8 +337,8 @@ stages:
       nfiles: 18
     - path: src/precursorintelligence/ingestion
       hash: md5
-      md5: 25e164c4239ff83db90b1f9dd191951f.dir
-      size: 136856
+      md5: e5e1a7039a920981f2edd7a9cde1f421.dir
+      size: 137024
       nfiles: 19
     - path: src/precursorintelligence/monitoring
       hash: md5
@@ -352,8 +352,8 @@ stages:
       nfiles: 6
     - path: src/precursorintelligence/training
       hash: md5
-      md5: 4bf10504a50466f0e6b4da03b5613051.dir
-      size: 154377
+      md5: 5512ef31e3e9a0dcb3644887764c4316.dir
+      size: 154582
       nfiles: 11
     - path: src/precursorintelligence/validation
       hash: md5
