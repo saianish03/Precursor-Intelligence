@@ -29,7 +29,7 @@ Update this table in every PR you open: set its status and add its link.
 | 1 | Tanoj | `feat/ui-foundation` | Colours, dark theme, `AiPanel`, theme helper | now | when its checks pass | In review | [#220](https://github.com/saianish03/Precursor-Intelligence/pull/220) |
 | 2 | Nishanth | `feat/ui-shell` | Shell, routes, shared pieces, stubs | now | after PR 1 merges | In review | [#222](https://github.com/saianish03/Precursor-Intelligence/pull/222) |
 | 3 | Tanoj | `feat/ui-landing-ai` | Landing, sign-in, the five AI panels, Regulations, AI agents, Methodology | after PR 2 merges | any time | Not started | |
-| 4 | Nishanth | `feat/ui-screens` | Overview, Facilities, Your watchlist, facility page | after PR 2 merges | any time | Not started | |
+| 4 | Nishanth | `feat/ui-watchlist`, then `feat/ui-screens` | 4a: the watchlist (4.3, 4.4); 4b: Overview, Facilities, facility page | after PR 2 merges | any time | 4a in review | |
 | 5 | Anish | `feat/ui-map-citations` | Holographic map, citations chart and table, Model health | after PR 2 merges | any time | Not started | |
 | 6 | Anish | `feat/ui-final-checks` | Final checks across the app | after PRs 3, 4, 5 merge | when its checks pass | Not started | |
 
@@ -232,7 +232,14 @@ Until PR 4 merges, the rail's watchlist count (PR 2) shows nothing.
 the list from the API instead of `localStorage` and saves the whole list on each change, with the same interface. The
 API keeps a list 45 days after its last save (the agents bucket's lifecycle), so the hook also saves the same list once
 a day when the user visits (when `saved_at` is before today): a watchlist lasts 45 days after the last visit, and
-nobody is asked to save anything.
+nobody is asked to save anything. Besides the interface above it has `add(ccns)` (adds the ones not yet watched, one
+toast, one save) and `status` and `error` (the load, so a page can tell "loading" from "empty"). A change waits for the
+saved list, and saves go out one at a time, so quick clicks land in order. The fixture server answers
+`/api/v1/watchlist` from `localStorage` (`precursor-fixture-watchlist`), so `npm run dev:fixtures` keeps the list across
+a reload.
+
+**`toast(text)`** (`src/components/Toast.tsx`, PR 4): a short message at the bottom of the page, in a status region
+named "Notifications" (`<Toaster />` sits in the shell).
 
 **`FromList`** (exists in `FacilityTable.tsx`): `{ back: string; list: string[] }`, passed as router state when a
 facility is opened from a list. The facility page uses it for the back link and Previous / Next.
@@ -514,8 +521,7 @@ Done when: starring anywhere updates the rail count and survives a reload.
 
 **4.4 Your watchlist (`/watchlist`).**
 Under the title: "Saved to your account; kept 45 days after your last visit."
-Build: `PageHead` "Your watchlist" with the sentence, "Saved in this browser." (not the prototype's "the live app
-saves it to your account"), "Download CSV" and "Write a book brief for these". Empty: the empty panel with "Add this
+Build: `PageHead` "Your watchlist" with the sentence, "Download CSV" and "Write a book brief for these". Empty: the empty panel with "Add this
 month's 5 riskiest homes" (from `overview.riskiest`) and "Browse facilities". Otherwise: four KPIs (data table);
 "Highest risk on your watchlist" (the riskiest row, its place and chain, its probability large, its tenth and
 `chanceInWords`); "Where your watchlist sits" (counts by tenth 1 to 10, shaded, then "Chains on your watchlist" with

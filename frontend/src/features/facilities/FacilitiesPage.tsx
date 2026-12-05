@@ -6,7 +6,7 @@ import { useFacilities, useOverview, type FacilityQuery } from "@/api/queries"
 import { useSession } from "@/app/auth"
 import { Empty, ErrorPanel, TableSkeleton } from "@/components/states"
 import { button, PageTitle } from "@/components/ui"
-import { asText, toCsv, download } from "@/lib/csv"
+import { download, facilityCsv } from "@/lib/csv"
 import { cn, decileLabel, displayName, fmtInt } from "@/lib/format"
 import { isShortcut } from "@/lib/keys"
 import { BookBrief } from "./BookBrief"
@@ -84,6 +84,7 @@ export function FacilitiesPage() {
           <FacilityTable
             rows={page.items}
             caption="Facilities matching the search"
+            star
             sort={{
               value: query.sort ?? "p_desc",
               onChange: (s) => set("sort", s),
@@ -283,36 +284,7 @@ function CsvButton({ query, total }: { query: FacilityQuery; total: number }) {
         )
       }
       const asOf = pages[0]!.data_as_of
-      const rows = pages.flatMap((p) => p.items)
-      const header = [
-        "ccn",
-        "name",
-        "city",
-        "state",
-        "chain_id",
-        "chain_name",
-        "beds",
-        "p",
-        "risk_percentile",
-        "risk_decile",
-        "score_month",
-        "model_version",
-      ]
-      const body = rows.map((r) => [
-        asText(r.ccn),
-        r.name,
-        r.city,
-        r.state,
-        r.chain_id,
-        r.chain_name,
-        r.beds,
-        r.p,
-        r.risk_percentile,
-        r.risk_decile,
-        asOf.score_month,
-        asOf.model_version,
-      ])
-      download(`precursor-facilities-${asOf.v}.csv`, toCsv(header, body))
+      download(`precursor-facilities-${asOf.v}.csv`, facilityCsv(pages.flatMap((p) => p.items), asOf))
     } catch (e) {
       setError(e instanceof Error ? e.message : "The download failed. Try again.")
     } finally {
