@@ -104,9 +104,10 @@ export function Cites({ ids, label = shortId }: { ids: string[]; label?: (id: st
 }
 
 // One evidence ID, of the kinds the agents' tools give (score:145584:2026-11, ops:drift:2026-11, chain:311:2026-11...)
-const ID = String.raw`(?:brief|chain|citation|ops|passage|penalty|portfolio|reason|score):[^\s,;()]+`
-// Brackets that hold only evidence IDs: the model sometimes writes them into its prose, and the chips show them already
-const CITED_IDS = new RegExp(String.raw`\s*\(\s*${ID}(?:\s*[,;]\s*${ID})*\s*\)`, "g")
+const ID = String.raw`(?:brief|chain|citation|ops|passage|penalty|portfolio|reason|score):[^\s,;()\[\]【】]+`
+// Brackets that hold only evidence IDs: the model sometimes writes them into its prose, in ( ), [ ] or gpt-oss's own
+// 【 】, and the chips show them already
+const CITED_IDS = new RegExp(String.raw`\s*[(\[【]\s*${ID}(?:\s*[,;]\s*${ID})*\s*[)\]】]`, "g")
 
 /**
  * The answer as it is shown, never as it is stored or checked. gpt-oss puts a narrow no-break space (U+202F) between

@@ -22,4 +22,18 @@ describe("an agent's prose", () => {
       "Risk is high. Three chains repeat. PR-AUC is 0.470 (CI 0.454 to 0.486) and 57% (a state rate).",
     )
   })
+
+  it("drops them in gpt-oss's square and lenticular brackets too, and keeps a bracket that holds no ID", () => {
+    render(
+      <AnswerText
+        text={
+          "No drift flags were raised【ops:drift:2026-10】. The card holds [ops:card:2026-10; ops:gates:2026-10]. " +
+          "Mixed (score:145584:2026-11】 stays out, [sic] stays in."
+        }
+      />,
+    )
+    expect(screen.getByText(/No drift flags/).textContent).toBe(
+      "No drift flags were raised. The card holds. Mixed stays out, [sic] stays in.",
+    )
+  })
 })
