@@ -1,0 +1,117 @@
+# Held-out slice of Agent 2's golden set (docs/AGENTS_PLAN.md G5, issue #190).
+# Everyday wording, written before the query-expansion map (configs/agents_query_expansion.yaml) or the
+# golden set's miss list was read, and never used to write a term. Scored apart from golden.yaml:
+#   python -m precursorintelligence.agents.retriever_eval --mode retrieval --golden evals/evidence_retriever/held_out.yaml
+# A held-out miss that leads to a new map term moves into golden.yaml, and a fresh question replaces it here.
+# corpus_version: the corpus the expected tags were checked against (same pin as golden.yaml).
+version: 1
+corpus_version: c1-d1410c0b222d
+cases:
+  - id: er-101
+    question: "Can the home hang on to my mother's spending money for her, and what are they supposed to do with it?"
+    answerable: true
+    kind: plain
+    expected_tags: [F0568, F0570]
+    expected_passages: [passage:cms_tag:F0568:2021-01, passage:cms_tag:F0570:2021-01]
+    as_of: null
+  - id: er-102
+    question: "If the place decides to kick my dad out, do they have to give us a heads-up first?"
+    answerable: true
+    kind: plain
+    expected_tags: [F0622, F0623]
+    expected_passages: [passage:cms_tag:F0622:2021-01, passage:cms_tag:F0623:2021-01]
+    as_of: null
+  - id: er-103
+    question: "Does somebody have to call the family when grandma takes a turn for the worse?"
+    answerable: true
+    kind: plain
+    expected_tags: [F0580]
+    expected_passages: [passage:cms_tag:F0580:2021-01]
+    as_of: null
+  - id: er-104
+    question: "Does a real nurse have to be there overnight, or can the aides run the place by themselves?"
+    answerable: true
+    kind: plain
+    expected_tags: [F0725, F0727]
+    expected_passages: [passage:cms_tag:F0725:2021-01, passage:cms_tag:F0727:2021-01]
+    as_of: null
+  - id: er-105
+    question: "My aunt keeps being handed the wrong pills. Is that something the inspectors care about?"
+    answerable: true
+    kind: plain
+    expected_tags: [F0759, F0760]
+    expected_passages: [passage:cms_tag:F0759:2021-01, passage:cms_tag:F0760:2021-01]
+    as_of: null
+  - id: er-106
+    question: "Can they dope a resident up with sedatives just to keep her quiet?"
+    answerable: true
+    kind: plain
+    expected_tags: [F0605, F0758]
+    expected_passages: [passage:cms_tag:F0605:2025-04, passage:cms_tag:F0758:2021-01]
+    as_of: null
+  - id: er-107
+    question: "What if a resident barely touches her meals and keeps getting thinner?"
+    answerable: true
+    kind: plain
+    expected_tags: [F0692]
+    expected_passages: [passage:cms_tag:F0692:2021-01]
+    as_of: null
+  - id: er-108
+    question: "Do they have to keep the building free of bugs and mice?"
+    answerable: true
+    kind: plain
+    expected_tags: [F0925]
+    expected_passages: [passage:cms_tag:F0925:2021-01]
+    as_of: null
+  - id: er-109
+    question: "Can a home turn someone away or push them to pay out of pocket because they're on Medicaid?"
+    answerable: true
+    kind: plain
+    expected_tags: [F0620, F0621]
+    expected_passages: [passage:cms_tag:F0620:2021-01, passage:cms_tag:F0621:2021-01]
+    as_of: null
+  - id: er-110
+    question: "Is the home allowed to open my father's letters or listen in on his phone calls?"
+    answerable: true
+    kind: plain
+    expected_tags: [F0576]
+    expected_passages: [passage:cms_tag:F0576:2021-01]
+    as_of: null
+  - id: er-111
+    question: "Does Mom get a say in how she's looked after, or do the staff just decide for her?"
+    answerable: true
+    kind: plain
+    expected_tags: [F0553, F0561]
+    expected_passages: [passage:cms_tag:F0553:2021-01, passage:cms_tag:F0561:2021-01]
+    as_of: null
+  - id: er-112
+    question: "If she ends up in the hospital for a week, will her bed still be there when she comes back?"
+    answerable: true
+    kind: plain
+    expected_tags: [F0625, F0626]
+    expected_passages: [passage:cms_tag:F0625:2021-01, passage:cms_tag:F0626:2021-01]
+    as_of: null
+  - id: er-113
+    question: "How much do homes usually charge a month for a private room?"
+    answerable: false
+    kind: missing_fact
+    expected_tags: []
+    expected_passages: []
+    as_of: null
+    why_unanswerable: "room prices are facility data, not regulation text"
+  - id: er-114
+    question: "Is the home down the street going to get fined next year for being short on nurses?"
+    answerable: false
+    kind: missing_fact
+    expected_tags: []
+    expected_passages: []
+    as_of: null
+    why_unanswerable: "asks for a forecast about one facility, which the tag descriptions do not contain"
+  - id: er-115
+    question: "Dad broke his hip after a fall there. Should we sue the home?"
+    answerable: false
+    kind: advice
+    expected_tags: []
+    expected_passages: []
+    as_of: null
+    why_unanswerable: "asks for legal advice beyond the tag text"
