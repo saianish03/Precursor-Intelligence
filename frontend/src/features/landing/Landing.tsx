@@ -68,6 +68,9 @@ export function Landing({
   const summary = usePublicSummary()
   const s = summary.data
   const [reduced] = useState(prefersReducedMotion)
+  // the tour drives the part-by-part snapping, which only a wide, tall screen has (index.css .landing-part): elsewhere
+  // its bar would sit over the content and it would scroll a phone's page by itself
+  const [tour] = useState(() => !reduced && (window.matchMedia?.("(min-width: 1100px) and (min-height: 641px)").matches ?? false))
   const [opening, setOpening] = useState(() => intro && !reduced)
   const month = s ? fmtMonth(s.data_as_of.score_month) : null
 
@@ -118,7 +121,8 @@ export function Landing({
       </header>
 
       <main>
-        <div id="l-top" className={cn(part, "flex flex-col")}>
+        {/* with the tour, a band under the figures for its bar, which floats at the foot of the screen */}
+        <div id="l-top" className={cn(part, "flex flex-col", tour && "pb-16")}>
           <Hero s={s} loading={summary.isPending} month={month} onSignIn={onSignIn} label={cta.hero} onMap={jump("l-map")} />
           <Figures s={s} failed={summary.isError} ready={!opening} />
         </div>
@@ -229,7 +233,7 @@ export function Landing({
           </footer>
         </div>
       </main>
-      {!reduced && <Tour start={!opening} />}
+      {tour && <Tour start={!opening} />}
     </div>
   )
 }
