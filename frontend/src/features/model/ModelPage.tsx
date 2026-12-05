@@ -2,11 +2,12 @@ import type { Schemas } from "@/api/client"
 import { useOps, useStatus } from "@/api/queries"
 import { EvidenceProvider, MarkBar } from "@/components/evidence"
 import { Empty, ErrorPanel, TableSkeleton } from "@/components/states"
-import { Bar, PageTitle, Section, td, th } from "@/components/ui"
+import { Bar, PageTitle, Pill, Section, td, th } from "@/components/ui"
 import { Check, Minus, X } from "lucide-react"
 import { useEffect } from "react"
 import { useLocation } from "react-router"
-import { decisionText, fmtDate, fmtInt, fmtMonth, fmtP, fmtPct, fmtSigned, fmtTimestamp, modelName } from "@/lib/format"
+import { decisionText, fmtDate, fmtInt, fmtMonth, fmtP, fmtPct, fmtTimestamp, modelName } from "@/lib/format"
+import { stateName } from "@/lib/states"
 import { ModelReport, opsRecord, opsRecordIds } from "./ModelReport"
 
 // The shuffled-label gate's band (configs/ml.yaml evaluation.shuffled_label.roc_range).
@@ -23,9 +24,9 @@ const GATES: Record<string, string> = {
   G7: "Bias across groups",
 }
 const GATE_STATUS = {
-  pass: { text: "Passed", Icon: Check, className: "" },
-  fail: { text: "Failed", Icon: X, className: "font-semibold text-attn" },
-  skip: { text: "Skipped", Icon: Minus, className: "text-muted" },
+  pass: { text: "Passed", Icon: Check, tone: "low" },
+  fail: { text: "Failed", Icon: X, tone: "risk" },
+  skip: { text: "Skipped", Icon: Minus, tone: "neutral" },
 } as const
 const SHOWN_STATES = 8
 
@@ -133,26 +134,21 @@ function Health({ ops, status }: { ops: Schemas["Ops"]; status: Schemas["Status"
         {/* the AI reads the records: below lg (phones, paper) it follows all of them */}
         <ModelReport className="max-lg:order-last" />
         <Section title="Against simple rules" note="PR-AUC, fixed 0 to 1 scale">
-          <table className="w-full border-collapse text-sm">
-            <caption className="sr-only">PR-AUC of the model and of the baselines</caption>
-            <tbody>
-              {[
-                ["This model", r.pr_auc ?? 0, "var(--color-navy)"] as const,
-                ...Object.entries(e.baselines).map(([k, v]) => [BASELINES[k] ?? k, v, "var(--color-muted)"] as const),
-                ["Chance (the base rate)", r.base_rate ?? 0, "var(--color-rule)"] as const,
-              ].map(([label, v, color]) => (
-                <tr key={label}>
-                  <th scope="row" className={`${td} text-left font-normal`}>
-                    {label}
-                  </th>
-                  <td className={`${td} w-2/5 align-middle`}>
-                    <Bar value={v} max={1} color={color} />
-                  </td>
-                  <td className={`${td} text-right font-semibold`}>{fmtP(v)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <ul aria-label="PR-AUC of the model and of the baselines" className="grid gap-3.5 text-sm">
+            {[
+              ["This model", r.pr_auc ?? 0, "var(--color-navy)"] as const,
+              ...Object.entries(e.baselines).map(([k, v]) => [BASELINES[k] ?? k, v, "var(--color-muted)"] as const),
+              ["Chance (the base rate)", r.base_rate ?? 0, "var(--color-rule)"] as const,
+            ].map(([label, v, color]) => (
+              <li key={label}>
+                <span className="mb-1.5 flex justify-between gap-3">
+                  <span>{label}</span>
+                  <span className="font-semibold tabular-nums">{fmtP(v)}</span>
+                </span>
+                <Bar value={v} max={1} color={color} />
+              </li>
+            ))}
+          </ul>
         </Section>
 
         <Section title="Data behind this month" id="data" record={opsRecord("status", status?.v)}>
@@ -171,7 +167,12 @@ function Health({ ops, status }: { ops: Schemas["Ops"]; status: Schemas["Status"
             </dd>
           </dl>
         </Section>
-        <Section title="Data flags" id="drift" record={opsRecord("drift", status?.v)}>
+        <Section
+          title="Data flags"
+          id="drift"
+          record={opsRecord("drift", status?.v)}
+          note={flags.length ? `${flags.length} this month` : undefined}
+        >
           {flags.length === 0 ? (
             <p className="text-sm text-muted">No feature drift or skew flagged this month.</p>
           ) : (
@@ -179,8 +180,8 @@ function Health({ ops, status }: { ops: Schemas["Ops"]; status: Schemas["Status"
               {flags.map((f) => {
                 const x = explainFlag(f)
                 return (
-                  <li key={f} className="border-b border-rule-soft pb-2">
-                    {x.feature && <code className="font-semibold">{x.feature}</code>} {x.what}.
+                  <li key={f} className="border-b border-rule-soft pb-2 last:border-0 last:pb-0">
+                    {x.feature && <code className="rounded-sm bg-attn-tint px-1.5 py-px text-[0.8125rem] text-attn">{x.feature}</code>} {x.what}.
                   </li>
                 )
               })}
@@ -246,42 +247,42 @@ export function Gates({ gates }: { gates: NonNullable<Schemas["Ops"]["gates"]> }
   const day = runDay(gates.ml_run_id)
   return (
     <>
-      <div className="mb-2 text-sm">
-        <p>
-          {day ? `The run of ${fmtDate(day)}` : <>Run <code>{gates.ml_run_id}</code></>} {registration(gates)}
-        </p>
-        {day && (
-          <p className="text-muted">
-            Run ID <code className="break-all">{gates.ml_run_id}</code>
-          </p>
-        )}
-      </div>
+      <p className="mb-1 text-sm text-muted">
+        {day ? `The run of ${fmtDate(day)}` : <>Run <code>{gates.ml_run_id}</code></>} {registration(gates)}
+      </p>
       <table className="w-full border-collapse text-sm">
         <caption className="sr-only">Promotion gates of the run that registered this model</caption>
         <tbody>
           {gates.results.map((g) => {
             const st = GATE_STATUS[g.status]
             return (
-              <tr key={g.gate}>
-                <th scope="row" className={`${td} w-40 text-left font-normal`}>
-                  <span className="text-muted">{g.gate}</span> {GATES[g.gate] ?? g.gate}
+              <tr key={g.gate} className="border-b border-rule-soft last:border-0">
+                {/* the gate and its own reason; the status beside it */}
+                <th scope="row" className="py-2.5 pr-3 text-left align-top font-normal">
+                  <span className="font-semibold">{g.gate}</span> {GATES[g.gate] ?? g.gate}
+                  <span className="mt-0.5 block text-xs leading-relaxed text-muted">{g.reason}</span>
+                  {bhNote(g) && <span className="mt-1 block text-xs leading-relaxed">{bhNote(g)}</span>}
                 </th>
-                <td className={td}>
-                  <span className={`inline-flex items-center gap-1 ${st.className}`}>
-                    <st.Icon aria-hidden className="size-3.5" />
+                <td className="py-2.5 text-right align-top">
+                  <Pill tone={st.tone}>
+                    <st.Icon aria-hidden className="mr-1 inline size-3.5 align-[-2px]" />
                     {st.text}
-                  </span>
-                  <span className="block text-muted">{g.reason}</span>
-                  {bhNote(g) && <span className="block">{bhNote(g)}</span>}
+                  </Pill>
                 </td>
               </tr>
             )
           })}
         </tbody>
       </table>
+      {day && (
+        <p className="mt-2 rounded-md bg-ground px-3 py-2 font-mono text-xs break-all text-muted">Run ID {gates.ml_run_id}</p>
+      )}
     </>
   )
 }
+
+/** A rate difference as a signed percentage, with a true minus sign (U+2212): "−14.5%". */
+const signedPct = (x: number) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${fmtPct(Math.abs(x))}`
 
 /** Per-state calibration after empirical-Bayes shrinkage: reported for review, not a gate. */
 function StateCalibration({ shrinkage }: { shrinkage: NonNullable<Schemas["Ops"]["evaluation"]["state_shrinkage"]> }) {
@@ -290,9 +291,9 @@ function StateCalibration({ shrinkage }: { shrinkage: NonNullable<Schemas["Ops"]
   return (
     <Section title="Calibration by state" note="observed minus expected rate, shrunk toward the national figure; reported, not a gate">
       <p className="mb-2 text-sm">
-        {beyond} of {shrinkage.k} states are more than {shrinkage.limit} off after shrinkage. The spread between states is{" "}
-        {fmtP(Math.sqrt(shrinkage.tau2))} around a national {fmtSigned(shrinkage.mu)}: a negative value means the model
-        expects more citations there than happened.
+        {beyond} of {shrinkage.k} states are more than {fmtPct(shrinkage.limit, 0)} off after shrinkage. The spread between
+        states is {fmtPct(Math.sqrt(shrinkage.tau2))} around a national {signedPct(shrinkage.mu)}: a negative value means the
+        model expects more citations there than happened.
       </p>
       <table className="w-full border-collapse text-sm">
         <caption className="sr-only">States with the largest shrunk observed minus expected rate</caption>
@@ -307,10 +308,10 @@ function StateCalibration({ shrinkage }: { shrinkage: NonNullable<Schemas["Ops"]
         <tbody>
           {ranked.slice(0, SHOWN_STATES).map((s) => (
             <tr key={s.state}>
-              <td className={td}>{s.state}</td>
+              <td className={td}>{stateName(s.state)}</td>
               <td className={`${td} text-right`}>{fmtInt(s.homes)}</td>
-              <td className={`${td} text-right font-semibold`}>{fmtSigned(s.oe_shrunk)}</td>
-              <td className={`${td} text-right text-muted`}>{fmtSigned(s.oe)}</td>
+              <td className={`${td} text-right font-semibold`}>{signedPct(s.oe_shrunk)}</td>
+              <td className={`${td} text-right text-muted`}>{signedPct(s.oe)}</td>
             </tr>
           ))}
         </tbody>
@@ -327,8 +328,10 @@ function Reliability({ bins }: { bins: Schemas["Ops"]["evaluation"]["reliability
     <div className="grid gap-5 sm:grid-cols-[auto_1fr]">
       {/* drawn 1:1 (300px wide), so the 12px ticks render at 12px; it shrinks only on screens narrower than that */}
       <svg viewBox={`-42 -10 ${size + 60} ${size + 40}`} className="w-[300px] max-w-full" role="img" aria-label="Reliability plot: points near the diagonal mean the probabilities match observed rates">
-        <rect x={0} y={0} width={size} height={size} fill="var(--color-paper)" stroke="var(--color-rule)" />
-        <line x1={0} y1={size} x2={size} y2={0} stroke="var(--color-rule)" strokeDasharray="4 3" />
+        {[0, max / 2, max].map((t) => (
+          <line key={t} x1={0} x2={size} y1={size - at(t)} y2={size - at(t)} stroke="var(--color-rule-soft)" />
+        ))}
+        <line x1={0} y1={size} x2={size} y2={0} stroke="var(--color-muted)" strokeDasharray="4 3" />
         {[0, max / 2, max].map((t) => (
           <g key={t} fontSize="12" fill="var(--color-muted)">
             <text x={at(t)} y={size + 16} textAnchor="middle">

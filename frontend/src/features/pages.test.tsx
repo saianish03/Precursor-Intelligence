@@ -40,9 +40,9 @@ describe("pages on recorded data", () => {
     renderAt("/model")
     const states = await screen.findByRole("table", { name: "States with the largest shrunk observed minus expected rate" })
     const first = within(states).getAllByRole("row")[1]!
-    expect(within(first).getByText("LA")).toBeInTheDocument()
-    expect(within(first).getByText("−0.145")).toBeInTheDocument()
-    expect(within(first).getByText("−0.165")).toBeInTheDocument()
-    expect(screen.getByText(/19 of 49 states are more than 0\.05 off after shrinkage/)).toBeInTheDocument()
+    expect(within(first).getByText("Louisiana")).toBeInTheDocument()
+    expect(within(first).getByText("−14.5%")).toBeInTheDocument()
+    expect(within(first).getByText("−16.5%")).toBeInTheDocument()
+    expect(screen.getByText(/19 of 49 states are more than 5% off after shrinkage/)).toBeInTheDocument()
   })
 })
