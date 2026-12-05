@@ -43,7 +43,8 @@ export function FacilityTable({
             <SortHeader label="Facility" sort={sort} asc="name_asc" />
             <th className={`${th} hidden sm:table-cell`}>Place</th>
             <th className={`${th} hidden lg:table-cell`}>Chain</th>
-            {decile && <th className={th}>Tenth of the month</th>}
+            {/* on a phone the name gets the width; the tenth is on the facility's page */}
+            {decile && <th className={`${th} hidden sm:table-cell`}>Tenth of the month</th>}
             <SortHeader label="Probability" sort={sort} asc="p_asc" desc="p_desc" right />
             {star && (
               <th className={`${th} w-px print:hidden`}>
@@ -85,7 +86,7 @@ export function FacilityTable({
                 )}
               </td>
               {decile && (
-                <td className={td}>
+                <td className={`${td} hidden sm:table-cell`}>
                   <DecileMeter decile={r.risk_decile} />
                 </td>
               )}

@@ -105,22 +105,18 @@ function Health({ ops, status }: { ops: Schemas["Ops"]; status: Schemas["Status"
           record={opsRecord("card", status?.v)}
           note={`held-out month ${e.test_months.join(", ")}: ${fmtInt(e.rows)} facilities, ${fmtInt(e.positives)} cited`}
         >
-          <table className="w-full border-collapse text-sm">
-            <caption className="sr-only">Test-month metrics of the scoring model</caption>
-            <tbody>
-              {metrics.map(([k, v, why]) => (
-                <tr key={k}>
-                  <th scope="row" className={`${td} w-56 text-left font-normal`}>
-                    {k}
-                  </th>
-                  <td className={td}>
-                    <span className="font-semibold">{v}</span>
-                    <span className="block text-muted">{why}</span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          {/* label and value side by side from sm; stacked on a phone, where a 14rem label left the values a word a line */}
+          <dl aria-label="Test-month metrics of the scoring model" className="text-sm">
+            {metrics.map(([k, v, why]) => (
+              <div key={k} className="border-b border-rule-soft px-2 py-2 sm:grid sm:grid-cols-[14rem_1fr] sm:gap-x-4">
+                <dt>{k}</dt>
+                <dd className="max-sm:mt-0.5">
+                  <span className="font-semibold">{v}</span>
+                  <span className="block text-muted">{why}</span>
+                </dd>
+              </div>
+            ))}
+          </dl>
         </Section>
 
         <Section title="Calibration" note="predicted against observed, ten bins of predicted probability, lowest first">
@@ -311,8 +307,8 @@ function StateCalibration({ shrinkage }: { shrinkage: NonNullable<Schemas["Ops"]
             <tr key={s.state}>
               <td className={td}>{stateName(s.state)}</td>
               <td className={`${td} text-right`}>{fmtInt(s.homes)}</td>
-              <td className={`${td} text-right font-semibold`}>{signedPts(s.oe_shrunk)}</td>
-              <td className={`${td} text-right text-muted`}>{signedPts(s.oe)}</td>
+              <td className={`${td} text-right font-semibold whitespace-nowrap`}>{signedPts(s.oe_shrunk)}</td>
+              <td className={`${td} text-right whitespace-nowrap text-muted`}>{signedPts(s.oe)}</td>
             </tr>
           ))}
         </tbody>

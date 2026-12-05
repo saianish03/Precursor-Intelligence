@@ -291,7 +291,7 @@ function Tenths({ deciles }: { deciles: Schemas["Overview"]["deciles"] }) {
       <tbody>
         {deciles.map((d) => (
           <tr key={d.risk_decile}>
-            <td className={td}>{decileLabel(d.risk_decile)}</td>
+            <td className={`${td} whitespace-nowrap`}>{decileLabel(d.risk_decile)}</td>
             <td className={`${td} align-middle`}>
               <Bar value={d.mean_p} max={1} color={decileColor(d.risk_decile)} />
             </td>

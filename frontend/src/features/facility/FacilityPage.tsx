@@ -79,7 +79,18 @@ function Profile({ p }: { p: Schemas["FacilityProfile"] }) {
               {titleCase(f.address)}, {titleCase(f.city)}, {f.state} {f.zip}
             </span>
             {f.beds !== null && <span>{fmtInt(f.beds)} certified beds</span>}
-            <span>{f.chain_name ? `Chain: ${displayName(f.chain_name)}` : f.chain_id ? `Chain ${f.chain_id}` : "Independent"}</span>
+            <span>
+              {f.chain_id ? (
+                <>
+                  Chain:{" "}
+                  <Link to={`/facilities?chain=${f.chain_id}`} className="text-link hover:underline">
+                    {f.chain_name ? displayName(f.chain_name) : f.chain_id}
+                  </Link>
+                </>
+              ) : (
+                "Independent"
+              )}
+            </span>
           </p>
           <div className="mt-4 flex flex-wrap gap-2.5 print:hidden">
             <WatchButton ccn={f.ccn} />
@@ -301,7 +312,7 @@ function ChainPanel({ chain, ccn, name }: { chain: Schemas["Chain"]; ccn: string
         </tbody>
       </table>
       <p className="mt-2 flex flex-wrap items-baseline justify-between gap-2 text-sm">
-        <Link to={`/facilities?chain=${chain.chain_id}`} className="font-semibold text-link hover:underline">
+        <Link to={`/facilities?chain=${chain.chain_id}`} className={button("line")}>
           All {fmtInt(chain.n_facilities)} facilities in this chain
         </Link>
         {chain.evidence_id && <EvidenceChip id={chain.evidence_id} />}
