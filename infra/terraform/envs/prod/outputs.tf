@@ -82,6 +82,15 @@ output "api_url" {
   value       = one(google_cloud_run_v2_service.api[*].uri)
 }
 
+output "api_domain_records" {
+  description = "The DNS records each domain needs at IONOS (A and AAAA for the apex, a CNAME for www); empty until the mapping exists."
+  value = {
+    for name, m in google_cloud_run_domain_mapping.api : name => [
+      for r in try(m.status[0].resource_records, []) : { type = r.type, name = r.name, rrdata = r.rrdata }
+    ]
+  }
+}
+
 output "api_deployer_service_account" {
   description = "What the Deploy API workflow (deploy-api.yml, L9) logs in as."
   value       = google_service_account.api_deployer.email
