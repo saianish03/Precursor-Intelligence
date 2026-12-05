@@ -32,7 +32,7 @@ from .evidence import EvidenceFactory, evidence_factory, install_evidence
 from .frontend import install_frontend
 from .llm import RuntimeFactory, build_runtime, install_runtime
 from .request_id import RequestIdMiddleware
-from .routers import brief, data, evidence, health, ops_report, public
+from .routers import accounts, brief, data, evidence, health, ops_report, public
 from .services.evidence import CorpusFactory, install_corpus, load_current_corpus
 from .settings import ApiSettings
 
@@ -90,10 +90,12 @@ def create_app(
     llm_routers: Sequence[APIRouter] | None = None,
     now: Callable[[], datetime] | None = None,
     corpus_factory: CorpusFactory | None = None,
+    account_blobs: accounts.BlobsFactory | None = None,
 ) -> FastAPI:
     """The app. With no ``settings``, they come from the environment (``ApiSettings``), and a missing client ID
     or allowlist stops the app here. Tests pass a fake ``verifier``, a scripted ``runtime_factory``, a local
-    ``evidence`` holder and their own routers, and for Agent 2 (K4) a ``corpus_factory``."""
+    ``evidence`` holder and their own routers, for Agent 2 (K4) a ``corpus_factory``, and for the watchlist and access
+    requests a bucket (``account_blobs``)."""
     settings = settings if settings is not None else ApiSettings()  # type: ignore[call-arg]
     app = FastAPI(
         title="Precursor Intelligence API",
@@ -118,6 +120,7 @@ def create_app(
         else partial(load_current_corpus, settings.env),
     )
     install_error_handlers(app, now=now)
+    accounts.install_accounts(app, account_blobs, now)
     app.add_middleware(RequestIdMiddleware)
 
     app.include_router(health.router, prefix=API_PREFIX, responses={500: SIGNED_IN_RESPONSES[500]})
@@ -129,7 +132,29 @@ def create_app(
             503: _error("This month's data can't be read right now"),
         },
     )
+    # the third open path (ADR 0001): a request for access, stored for the team, never read back
+    app.include_router(
+        accounts.access_router,
+        prefix=API_PREFIX,
+        responses={
+            400: _error("A malformed email or company"),
+            429: _error("Too many access requests in the last hour; see Retry-After"),
+            500: SIGNED_IN_RESPONSES[500],
+            503: _error("Requests can't be stored right now"),
+        },
+    )
     signed_in = [Depends(require_user)]
+    app.include_router(
+        accounts.watchlist_router,
+        prefix=API_PREFIX,
+        dependencies=signed_in,
+        responses={
+            **SIGNED_IN_RESPONSES,
+            503: _error(
+                "Sign-in can't be checked, or the watchlist can't be read or saved, right now"
+            ),
+        },
+    )
     for router in DATA_ROUTERS if data_routers is None else data_routers:
         app.include_router(
             router, prefix=API_PREFIX, dependencies=signed_in, responses=SIGNED_IN_RESPONSES

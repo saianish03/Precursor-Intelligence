@@ -271,3 +271,19 @@ stay in Cloud Logging (30 days by default).
 | A deploy fails at "Pick and check the commit" | the sha isn't on the branch, or is older than L8 | deploy a commit of that branch that CD built |
 | `PERMISSION_DENIED` in the workflow | the login isn't from `deploy-api.yml` on `dev` or `main`, or a grant is missing | `infra/README.md`, "Which workflow can act as which account"; the grants on `sa-api-deployer` in `infra/terraform/envs/prod/main.tf` |
 | Vertex errors (403, 404, 429) in `llm_call` lines | see `vertex-l4.md`, "Troubleshooting" | |
+
+## 8. Read the access requests
+
+Each "Request access" on the sign-in screen (`POST /api/v1/access-requests`) is one object in the agents bucket, kept
+45 days like everything there. The alert "API: access request received" fires on each one (its `access_request_received`
+log line has the object's name, never the email).
+
+```bash
+B=gs://precursor-intel-mlops-agents-cache/access_requests
+gcloud storage ls -l "$B/" | sort -k2 | tail          # the newest requests
+gcloud storage cat "$B/<name>.json"                   # email, company, received_at
+```
+
+To give someone access, add their email to the allowlist secret `api-email-allowlist` (gcp-bootstrap.md, "The API's
+allowlist": a new version, then deploy the running sha again so an instance reads it) and, while the OAuth consent
+screen is in testing, to its test users; then reply to them.

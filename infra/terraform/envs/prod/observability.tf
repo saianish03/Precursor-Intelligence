@@ -54,6 +54,7 @@ locals {
     errors = "logging_googleapis_com:user_agents_llm_call_errors"
     runs   = "logging_googleapis_com:user_agents_runs"
     cost   = "logging_googleapis_com:user_agents_cost_usd_sum" # the distribution's running sum
+    access = "logging_googleapis_com:user_api_access_requests"
   }
 
   # Runs that reached the model, the fallback rate's denominator. A cache hit or a capped run made no call.
@@ -409,4 +410,48 @@ resource "google_monitoring_dashboard" "agents" {
 output "agents_dashboard" {
   description = "The C4 dashboard: console.cloud.google.com/monitoring/dashboards/builder/<the id after dashboards/>."
   value       = google_monitoring_dashboard.agents.id
+}
+
+# Each "Request access" on the sign-in screen (POST /api/v1/access-requests) logs one access_request_received line with
+# the stored object's name, never the email. Nothing else reads the requests, so each one alerts the team.
+resource "google_logging_metric" "api_access_requests" {
+  name        = "api/access_requests"
+  description = "Access requests from the sign-in screen (access_request_received lines from ${local.agents_service})"
+  filter      = "${local.agents_log_filter} AND jsonPayload.event=\"access_request_received\""
+
+  metric_descriptor {
+    metric_kind = "DELTA"
+    value_type  = "INT64"
+  }
+}
+
+resource "google_monitoring_alert_policy" "api_access_request" {
+  display_name          = "API: access request received"
+  combiner              = "OR"
+  severity              = "WARNING"
+  notification_channels = var.alert_notification_channels
+
+  conditions {
+    display_name = "An access request in the last 5 minutes"
+    condition_prometheus_query_language {
+      query               = "sum(increase(${local.promql.access}[5m])) > 0"
+      duration            = "0s"
+      evaluation_interval = "60s"
+    }
+  }
+
+  alert_strategy {
+    auto_close = "1800s"
+  }
+
+  documentation {
+    mime_type = "text/markdown"
+    content   = <<-EOT
+      Someone asked for access on the sign-in screen. Read the request (email, company) in the agents bucket under
+      `access_requests/`, and give access as docs/runbooks/agents.md section 8 says. The log line on Cloud Run service
+      `${local.agents_service}` names the object (`jsonPayload.object`).
+    EOT
+  }
+
+  depends_on = [google_logging_metric.api_access_requests]
 }

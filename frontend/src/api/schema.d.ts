@@ -417,6 +417,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/watchlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The signed-in user's watchlist, and when it needs saving again
+         * @description The watched CCNs, newest first, at most 100. Stored in the agents bucket, which deletes it 45 days after its last save (expires_at); the app saves the same list again once a day when the user visits, so it lasts 45 days after their last visit. Never saved, or deleted: an empty list and nulls. 503 when the bucket can't be reached.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Watchlist"];
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        /**
+         * Save the signed-in user's watchlist (the whole list)
+         * @description Replaces the list. CCNs are upper-cased and a repeat counts once. 400 for a malformed CCN or more than 100.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["WatchlistUpdate"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Watchlist"];
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/access-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask the Precursor team for access, no sign-in
+         * @description Open, like /api/v1/public/summary. Stores the work email and company for the team; nothing is sent back but received. 400 for a malformed email or company, 429 past 3 requests an hour from one address or 30 in all (Retry-After), 503 when the request can't be stored.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AccessRequest"];
+                };
+            };
+            responses: {
+                /** @description Received */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AccessRequestReceived"];
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -852,6 +964,34 @@ export interface components {
             data_as_of: components["schemas"]["DataAsOf"];
             caveat: string;
             fallback: boolean;
+        };
+        Watchlist: {
+            /** @description the watched CCNs, upper-case, newest first */
+            ccns: string[];
+            /**
+             * Format: date-time
+             * @description when it was last saved; null before the first save
+             */
+            saved_at: string | null;
+            /**
+             * Format: date-time
+             * @description when the bucket would delete it: 45 days after it was last saved
+             */
+            expires_at: string | null;
+        };
+        WatchlistUpdate: {
+            /** @description the whole list, newest first; repeats count once */
+            ccns: string[];
+        };
+        AccessRequest: {
+            /** @description a work email */
+            email: string;
+            /** @description the insurer or MGA */
+            company: string;
+        };
+        AccessRequestReceived: {
+            /** @constant */
+            received: true;
         };
     };
     responses: {
