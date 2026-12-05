@@ -1,13 +1,13 @@
 import { Download, Search } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
-import { useLocation, useSearchParams } from "react-router"
+import { useEffect, useState } from "react"
+import { useSearchParams } from "react-router"
 import { api, call } from "@/api/client"
 import { useFacilities, useOverview, type FacilityQuery } from "@/api/queries"
 import { useSession } from "@/app/auth"
 import { Empty, ErrorPanel, TableSkeleton } from "@/components/states"
-import { PageTitle } from "@/components/ui"
+import { button, PageTitle } from "@/components/ui"
 import { asText, toCsv, download } from "@/lib/csv"
-import { decileLabel, displayName, fmtInt } from "@/lib/format"
+import { cn, decileLabel, displayName, fmtInt } from "@/lib/format"
 import { isShortcut } from "@/lib/keys"
 import { BookBrief } from "./BookBrief"
 import { FacilityTable, type Sort } from "./FacilityTable"
@@ -125,12 +125,6 @@ function SearchForm({
   states: string[]
   set: (k: string, v: string) => void
 }) {
-  const box = useRef<HTMLInputElement>(null)
-  const focusSearch = (useLocation().state as { focusSearch?: boolean } | null)?.focusSearch
-  // "/" from another page lands here with the search focused
-  useEffect(() => {
-    if (focusSearch) box.current?.focus()
-  }, [focusSearch])
   return (
     <form
       role="search"
@@ -144,7 +138,6 @@ function SearchForm({
         Name, city or CCN
         <span className="flex">
           <input
-            ref={box}
             name="q"
             defaultValue={query.q}
             key={query.q}
@@ -153,7 +146,7 @@ function SearchForm({
             className={`${control} w-64 rounded-r-none font-normal`}
             placeholder="e.g. Mattoon or 145584"
           />
-          <button type="submit" className="rounded-r border border-l-0 border-navy bg-navy px-3 text-paper">
+          <button type="submit" className="rounded-r border border-l-0 border-accent-teal-2 bg-accent-teal-2 px-3 text-on-accent">
             <Search aria-hidden className="size-4" />
             <span className="sr-only">Search</span>
           </button>
@@ -256,7 +249,7 @@ function Book({ ccns, missing, onBook }: { ccns?: string; missing?: string[] | n
             <textarea name="book" rows={4} className={`${control} font-mono font-normal`} />
           </label>
           <span className="flex gap-3">
-            <button type="submit" className="rounded border border-navy bg-navy px-3 py-1.5 font-semibold text-paper">
+            <button type="submit" className={cn(button("primary"), "px-3 py-1.5")}>
               Show these facilities
             </button>
             <button type="button" onClick={() => setOpen(false)} className={textButton}>
