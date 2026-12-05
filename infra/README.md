@@ -115,7 +115,9 @@ Run preview feature; a global load balancer is the production-grade option if it
 4. **The certificate** is issued once DNS resolves to Google: from about 15 minutes to 24 hours. Until then the
    mapping shows as pending and `https://precursor.site` fails the TLS handshake.
 5. **Sign-in.** Each name is also a JavaScript origin on the OAuth client `precursor-web` (gcp-bootstrap.md), added
-   by hand. Without it the page loads but Google refuses to show the sign-in button there.
+   by hand. Without it the page loads but Google refuses to show the sign-in button there. `precursor.site` is also an
+   Authorized domain on the consent screen (Google Auth Platform → Branding), as Google expects for the origins'
+   domain; the console accepts it because it's verified in Search Console.
 6. **Keep the domain.** Those origins can ask Google for sign-in tokens that the API accepts, so whoever controls
    `precursor.site` could collect them. The IONOS account has two-factor sign-in and auto-renew on. If the domain is
    ever given up, first remove both origins from the OAuth client, then remove the names from `var.api_domains`.
