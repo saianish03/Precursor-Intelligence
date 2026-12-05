@@ -102,7 +102,8 @@ export function Shell() {
       </div>
       <div className="min-w-0">
         <TopBar />
-        <main id="main" className="px-4 py-6 md:px-7 print:p-0">
+        {/* at least a screen tall, so the footer starts below the fold and doesn't jump down when a page's data lands */}
+        <main id="main" className="min-h-dvh px-4 py-6 md:px-7 print:min-h-0 print:p-0">
           <Outlet />
         </main>
         {/* the caveat under every page (on paper the facility page writes it in each page's margin instead) */}

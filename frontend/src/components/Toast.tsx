@@ -27,7 +27,7 @@ export function Toaster() {
   return (
     <div role="status" aria-label="Notifications" className="pointer-events-none fixed inset-x-0 bottom-6 z-40 flex justify-center px-4 print:hidden">
       {m && (
-        <p key={m.id} className="animate-rise rounded-lg bg-night px-4 py-2.5 text-sm font-semibold text-on-navy shadow-overlay">
+        <p key={m.id} className="animate-rise rounded-lg bg-night px-4 py-2.5 ring-1 ring-on-navy/15 text-sm font-semibold text-on-navy shadow-overlay">
           {m.text}
         </p>
       )}

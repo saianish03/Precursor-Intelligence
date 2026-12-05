@@ -68,9 +68,9 @@ export function Landing({
   const summary = usePublicSummary()
   const s = summary.data
   const [reduced] = useState(prefersReducedMotion)
-  // the tour drives the part-by-part snapping, which only a wide, tall screen has (index.css .landing-part): elsewhere
-  // its bar would sit over the content and it would scroll a phone's page by itself
-  const [tour] = useState(() => !reduced && (window.matchMedia?.("(min-width: 1100px) and (min-height: 641px)").matches ?? false))
+  // the tour drives the part-by-part snapping, which only a wide, tall screen has (index.css .landing-part, the same
+  // condition): elsewhere its bar would sit over the content and it would scroll a phone's page by itself
+  const [tour] = useState(() => !reduced && (window.matchMedia?.("(min-width: 1100px) and (min-height: 800px)").matches ?? false))
   const [opening, setOpening] = useState(() => intro && !reduced)
   const month = s ? fmtMonth(s.data_as_of.score_month) : null
 

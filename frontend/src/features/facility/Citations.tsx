@@ -240,7 +240,7 @@ export function CitationChart({ citations, scoreMonth, selected }: { citations: 
           <div
             aria-hidden
             className={cn(
-              "pointer-events-none absolute z-10 grid -translate-y-full gap-0.5 rounded-lg bg-night px-3 py-2 text-sm whitespace-nowrap text-on-navy shadow-overlay",
+              "pointer-events-none absolute z-10 grid -translate-y-full gap-0.5 rounded-lg bg-night px-3 py-2 text-sm whitespace-nowrap text-on-navy shadow-overlay ring-1 ring-on-navy/15",
               x(shownTip.date) < 130 ? "" : x(shownTip.date) > width - 130 ? "-translate-x-full" : "-translate-x-1/2",
             )}
             style={{ left: x(shownTip.date), top: shownTip.y - shownTip.r - 8 }}
