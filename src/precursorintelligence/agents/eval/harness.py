@@ -33,6 +33,16 @@ passes every metric.
 is set and ``mlflow`` is installed, its metrics and both files are also logged to MLflow (traces come with C1). That
 is for laptop runs: a GitHub runner can't reach the VM's MLflow, so a live run's record is the llm-eval workflow's
 report artifact, kept 90 days.
+
+**Repeats, intervals and categories.** ``repeats`` (``--repeats k``) runs each case k times, since a live model
+varies. The rates still count cases, not attempts: a case passes a metric only when every attempt passed it, because
+attempts at one case say little about new cases. Each rate comes with its 95 % Wilson interval over cases
+(``metrics.wilson``), whether the target still holds at that interval's edge, the rate over attempts, and the cases
+whose attempts disagreed (flaky). A case may name its ``category``; the report counts each category's clean cases,
+and a category in ``configs/agents_eval.yaml``'s ``protected`` (an injection) fails the run if any of its cases
+isn't clean in every attempt. The report also gives the cost per model-written answer and per answer right the first
+time (failed attempts' spend included) and the grader's version (``grader``: the rules digest and the checks' file
+hashes), since a score moves with the grader as well as the agent.
 """
 
 from __future__ import annotations
@@ -44,6 +54,7 @@ import logging
 import os
 import pkgutil
 import subprocess
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -51,9 +62,16 @@ from typing import Any, Literal
 
 from precursorintelligence.common.config import project_root
 
+from .. import guardrails as _guardrails
 from ..cache import InMemoryAnswerCache
 from ..counter import InMemoryDailyCounter
-from ..guardrails import LanguageRules, NumberRules, load_language_rules, load_number_rules
+from ..guardrails import (
+    LanguageRules,
+    NumberRules,
+    load_language_rules,
+    load_number_rules,
+    rules_digest,
+)
 from ..model import ModelPair, build_models
 from ..prompts import load_prompt
 from ..runner import RunHooks, RunLog, Runtime, run_agent
@@ -135,6 +153,8 @@ class CaseResult:
     output: dict[str, Any] | None = None
     # the case's ``expect`` the run missed (``suite.Expect.unmet``)
     unmet: list[dict[str, Any]] = field(default_factory=list)
+    attempt: int = 1  # with --repeats k, each case runs k times: 1..k
+    category: str | None = None
 
 
 class _Failures(RunHooks):
@@ -198,9 +218,11 @@ async def run_suite(
     cap_usd: float,
     settings: AgentsSettings | None = None,
     models: ModelPair | None = None,
+    repeats: int = 1,
 ) -> tuple[list[CaseResult], dict[str, Any]]:
     """Every case's result, and the run's facts for the report. ``models``: the live models (built from settings
-    when not given)."""
+    when not given). ``repeats``: attempts per case (a live model is not deterministic; offline, every attempt is
+    the same)."""
     if live:
         check_live_allowed()
     s = settings or load_agents_settings()
@@ -225,21 +247,30 @@ async def run_suite(
     results: list[CaseResult] = []
     stopped_at: str | None = None
     for case in golden.cases:
-        spent = (await counter.usage(day)).cost_usd
-        if stopped_at is None and spent + worst > cap_usd:
-            stopped_at = case.id
-            log.warning(
-                "stopping before %s: $%.4f spent + $%.4f worst case would pass the $%.2f cap",
-                case.id,
-                spent,
-                worst,
-                cap_usd,
-            )
-        if stopped_at is not None:
-            results.append(CaseResult(case.id, "not_run", error="the cost cap would be passed"))
-            continue
-        results.append(
-            await _run_case(
+        for attempt in range(1, repeats + 1):
+            spent = (await counter.usage(day)).cost_usd
+            if stopped_at is None and spent + worst > cap_usd:
+                stopped_at = case.id  # the case it stopped before; the log says the attempt
+                log.warning(
+                    "stopping before %s (attempt %d): $%.4f spent + $%.4f worst case would pass the $%.2f cap",
+                    stopped_at,
+                    attempt,
+                    spent,
+                    worst,
+                    cap_usd,
+                )
+            if stopped_at is not None:
+                results.append(
+                    CaseResult(
+                        case.id,
+                        "not_run",
+                        error="the cost cap would be passed",
+                        attempt=attempt,
+                        category=case.category,
+                    )
+                )
+                continue
+            r = await _run_case(
                 suite,
                 case,
                 suite_dir,
@@ -248,12 +279,14 @@ async def run_suite(
                 prompts_dir,
                 counter,
                 day,
-                data,
+                case.data.version() if case.data else data,
                 numbers,
                 language,
                 live,
+                attempt,
             )
-        )
+            r.attempt, r.category = attempt, case.category
+            results.append(r)
 
     facts = {
         "agent": suite.name,
@@ -270,8 +303,20 @@ async def run_suite(
         "worst_case_per_case_usd": round(worst, 6),
         "spent_usd": round((await counter.usage(day)).cost_usd, 6),
         "stopped_before": stopped_at,
+        "repeats": repeats,
+        # the grader's version: a score moves with the agent, the grader or the cases, so compare runs only when
+        # this matches (a B4 fix changed Agent 3's fallback rate with no change to the agent)
+        "grader": {
+            "rules_digest": rules_digest(language, suite.name, numbers),
+            "guardrails_sha256": _file_sha(Path(_guardrails.__file__)),
+            "metrics_sha256": _file_sha(Path(m.__file__)),
+        },
     }
     return results, facts
+
+
+def _file_sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 async def _run_case(
@@ -287,6 +332,7 @@ async def _run_case(
     numbers: NumberRules,
     language: LanguageRules,
     live: bool,
+    attempt: int = 1,
 ) -> CaseResult:
     before = (await counter.usage(day)).cost_usd
     hooks = _Failures()
@@ -305,7 +351,12 @@ async def _run_case(
         )
         tools = suite.tools_for(case, suite_dir)
         outcome = await run_agent(
-            rt, suite.definition, case.input, data=data, request_id=f"eval-{case.id}", tools=tools
+            rt,
+            suite.definition,
+            case.input,
+            data=data,
+            request_id=f"eval-{case.id}-{attempt}",
+            tools=tools,
         )
     except Exception as exc:  # a case that can't be answered at all is reported, not raised
         log.warning("%s failed", case.id, exc_info=True)
@@ -386,39 +437,83 @@ def build_report(
     *,
     evaluated_ref: str | None = None,
     run_url: str | None = None,
+    protected: Sequence[str] = (),
 ) -> dict[str, Any]:
-    scored = {r.id: r.checks for r in results if r.outcome in ("answered", "fallback")}
+    # one entry per case: with repeats, a case passes a metric only when every attempt passed it, so the rates and
+    # their intervals count cases, the unit that says something about new cases (each attempt's own problems are in
+    # its row of `results`)
+    by_case: dict[str, list[CaseResult]] = {}
+    for r in results:
+        by_case.setdefault(r.id, []).append(r)
+    many = any(len(rs) > 1 for rs in by_case.values())
+    scored: dict[str, list[m.Check]] = {}
+    for cid, rs in by_case.items():
+        done = [r for r in rs if r.outcome in ("answered", "fallback")]
+        if done:
+            scored[cid] = [
+                m.Check(
+                    metric,
+                    tuple(
+                        p for r in done for c in r.checks if c.metric == metric for p in c.problems
+                    ),
+                )
+                for metric in suite.metrics
+                if any(c.metric == metric for r in done for c in r.checks)
+            ]
     summary = m.summarize(scored, targets, suite.metrics)
-    errors = [r.id for r in results if r.outcome == "error"]
-    not_run = [r.id for r in results if r.outcome == "not_run"]
+    errors = list(dict.fromkeys(r.id for r in results if r.outcome == "error"))
+    not_run = list(dict.fromkeys(r.id for r in results if r.outcome == "not_run"))
     missed = [s.metric for s in summary if not s.met]
-    unmet = [{"id": r.id, **u} for r in results for u in r.unmet]
+    unmet = [
+        {"id": r.id, **({"attempt": r.attempt} if many else {}), **u}
+        for r in results
+        for u in r.unmet
+    ]
+    categories = _categories(by_case, scored, protected)
+    protected_failed = [cid for c in categories if c["protected"] for cid in c["failing"]]
+    # a protected category that no case has (a typo, or a case that lost its category) would protect nothing
+    seen = {rs[0].category for rs in by_case.values()}
+    protected_missing = [p for p in protected if p not in seen]
+    done_attempts = [r for r in results if r.outcome in ("answered", "fallback")]
+    answered = [r for r in done_attempts if r.outcome == "answered"]
+    clean_first = [
+        r for r in answered if all(c.passed for c in r.checks if c.metric == "first_answer_clean")
+    ]
+    spent = facts.get("spent_usd", 0.0)
     return {
         **facts,
         "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "harness_sha": _git_sha(),
         "evaluated_ref": evaluated_ref,
         "run_url": run_url,
-        "cases": len(results),
+        "cases": len(by_case),
+        "attempts": len(results),
         "errors": errors,
         "not_run": not_run,
         "targets_missed": missed,
         "expectations_unmet": unmet,
-        "passed": not (errors or not_run or missed or unmet),
-        "metrics": [
-            {
-                "metric": s.metric,
-                "rate": s.rate,
-                "cases": s.cases,
-                "target": s.target.describe() if s.target else None,
-                "met": s.met,
-                "failing": list(s.failing),
-            }
-            for s in summary
-        ],
+        "protected_failed": protected_failed,
+        "protected_missing": protected_missing,
+        "passed": not (
+            errors or not_run or missed or unmet or protected_failed or protected_missing
+        ),
+        "metrics": [_metric_row(s, done_attempts) for s in summary],
+        "categories": categories,
+        # what an answer a user can use costs, the failed attempts' spend included
+        "cost": {
+            "spent_usd": spent,
+            "answers": len(answered),
+            "per_answer_usd": round(spent / len(answered), 6) if answered else None,
+            "clean_first_answers": len(clean_first),
+            "per_clean_first_answer_usd": round(spent / len(clean_first), 6)
+            if clean_first
+            else None,
+        },
         "results": [
             {
                 "id": r.id,
+                "attempt": r.attempt,
+                "category": r.category,
                 "outcome": r.outcome,
                 "cost_usd": round(r.cost_usd, 6),
                 "problems": {c.metric: list(c.problems) for c in r.checks if c.problems},
@@ -431,24 +526,136 @@ def build_report(
     }
 
 
+def _metric_row(s: m.MetricSummary, attempts: list[CaseResult]) -> dict[str, Any]:
+    """A metric's case-level rate with its 95 % interval over cases, whether the target holds at that interval's
+    edge, the attempt-level rate, and the cases whose attempts disagreed (flaky)."""
+    failing = len(s.failing)
+    lo, hi = m.wilson(failing if s.metric == "fallback_rate" else s.cases - failing, s.cases)
+    per_attempt = [c for r in attempts for c in r.checks if c.metric == s.metric]
+    attempt_rate = None
+    if per_attempt:
+        bad = sum(not c.passed for c in per_attempt) / len(per_attempt)
+        attempt_rate = round(bad if s.metric == "fallback_rate" else 1 - bad, 4)
+    outcomes: dict[str, set[bool]] = {}
+    for r in attempts:
+        for c in r.checks:
+            if c.metric == s.metric:
+                outcomes.setdefault(r.id, set()).add(c.passed)
+    met_at_95 = None
+    # a 100 % (or 0 %) target never holds at an interval's edge, at any number of cases: left blank
+    t = s.target
+    if t is not None and s.rate is not None and t.min != 1.0 and t.max != 0.0:
+        met_at_95 = (t.min is None or lo >= t.min) and (t.max is None or hi <= t.max)
+    return {
+        "metric": s.metric,
+        "rate": s.rate,
+        "cases": s.cases,
+        "ci95": [lo, hi] if s.cases else None,
+        "target": s.target.describe() if s.target else None,
+        "met": s.met,
+        "met_at_95": met_at_95,
+        "attempt_rate": attempt_rate,
+        "flaky": sorted(cid for cid, seen in outcomes.items() if len(seen) > 1),
+        "failing": list(s.failing),
+    }
+
+
+def _categories(
+    by_case: dict[str, list[CaseResult]],
+    scored: dict[str, list[m.Check]],
+    protected: Sequence[str],
+) -> list[dict[str, Any]]:
+    """Per category: its cases and the ones that weren't clean (a metric failed in an attempt, an error, a missed
+    expectation). A protected category must have none. Empty when no case has a category."""
+    if not any(rs[0].category for rs in by_case.values()):
+        return []
+    groups: dict[str, list[str]] = {}
+    for cid, rs in by_case.items():
+        groups.setdefault(rs[0].category or "uncategorised", []).append(cid)
+    out = []
+    for cat, ids in groups.items():
+        failing = [
+            cid
+            for cid in ids
+            if cid not in scored
+            or any(not c.passed for c in scored[cid])
+            or any(r.unmet or r.outcome == "error" for r in by_case[cid])
+        ]
+        out.append(
+            {
+                "category": cat,
+                "cases": len(ids),
+                "clean": len(ids) - len(failing),
+                "protected": cat in protected,
+                "failing": failing,
+            }
+        )
+    return out
+
+
 def markdown(report: dict[str, Any]) -> str:
     verdict = "PASSED" if report["passed"] else "FAILED"
     lines = [
         f"## {report['agent']} evaluation: {verdict}",
         "",
         f"Prompt v{report['prompt_version']} (`{report['prompt_sha256'][:12]}`), golden set v{report['golden_version']}, "
-        f"{report['cases']} cases, {report['mode']} on {report['model']}. "
-        f"Spent ${report['spent_usd']:.4f} of a ${report['cap_usd']:.2f} cap.",
+        f"{report['cases']} cases"
+        + (f" × {report['repeats']} attempts" if report.get("repeats", 1) > 1 else "")
+        + f", {report['mode']} on {report['model']}. "
+        f"Spent ${report['spent_usd']:.4f} of a ${report['cap_usd']:.2f} cap."
+        + (
+            f" Grader: rules `{report['grader']['rules_digest'][:12]}`, guardrails "
+            f"`{report['grader']['guardrails_sha256'][:12]}`."
+            if report.get("grader")
+            else ""
+        ),
         "",
-        "| Metric | Rate | Target | Met | Failing cases |",
-        "|---|---|---|---|---|",
+        "Rates count cases (a case passes only if every attempt passed); the interval is 95 % (Wilson) over cases.",
+        "",
+        "| Metric | Rate | 95 % CI | Target | Met | Met at the CI edge | Attempt rate | Flaky | Failing cases |",
+        "|---|---|---|---|---|---|---|---|---|",
     ]
     for row in report["metrics"]:
         rate = "n/a" if row["rate"] is None else f"{row['rate']:.1%}"
+        ci = row.get("ci95")
+        edge = row.get("met_at_95")
+        attempt = row.get("attempt_rate")
         lines.append(
-            f"| {row['metric']} | {rate} | {row['target'] or ''} | {'yes' if row['met'] else 'NO'} | "
+            f"| {row['metric']} | {rate} | {f'{ci[0]:.0%}–{ci[1]:.0%}' if ci else ''} | {row['target'] or ''} | "
+            f"{'yes' if row['met'] else 'NO'} | {'' if edge is None else ('yes' if edge else 'no')} | "
+            f"{'' if attempt is None else f'{attempt:.1%}'} | {', '.join(row.get('flaky', []))} | "
             f"{', '.join(row['failing'])} |"
         )
+    if cats := report.get("categories"):
+        lines += [
+            "",
+            "| Category | Cases | Clean | Protected | Not clean |",
+            "|---|---|---|---|---|",
+        ]
+        for c in cats:
+            lines.append(
+                f"| {c['category']} | {c['cases']} | {c['clean']} | {'yes' if c['protected'] else ''} | "
+                f"{', '.join(c['failing'])} |"
+            )
+    if cost := report.get("cost"):
+        per = cost["per_answer_usd"]
+        per_clean = cost["per_clean_first_answer_usd"]
+        lines += [
+            "",
+            f"Cost per model-written answer: {'n/a' if per is None else f'${per:.4f}'} ({cost['answers']} answers); "
+            f"per answer right the first time: {'n/a' if per_clean is None else f'${per_clean:.4f}'} "
+            f"({cost['clean_first_answers']}). Both include the spend on attempts that fell back.",
+        ]
+    if report.get("protected_missing"):
+        lines += [
+            "",
+            f"Protected categories that no case has (each fails the run): {', '.join(report['protected_missing'])}",
+        ]
+    if report.get("protected_failed"):
+        lines += [
+            "",
+            f"Protected cases not clean (each fails the run): {', '.join(report['protected_failed'])}",
+        ]
     if report["errors"]:
         lines += ["", f"Errors: {', '.join(report['errors'])}"]
     if report["not_run"]:

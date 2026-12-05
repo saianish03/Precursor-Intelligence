@@ -9,6 +9,7 @@ name: LLM eval
 # Start it from a laptop (the Actions tab's button needs this file on the default branch, main):
 #   gh workflow run llm-eval.yml --ref dev -f agent=demo
 #   gh workflow run llm-eval.yml --ref dev -f agent=evidence_retriever -f ref=feat/my-prompt -f cap_usd=1.50
+#   gh workflow run llm-eval.yml --ref dev -f agent=model_ops -f repeats=3   # each case 3 times
 #
 # Only runs on dev or main can log in as sa-llm-eval (Vertex AI user only; infra/terraform/envs/prod/main.tf). So the
 # harness, the agents' code and the cost cap always come from dev or main, and `ref` brings only the branch's
@@ -32,6 +33,10 @@ on:
         description: "Hard cap on the run's spend, USD (at most cost.max_cap_usd in configs/agents_eval.yaml)"
         required: false
         default: "1.00"
+      repeats:
+        description: "Attempts per case, 1 to 5 (the rates still count cases; a case passes only if every attempt does)"
+        required: false
+        default: "1"
   # A PR that changes this file dry-runs it offline (the demo on the scripted model: no Google login, no paid call).
   # That run also makes GitHub list the workflow, which `gh workflow run` needs while the file isn't on main.
   pull_request:
@@ -69,6 +74,7 @@ jobs:
           AGENT: ${{ inputs.agent }}
           REF: ${{ inputs.ref }}
           CAP: ${{ inputs.cap_usd }}
+          REPEATS: ${{ inputs.repeats }}
         run: |
           case "$GITHUB_REF" in
             refs/heads/dev|refs/heads/main) ;;
@@ -77,6 +83,7 @@ jobs:
           [[ "$AGENT" =~ ^[a-z][a-z0-9_]*$ ]] || { echo "::error::not an agent name: $AGENT"; exit 1; }
           [[ -z "$REF" || "$REF" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::not a branch name: $REF"; exit 1; }
           [[ "$CAP" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "::error::cap_usd is a number of dollars: $CAP"; exit 1; }
+          [[ "$REPEATS" =~ ^[1-5]$ ]] || { echo "::error::repeats is 1 to 5: $REPEATS"; exit 1; }
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -114,10 +121,11 @@ jobs:
           AGENT: ${{ inputs.agent }}
           REF: ${{ inputs.ref }}
           CAP: ${{ inputs.cap_usd }}
+          REPEATS: ${{ inputs.repeats }}
         run: |
           set +e
           uv run --frozen --extra agents python -m precursorintelligence.agents.eval "$AGENT" --live \
-            --cap-usd "$CAP" --evaluated-ref "${REF:-${GITHUB_REF#refs/heads/}}" --out eval-reports
+            --cap-usd "$CAP" --repeats "$REPEATS" --evaluated-ref "${REF:-${GITHUB_REF#refs/heads/}}" --out eval-reports
           code=$?
           cat eval-reports/*.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null
           exit $code

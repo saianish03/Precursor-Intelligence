@@ -46,6 +46,13 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--cap-usd", type=float, help="hard cap on the run's spend (default: cost.default_cap_usd)"
     )
+    p.add_argument(
+        "--repeats",
+        type=int,
+        default=1,
+        choices=range(1, 6),
+        help="attempts per case (a live model varies; the rates still count cases)",
+    )
     p.add_argument("--out", type=Path, default=Path("eval-reports"), help="where the reports go")
     p.add_argument(
         "--evaluated-ref", help="the branch whose prompts and golden sets were evaluated (llm-eval)"
@@ -77,7 +84,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     directory = suite_dir(args.agent)
     golden = load_golden(directory / "golden.yaml")
     results, facts = asyncio.run(
-        run_suite(suite, golden, suite_dir=directory, live=args.live, cap_usd=cap)
+        run_suite(
+            suite, golden, suite_dir=directory, live=args.live, cap_usd=cap, repeats=args.repeats
+        )
     )
     report = build_report(
         suite,
@@ -86,6 +95,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         cfg.targets_for(args.agent),
         evaluated_ref=args.evaluated_ref,
         run_url=_run_url(),
+        protected=cfg.protected.get(args.agent, []),
     )
     files = write_report(report, args.out)
     log_to_mlflow(report, files)
