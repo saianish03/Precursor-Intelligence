@@ -19,7 +19,7 @@ export PROJECT=precursor-intel-mlops REGION=us-central1 SERVICE=precursor-api
 | Image | `us-central1-docker.pkg.dev/precursor-intel-mlops/precursor/api:<sha>` (and `main-<sha>` for `main`'s releases), pushed by CD (`cd.yml`, L8) |
 | Runs as | `sa-api` (its grants: `infra/README.md`, "The API: first apply") |
 | Scaling | 0 to 2 instances, 1 vCPU and 1 GiB each, 10 requests at a time per instance, 120 s request timeout (L3) |
-| Sign-in | Google ID token + the email allowlist (secret `api-email-allowlist`); `/api/v1/health` is the only path open without it |
+| Sign-in | Google ID token + the email allowlist (secret `api-email-allowlist`), traded for a 12-hour session cookie (section 9); open without it: `/api/v1/health`, `/api/v1/public/summary`, `POST /api/v1/access-requests` and `POST /api/v1/session` |
 | Model | Vertex AI `openai/gpt-oss-120b-maas`, `us-central1`, no fallback model (`configs/agents_runtime.yaml`) |
 | Cache and counter | `gs://precursor-intel-mlops-agents-cache`: `answers/<key>.json` (D1) and `counter/<YYYY-MM-DD>.json` (D3, UTC days); every object deleted after 45 days |
 | Limits | 100 runs and $2.00 of estimated model cost a day, shared by both instances; over either, 429 |
@@ -261,7 +261,7 @@ stay in Cloud Logging (30 days by default).
 ## 7. Troubleshooting
 | Symptom | Cause | Do |
 |---|---|---|
-| Every signed-in call is 401 | the OAuth client ID on the service isn't the one the React build uses | compare `PI_API_OAUTH_CLIENT_ID` (`variables.tf`, `api_oauth_client_id`) with the build's `VITE_GOOGLE_CLIENT_ID` (CD takes it from the repository variable `GOOGLE_OAUTH_CLIENT_ID`) |
+| Sign-in fails with 401 `invalid_token` (`POST /api/v1/session`), or every Bearer call is 401 | the OAuth client ID on the service isn't the one the React build uses | compare `PI_API_OAUTH_CLIENT_ID` (`variables.tf`, `api_oauth_client_id`) with the build's `VITE_GOOGLE_CLIENT_ID` (CD takes it from the repository variable `GOOGLE_OAUTH_CLIENT_ID`) |
 | The sign-in screen says "no client ID is configured for this build" | the image was built without the client ID (CD's build step warned) | set `GOOGLE_OAUTH_CLIENT_ID` (section 1, "Before the first deploy"), then deploy an image from a later merge |
 | A user gets 403 | not on the allowlist, or the revision predates the new value | section 3 |
 | 429 for everyone | the day's run cap or spend stop is reached (UTC day) | section 6 for the counter; section 4 to raise it, or wait for 00:00 UTC |
@@ -287,3 +287,31 @@ gcloud storage cat "$B/<name>.json"                   # email, company, received
 To give someone access, add their email to the allowlist secret `api-email-allowlist` (gcp-bootstrap.md, "The API's
 allowlist": a new version, then deploy the running sha again so an instance reads it) and, while the OAuth consent
 screen is in testing, to its test users; then reply to them.
+
+## 9. Sign-in sessions
+
+The app trades a Google ID token for a session once (`POST /api/v1/session`, ADR 0001 decision 3 as amended
+2026-12-05), so a reload keeps the user signed in. The browser holds only a random ID in the cookie
+`__Host-pi_session` (`HttpOnly`, `Secure`, `SameSite=Lax`, 12 hours). The session itself is
+`sessions/<sha256 of the ID>.json` in the agents bucket: the email, `created_at` and `expires_at`, never the ID.
+Each instance keeps a session it has read for 30 s, so a change below reaches every instance within 30 s.
+
+- **End one person's access:** take their email off the allowlist (section 3). The allowlist is checked on every
+  request, so their sessions get 403 as soon as the new revision serves.
+- **End everyone's sessions** (a suspected leak, or after changing how sessions work): delete them. Everyone signs in
+  again; Google's One Tap offers their account on the landing page.
+  ```bash
+  gcloud storage rm "gs://precursor-intel-mlops-agents-cache/sessions/**"
+  ```
+- **Signing out** overwrites the session with `{"revoked": true}` (the bucket client has no delete); the bucket's
+  45-day rule removes it later, like every other object there.
+- **Scripts** still sign in with `Authorization: Bearer <ID token>` and need no cookie.
+- **Locally,** `npm run dev` proxies `/api` to the backend, so the cookie belongs to `http://localhost:5173`; Chrome
+  keeps a `Secure` cookie on `localhost`. A local backend keeps sessions in memory, so restarting it signs you out.
+
+| Symptom | Cause | Do |
+|---|---|---|
+| Signed out on every reload | the browser didn't keep the cookie: a plain-http host other than `localhost`, or cookies blocked for the site | the `POST /api/v1/session` response in the browser's network panel should carry `Set-Cookie: __Host-pi_session=...` |
+| 401 `session_ended` | the session passed its 12 hours, was signed out (on any device), or was deleted | sign in again |
+| 403 `cross_site` | a request that changes something came without `Sec-Fetch-Site: same-origin` or a matching `Origin`: another site, or a proxy that strips both | call from the app, or use a Bearer token from a script |
+| 503 `sign_in_unavailable` | the agents bucket can't be read (sessions live there); at sign-in, also Google's certificates can't be fetched | the `severity>=ERROR` logs (section 5) |

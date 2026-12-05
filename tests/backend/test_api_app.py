@@ -498,11 +498,17 @@ def test_the_openapi_document_declares_sign_in_and_the_error_body_on_every_endpo
             codes = op["responses"]
             assert "422" not in codes, path
             assert codes["500"]["content"]["application/json"]["schema"] == error_ref, path
-            # the open paths (ADR 0001)
-            if path in ("/api/v1/health", "/api/v1/public/summary", "/api/v1/access-requests"):
+            # the open paths (ADR 0001): the session's own endpoints get or end a session
+            if path in (
+                "/api/v1/health",
+                "/api/v1/public/summary",
+                "/api/v1/access-requests",
+                "/api/v1/session",
+            ):
                 assert "security" not in op
                 continue
-            assert op["security"] == [{"GoogleIdToken": []}], path
+            # either credential signs a request in: a Bearer ID token or the browser's session cookie
+            assert op["security"] == [{"GoogleIdToken": []}, {"SessionCookie": []}], path
             for code in ("400", "401", "403"):
                 assert codes[code]["content"]["application/json"]["schema"] == error_ref, (
                     path,

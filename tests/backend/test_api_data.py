@@ -273,7 +273,10 @@ def test_the_app_lists_both_endpoints_in_its_openapi_document(tmp_path):
     )
     paths = TestClient(app).get("/api/v1/openapi.json").json()["paths"]
     assert {"/api/v1/status", "/api/v1/facilities/{ccn}"} <= set(paths)
-    assert paths["/api/v1/facilities/{ccn}"]["get"]["security"] == [{"GoogleIdToken": []}]
+    assert paths["/api/v1/facilities/{ccn}"]["get"]["security"] == [
+        {"GoogleIdToken": []},
+        {"SessionCookie": []},
+    ]
 
 
 def test_the_evidence_comes_from_the_object_store_of_pi_api_env(monkeypatch):

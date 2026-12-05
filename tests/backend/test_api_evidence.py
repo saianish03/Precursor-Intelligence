@@ -422,7 +422,7 @@ def test_when_the_shared_counter_cant_be_reached_it_is_a_503_and_no_model_call(t
 def test_the_openapi_document_has_the_endpoint_with_sign_in_and_the_429(tmp_path):
     doc = Harness(tmp_path, [GOOD], docs=True).client.get("/api/v1/openapi.json").json()
     op = doc["paths"][URL]["post"]
-    assert op["security"] == [{"GoogleIdToken": []}]
+    assert op["security"] == [{"GoogleIdToken": []}, {"SessionCookie": []}]
     error_ref = {"$ref": "#/components/schemas/ErrorBody"}
     for code in ("400", "401", "403", "429", "500", "503"):
         assert op["responses"][code]["content"]["application/json"]["schema"] == error_ref, code

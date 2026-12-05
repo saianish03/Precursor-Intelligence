@@ -1,4 +1,4 @@
-import { ApiError, call, setSession } from "./client"
+import { ApiError, call, setUnauthorized } from "./client"
 
 const response = (status: number, body?: unknown) =>
   new Response(body ? JSON.stringify(body) : null, { status, headers: { "Content-Type": "application/json" } })
@@ -13,12 +13,12 @@ describe("call", () => {
     expect(e).toBeInstanceOf(ApiError)
     expect([e.status, e.code, e.message, e.requestId, e.retryAfterS]).toEqual([429, "over_cap", "Today's brief limit is reached.", "r1", 60])
   })
-  it("signs the user out on a 401", async () => {
+  it("signs the user out on a 401: the session has ended", async () => {
     const unauthorized = vi.fn()
-    setSession("token", unauthorized)
+    setUnauthorized(unauthorized)
     await call(Promise.resolve({ error: {}, response: response(401) })).catch(() => {})
     expect(unauthorized).toHaveBeenCalledOnce()
-    setSession(null, () => {})
+    setUnauthorized(() => {})
   })
   it("reports a request that never got an answer as status 0", async () => {
     const e = (await call(Promise.reject(new TypeError("Failed to fetch"))).catch((x: unknown) => x)) as ApiError

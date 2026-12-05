@@ -529,6 +529,96 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who is signed in: the session the cookie names
+         * @description What the app asks when a page loads. 401 with no cookie or a session that has ended (signed out, expired), 403 when the email is no longer on the allowlist, 503 when the session store can't be read.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SessionInfo"];
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        /**
+         * Sign in: trade a Google ID token for a session cookie
+         * @description Checks the token as for a Bearer request (signature, audience, issuer, expiry, a verified email on the allowlist), then sets the HttpOnly, Secure, SameSite=Lax cookie __Host-pi_session. The session lasts 12 hours. Only from the app's own origin (403 cross_site otherwise). 401 for an invalid token, 403 for an account that isn't on the allowlist, 503 when sign-in can't be checked or the session can't be stored.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SessionCreate"];
+                };
+            };
+            responses: {
+                /** @description Signed in */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SessionInfo"];
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        /**
+         * Sign out: end the session and clear its cookie
+         * @description Ends the session in the store and clears the cookie. Only from the app's own origin.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Signed out */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -992,6 +1082,19 @@ export interface components {
         AccessRequestReceived: {
             /** @constant */
             received: true;
+        };
+        SessionCreate: {
+            /** @description the Google ID token from Google sign-in */
+            credential: string;
+        };
+        SessionInfo: {
+            /** @description the signed-in user's email, lower-case */
+            email: string;
+            /**
+             * Format: date-time
+             * @description when the session ends and the user signs in again
+             */
+            expires_at: string;
         };
     };
     responses: {

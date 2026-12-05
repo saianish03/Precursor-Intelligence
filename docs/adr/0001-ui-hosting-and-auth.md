@@ -3,7 +3,8 @@
 **Status:** accepted, 2026-12-01: #128 built the API as decided here (the paths under `/api/v1/`, Google sign-in
 with an allowlist, one origin, `/api/v1/health` the only open path). Proposed 2026-11-21 (Nishanth, frontend owner).
 Part M1 of `docs/AGENTS_PLAN.md`. Amended 2026-12-03: a second open path, `/api/v1/public/summary`, for the
-signed-out landing page (decision 2).
+signed-out landing page (decision 2). Amended 2026-12-05: the open `/api/v1/access-requests` (decision 2), and a
+server session cookie in place of the token in memory (decision 3).
 
 ## Context
 The React app (`frontend/`) and the API (`backend/`, FastAPI with the agents) both run on GCP. The agents plan
@@ -38,6 +39,25 @@ before the app could be built: where it is served, how users sign in, and where 
    not this). A 401 shows the sign-in screen again; a 403 shows "this account doesn't have access". The client ID
    is not a secret; it is a build variable, `VITE_GOOGLE_CLIENT_ID`.
    - The content security policy has to allow `https://accounts.google.com/gsi/client` (script and frame).
+   - **Amended 2026-12-05 (Anish): a server session, not the token in memory.** A token held only in memory is lost
+     on every reload, and Google's automatic sign-in waits about ten minutes after the last one, so a reload signed
+     the user out. The app now trades the ID token once for a session: `POST /api/v1/session` (open; the token in the
+     body, verified and matched against the allowlist as above). The browser then holds only a random 256-bit ID in
+     the cookie `__Host-pi_session`: `HttpOnly` (no page script can read it), `Secure`, `SameSite=Lax`, `Path=/`, no
+     `Domain`, 12 hours. The session is `sessions/<sha256 of the ID>.json` in the agents bucket, so the bucket never
+     holds a usable ID; each instance keeps one it has read for 30 s.
+     - `GET /api/v1/session` says who is signed in (the app asks on load); `DELETE` signs out by overwriting the
+       session with a revoked marker, which reaches every instance within those 30 s.
+     - The allowlist is still checked on every request, so an email taken off it loses access as soon as the new
+       revision serves (docs/runbooks/agents.md, section 3), whatever sessions it holds.
+     - A request that changes state with the cookie (anything but GET, HEAD and OPTIONS), and signing in or out,
+       must come from the app's own origin: `Sec-Fetch-Site` is `same-origin`, or with no such header, `Origin`
+       matches `Host`. That is on top of `SameSite=Lax`, which already keeps the cookie off other sites' requests
+       except a top-level GET.
+     - `Authorization: Bearer <ID token>` still works without a cookie, for scripts run from a terminal.
+     - Not taken: the token in `localStorage` (any script on the page can read it, and it still lasts only an hour);
+       a signed cookie with no store (it can't be ended before it expires, and its signing key is one more secret to
+       keep and rotate).
 4. **The contract comes first.** `frontend/src/api/openapi.yaml` proposes the read endpoints the app needs and the
    error body every endpoint returns. The app's types are generated from it (`npm run gen:api`); once FastAPI exists,
    the same command reads FastAPI's `/openapi.json` instead, and a contract test keeps the two equal. The proposed

@@ -91,11 +91,24 @@ describe("the caveat", () => {
 describe("the sign-in screen", () => {
   afterEach(() => {
     vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
     document.head.querySelectorAll("script").forEach((s) => s.remove())
   })
 
   it("names itself in the tab, has one level-1 heading, and labels the access request's fields", async () => {
     vi.stubEnv("VITE_FIXTURES", "false")
+    // a signed-out visitor: the check for a session on load answers 401; nothing else answers
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: Request) =>
+        input.url.endsWith("/api/v1/session")
+          ? new Response(JSON.stringify({ error: { code: "unauthenticated", message: "Sign in to continue." } }), {
+              status: 401,
+              headers: { "Content-Type": "application/json" },
+            })
+          : new Promise<Response>(() => {}),
+      ),
+    )
     vi.resetModules()
     const [rtl, { QueryClient, QueryClientProvider }, { AuthGate }] = await Promise.all([
       import("@testing-library/react"),

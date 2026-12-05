@@ -4,8 +4,10 @@ info:
   version: 0.1.0
   description: >
     The contract the React app codes against, proposed in docs/adr/0001-ui-hosting-and-auth.md. Paths are under
-    /api/v1 so they never collide with the app's own routes on the same origin. Every endpoint needs a Google ID
-    token (Authorization: Bearer) except /api/v1/health, /api/v1/public/summary and /api/v1/access-requests. Agent endpoints (K3-K5) join once their output models exist:
+    /api/v1 so they never collide with the app's own routes on the same origin. Every endpoint needs a sign-in
+    except /api/v1/health, /api/v1/public/summary, /api/v1/access-requests and /api/v1/session: the browser's
+    session cookie (__Host-pi_session, set by POST /api/v1/session; ADR 0001 decision 3), or a Google ID token as
+    Authorization: Bearer for scripts. A state-changing request with the cookie must come from the app's own origin. Agent endpoints (K3-K5) join once their output models exist:
     /api/v1/facilities/{ccn}/brief (K3), /api/v1/evidence/search (K4) and /api/v1/ops/report (K5) have.
     When the FastAPI app exists, `npm run gen:api` points at its /openapi.json instead of this file.
 paths:
@@ -155,6 +157,37 @@ paths:
         content: {application/json: {schema: {$ref: "#/components/schemas/AccessRequest"}}}
       responses:
         "202": {description: Received, content: {application/json: {schema: {$ref: "#/components/schemas/AccessRequestReceived"}}}}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/session:
+    post:
+      summary: "Sign in: trade a Google ID token for a session cookie"
+      description: >
+        Checks the token as for a Bearer request (signature, audience, issuer, expiry, a verified email on the
+        allowlist), then sets the HttpOnly, Secure, SameSite=Lax cookie __Host-pi_session. The session lasts 12 hours.
+        Only from the app's own origin (403 cross_site otherwise). 401 for an invalid token, 403 for an account that
+        isn't on the allowlist, 503 when sign-in can't be checked or the session can't be stored.
+      security: []
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/SessionCreate"}}}
+      responses:
+        "201": {description: Signed in, content: {application/json: {schema: {$ref: "#/components/schemas/SessionInfo"}}}}
+        default: {$ref: "#/components/responses/Error"}
+    get:
+      summary: "Who is signed in: the session the cookie names"
+      description: >
+        What the app asks when a page loads. 401 with no cookie or a session that has ended (signed out, expired),
+        403 when the email is no longer on the allowlist, 503 when the session store can't be read.
+      security: []
+      responses:
+        "200": {description: OK, content: {application/json: {schema: {$ref: "#/components/schemas/SessionInfo"}}}}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      summary: "Sign out: end the session and clear its cookie"
+      description: Ends the session in the store and clears the cookie. Only from the app's own origin.
+      security: []
+      responses:
+        "204": {description: Signed out}
         default: {$ref: "#/components/responses/Error"}
 components:
   responses:
@@ -648,3 +681,15 @@ components:
       required: [received]
       properties:
         received: {type: boolean, const: true}
+    SessionCreate:
+      type: object
+      additionalProperties: false
+      required: [credential]
+      properties:
+        credential: {type: string, minLength: 1, maxLength: 4096, description: "the Google ID token from Google sign-in"}
+    SessionInfo:
+      type: object
+      required: [email, expires_at]
+      properties:
+        email: {type: string, description: "the signed-in user's email, lower-case"}
+        expires_at: {type: string, format: date-time, description: "when the session ends and the user signs in again"}

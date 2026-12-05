@@ -32,8 +32,9 @@ from .evidence import EvidenceFactory, evidence_factory, install_evidence
 from .frontend import install_frontend
 from .llm import RuntimeFactory, build_runtime, install_runtime
 from .request_id import RequestIdMiddleware
-from .routers import accounts, brief, data, evidence, health, ops_report, public
+from .routers import accounts, brief, data, evidence, health, ops_report, public, session
 from .services.evidence import CorpusFactory, install_corpus, load_current_corpus
+from .sessions import SessionStore
 from .settings import ApiSettings
 
 API_PREFIX = "/api/v1"
@@ -121,6 +122,10 @@ def create_app(
     )
     install_error_handlers(app, now=now)
     accounts.install_accounts(app, account_blobs, now)
+    # the browser's sessions live in the same bucket as the watchlists (sessions.py)
+    app.state.sessions = SessionStore(
+        lambda: accounts.blobs_of(app), lambda: app.state.account_now()
+    )
     app.add_middleware(RequestIdMiddleware)
 
     app.include_router(health.router, prefix=API_PREFIX, responses={500: SIGNED_IN_RESPONSES[500]})
@@ -141,6 +146,21 @@ def create_app(
             429: _error("Too many access requests in the last hour; see Retry-After"),
             500: SIGNED_IN_RESPONSES[500],
             503: _error("Requests can't be stored right now"),
+        },
+    )
+    # the browser's sign-in and sign-out (ADR 0001, decision 3): open, since they get or end a session
+    app.include_router(
+        session.router,
+        prefix=API_PREFIX,
+        responses={
+            400: SIGNED_IN_RESPONSES[400],
+            401: _error("An invalid or expired Google ID token, or no live session"),
+            403: _error(
+                "The account isn't on the allowlist or its email isn't verified, or the request came from"
+                " another site"
+            ),
+            500: SIGNED_IN_RESPONSES[500],
+            503: _error("Sign-in can't be checked or completed right now"),
         },
     )
     signed_in = [Depends(require_user)]
