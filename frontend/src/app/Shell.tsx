@@ -105,6 +105,11 @@ export function Shell() {
         <main id="main" className="px-4 py-6 md:px-7 print:p-0">
           <Outlet />
         </main>
+        {/* the caveat under every page (on paper the facility page writes it in each page's margin instead) */}
+        <footer className="mx-4 border-t border-rule-soft py-5 text-[0.8125rem] text-muted md:mx-7 print:hidden">
+          Built on public CMS data. Not endorsed by CMS. Scores indicate regulatory risk, not a prediction of insurance
+          claims. Decisions remain with the underwriter.
+        </footer>
         <Toaster />
       </div>
     </div>

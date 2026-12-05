@@ -78,6 +78,15 @@ describe("accessibility on recorded data", () => {
   })
 })
 
+describe("the caveat", () => {
+  it("closes every signed-in page as its footer landmark", async () => {
+    renderAt("/model")
+    expect(await screen.findByRole("contentinfo")).toHaveTextContent(
+      "Scores indicate regulatory risk, not a prediction of insurance claims. Decisions remain with the underwriter.",
+    )
+  })
+})
+
 // The sign-in screen shows only with fixture mode off, so this loads a fresh copy of the app (as auth.test.tsx does).
 describe("the sign-in screen", () => {
   afterEach(() => {
