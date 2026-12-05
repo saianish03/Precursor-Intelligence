@@ -2,9 +2,9 @@ import { useMemo, useState, type ReactNode } from "react"
 import { Link } from "react-router"
 import type { Schemas } from "@/api/client"
 import { useFacilities, usePortfolioBrief } from "@/api/queries"
-import { AgentError, AnswerText, Prose, TemplateNote, Writing } from "@/components/agent"
+import { AgentError, AnswerFoot, AnswerText, Prose, TemplateNote, Writing } from "@/components/agent"
+import { AiPanel } from "@/components/AiPanel"
 import { EvidenceProvider, MarkBar, useRecord } from "@/components/evidence"
-import { Section } from "@/components/ui"
 import { cn, decileLabel, displayName, fmtMonth, fmtPct } from "@/lib/format"
 
 type Brief = Schemas["PortfolioBrief"]
@@ -26,24 +26,27 @@ export function BookBrief({ ccns, autoStart = false }: { ccns: string; autoStart
   const [asked, setAsked] = useState(autoStart)
   const brief = usePortfolioBrief(ccns, asked)
   return (
-    <Section
+    <AiPanel
       title="Book brief"
-      note="AI, from this book's records"
+      source="AI, from this book's records"
       className={cn("mb-6", !brief.data && "print:hidden")}
+      actions={
+        // one question, so a written brief needs no second ask; an error has its own retry
+        !brief.data &&
+        !brief.error && (
+          <button
+            type="button"
+            disabled={brief.isFetching}
+            onClick={() => setAsked(true)}
+            className="ai-button print:hidden"
+          >
+            Write the book brief
+          </button>
+        )
+      }
     >
-      {/* one question, so a written brief needs no second ask; an error has its own retry */}
-      {!brief.data && !brief.error && (
-        <button
-          type="button"
-          disabled={brief.isFetching}
-          onClick={() => setAsked(true)}
-          className="rounded border border-navy bg-navy px-3 py-1.5 text-sm font-semibold text-paper disabled:opacity-60 print:hidden"
-        >
-          Write the book brief
-        </button>
-      )}
       {!asked ? (
-        <p className="mt-3 max-w-prose text-sm text-muted">
+        <p className="max-w-prose text-muted">
           The Portfolio Briefing agent reads this book's scores, its chains and the brief of each of its riskiest
           facilities, and sums up its risk, citing each record. Decisions about the book stay with a person. A brief
           already prepared returns at once; a new one takes up to a minute.
@@ -55,7 +58,7 @@ export function BookBrief({ ccns, autoStart = false }: { ccns: string; autoStart
       ) : (
         brief.data && <Answer b={brief.data} ccns={ccns} />
       )}
-    </Section>
+    </AiPanel>
   )
 }
 
@@ -77,7 +80,7 @@ function Answer({ b, ccns }: { b: Brief; ccns: string }) {
   const name = (ccn: string) => displayName(byCcn.get(ccn)?.name) || ccn
   return (
     <EvidenceProvider records={records}>
-      <div className="mt-4">
+      <div>
         {b.fallback && <TemplateNote />}
         <div className="grid gap-x-10 gap-y-6 lg:grid-cols-2">
           <div className="grid content-start gap-5">
@@ -150,10 +153,10 @@ function Answer({ b, ccns }: { b: Brief; ccns: string }) {
           </div>
           <article>
             <Prose summary={b.summary} evidenceIds={b.evidence_ids} sections={b.sections} label={chipLabel} />
-            <p className="mt-4 border-t border-rule-soft pt-2 text-sm text-muted">
+            <AnswerFoot>
               {b.caveat} From the records of {fmtMonth(b.data_as_of.score_month)}, model version{" "}
               {b.data_as_of.model_version}.
-            </p>
+            </AnswerFoot>
           </article>
         </div>
       </div>
@@ -165,7 +168,7 @@ function Answer({ b, ccns }: { b: Brief; ccns: string }) {
 function Book({ book }: { book: NonNullable<Brief["book"]> }) {
   return (
     <Rec as="div" id={book.evidence_id} summary="The book's size and its mix by tenth this month.">
-      <h3 className="font-bold">The book</h3>
+      <h3 className="mb-1.5 text-base font-bold">The book</h3>
       <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5">
         <dt className="text-muted">Scored this month</dt>
         <dd className="tabular-nums">
@@ -182,11 +185,17 @@ function Book({ book }: { book: NonNullable<Brief["book"]> }) {
         <dd className="tabular-nums">{book.expected_facilities_with_event.toFixed(1)} facilities, within 12 months</dd>
       </dl>
       <p className="mt-2 text-muted">Facilities by tenth of the month, 1 the riskiest</p>
-      <ol className="mt-1 grid grid-cols-10 gap-px text-center tabular-nums">
+      <ol className="mt-1.5 grid grid-cols-10 gap-[3px] text-center tabular-nums">
         {Array.from({ length: 10 }, (_, i) => i + 1).map((d) => (
-          <li key={d} aria-label={`${decileLabel(d)}: ${book.decile_counts[d] ?? 0}`} className="bg-ground py-1">
-            <span className="block font-semibold">{book.decile_counts[d] ?? 0}</span>
-            <span className="block text-xs text-muted">{d}</span>
+          <li
+            key={d}
+            aria-label={`${decileLabel(d)}: ${book.decile_counts[d] ?? 0}`}
+            // shaded by tenth, the riskiest darkest; the count and the tenth's number carry the meaning
+            style={{ backgroundColor: `color-mix(in srgb, var(--color-accent-red) ${Math.max(8, (11 - d) * 10) * 0.7}%, transparent)` }}
+            className="rounded pt-1.5 pb-0.5"
+          >
+            <span className="block text-base font-semibold">{book.decile_counts[d] ?? 0}</span>
+            <span className="block text-[0.65625rem] text-muted">{d}</span>
           </li>
         ))}
       </ol>
@@ -210,7 +219,7 @@ function Chain({ chain, row }: { chain: Brief["chains"][number]; row?: Row }) {
 function Part({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div>
-      <h3 className="mb-1 font-bold">{title}</h3>
+      <h3 className="mb-1.5 text-base font-bold">{title}</h3>
       {children}
     </div>
   )
