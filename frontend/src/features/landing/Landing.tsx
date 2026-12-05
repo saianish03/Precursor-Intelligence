@@ -16,6 +16,7 @@ type Summary = Schemas["PublicSummary"]
 /** The landing's sign-in buttons, and how they read for a reader already signed in. */
 const SIGNED_OUT = {
   nav: "Sign in",
+  navShort: "Sign in",
   hero: "Sign in with Google",
   map: "Sign in to explore it",
   mapLine: "Sign in to see each state's share of the riskiest homes.",
@@ -23,6 +24,8 @@ const SIGNED_OUT = {
 }
 const DASHBOARD = {
   nav: "Open dashboard",
+  // the header's button on a phone, where "Open dashboard" doesn't fit beside the logo
+  navShort: "Dashboard",
   hero: "Open dashboard",
   map: "Open dashboard",
   mapLine: "Open the dashboard to see each state's share of the riskiest homes.",
@@ -84,10 +87,11 @@ export function Landing({
       {opening && <Intro onClose={() => setOpening(false)} />}
       <header className="sticky top-0 z-30 border-b border-accent-teal/12 bg-night/85 backdrop-blur-md">
         <div className={cn(wrap, "flex h-16 items-center justify-between gap-4")}>
-          <a href="#l-top" onClick={jump("l-top")} className="flex items-center gap-[11px] text-lg tracking-[-0.015em]">
+          <a href="#l-top" onClick={jump("l-top")} className="flex items-center gap-[11px] text-base tracking-[-0.015em] sm:text-lg">
             <LogoMark accent />
             <span className="whitespace-nowrap">
-              <span className="font-extrabold">Precursor</span> Intelligence
+              <span className="font-extrabold">Precursor</span>
+              <span className="max-[359px]:hidden"> Intelligence</span>
             </span>
           </a>
           <nav aria-label="Website" className="flex items-center gap-6 text-[0.90625rem]">
@@ -103,9 +107,11 @@ export function Landing({
             <button
               type="button"
               onClick={onSignIn}
-              className="rounded-[7px] border border-on-navy/30 px-4 py-[7px] font-semibold whitespace-nowrap text-on-navy hover:border-on-navy/60"
+              aria-label={cta.nav}
+              className="rounded-[7px] border border-on-navy/30 px-3 py-[7px] sm:px-4 font-semibold whitespace-nowrap text-on-navy hover:border-on-navy/60"
             >
-              {cta.nav}
+              <span className="sm:hidden">{cta.navShort}</span>
+              <span className="hidden sm:inline">{cta.nav}</span>
             </button>
           </nav>
         </div>
