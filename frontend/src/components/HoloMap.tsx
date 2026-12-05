@@ -88,7 +88,8 @@ let geoOnce: Promise<Geo> | null = null
 
 /** The 48 contiguous states and DC, from us-atlas's states-10m (U.S. Census Bureau boundaries, ISC licence), fetched once. */
 function loadGeo(): Promise<Geo> {
-  geoOnce ??= fetch("/us-states-10m.json")
+  // a Request with a full URL, as the API client sends (tests that stub fetch read request.url)
+  geoOnce ??= fetch(new Request(new URL(`${import.meta.env.BASE_URL}us-states-10m.json`, document.baseURI)))
     .then((r) => {
       if (!r.ok) throw new Error(`the map's shapes: HTTP ${r.status}`)
       return r.json() as Promise<Topology>
