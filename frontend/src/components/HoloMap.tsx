@@ -15,6 +15,8 @@ type HoloMapProps = {
   selected?: string | null
   autoSway?: boolean
   ctrlZoom?: boolean
+  /** A picture only (the landing's illustration): no tooltip, zoom, drag or state list, and hidden from screen readers. */
+  decorative?: boolean
   className?: string
 }
 
@@ -183,7 +185,15 @@ const clampZoom = (z: number) => Math.max(0.7, Math.min(5, z))
  * (coral at 0.5 and over, teal under). Hover for the state and its label, click to pick it, drag to rotate (pan when
  * zoomed in, or with Shift), wheel or pinch to zoom. It draws nothing while it is off screen or hidden.
  */
-export function HoloMap({ states, onPickState, selected = null, autoSway = false, ctrlZoom = false, className }: HoloMapProps) {
+export function HoloMap({
+  states,
+  onPickState,
+  selected = null,
+  autoSway = false,
+  ctrlZoom = false,
+  decorative = false,
+  className,
+}: HoloMapProps) {
   const host = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const tip = useRef<HTMLDivElement>(null)
@@ -209,9 +219,9 @@ export function HoloMap({ states, onPickState, selected = null, autoSway = false
   const label = `Map of the U.S. states${states.length ? `, highest first: ${top5}` : ""}`
 
   // everything the frame loop reads lives in refs, so a hover or a drag never re-renders React
-  const live = useRef({ byCode, selected, onPickState, autoSway, ctrlZoom })
+  const live = useRef({ byCode, selected, onPickState, autoSway, ctrlZoom, decorative })
   useLayoutEffect(() => {
-    live.current = { byCode, selected, onPickState, autoSway, ctrlZoom }
+    live.current = { byCode, selected, onPickState, autoSway, ctrlZoom, decorative }
   })
   // a theme change re-reads the colours only, so the reader's zoom and rotation stay
   const colours = useRef<Colours | null>(null)
@@ -450,7 +460,8 @@ export function HoloMap({ states, onPickState, selected = null, autoSway = false
       g.fillStyle = rgba(white, 0.85)
       const rank = (code: string) => (code === hover || code === sel ? 2 : values.get(code)!.value)
       const placed: [number, number, number][] = [] // each drawn code's left, top and width (all 13px tall)
-      for (const { s } of [...cols].sort((a, b) => rank(b.s.code) - rank(a.s.code))) {
+      // a decorative map names no state
+      for (const { s } of live.current.decorative ? [] : [...cols].sort((a, b) => rank(b.s.code) - rank(a.s.code))) {
         const q = P(s.centre[0], s.centre[1], values.get(s.code)!.value * 0.95 + 0.05)
         const w = g.measureText(s.code).width + 4
         const x = q[0] - w / 2
@@ -656,58 +667,66 @@ export function HoloMap({ states, onPickState, selected = null, autoSway = false
   const button = "grid size-[30px] place-items-center rounded-md text-on-navy hover:bg-accent-teal/15"
   return (
     <div ref={host} className={cn("relative h-[420px] overflow-hidden rounded-panel bg-night", className)}>
-      <canvas ref={canvas} role="img" aria-label={label} className="block size-full cursor-grab touch-pan-y" />
-      <div
-        ref={tip}
-        hidden
-        className="pointer-events-none absolute z-10 -translate-x-1/2 whitespace-nowrap -translate-y-[calc(100%+14px)] rounded-lg border border-accent-teal/35 bg-night/95 px-3 py-2 text-sm text-rail-text shadow-overlay"
-      />
-      <div
-        data-zoom-controls
-        className="absolute right-3.5 bottom-3.5 z-10 flex flex-col items-center gap-1 rounded-lg border border-accent-teal/25 bg-night/80 p-1 backdrop-blur-sm"
-      >
-        <button type="button" data-zoom="in" aria-label="Zoom in" className={button}>
-          <Plus className="size-4" aria-hidden />
-        </button>
-        <span className="font-mono text-[10px] text-rail-text" aria-live="polite">
-          {zoomPct}%
-        </span>
-        <button type="button" data-zoom="out" aria-label="Zoom out" className={button}>
-          <Minus className="size-4" aria-hidden />
-        </button>
-        <button type="button" data-zoom="reset" aria-label="Reset view" title="Reset view" className={button}>
-          <RotateCcw className="size-4" aria-hidden />
-        </button>
-      </div>
-      <div
-        aria-hidden
-        className={cn(
-          "pointer-events-none absolute top-1/2 left-1/2 z-10 -translate-1/2 rounded-lg border border-accent-teal/30 bg-night/90 px-4 py-2.5 text-base text-on-navy transition-opacity",
-          hint ? "opacity-100" : "opacity-0",
-        )}
-      >
-        Hold Ctrl and scroll to zoom
-      </div>
-      {/* every state for screen readers and the keyboard: a focused button shows at the top left */}
-      <ul className="absolute top-3 left-3 z-20">
-        {ranked.map((s) => (
-          <li key={s.state}>
-            {onPickState ? (
-              <button
-                type="button"
-                onClick={() => onPickState(s.state)}
-                className="sr-only rounded-md bg-night text-sm text-on-navy focus-visible:not-sr-only focus-visible:block focus-visible:px-3 focus-visible:py-2"
-              >
-                {stateName(s.state)}: {s.label}
-              </button>
-            ) : (
-              <span className="sr-only">
-                {stateName(s.state)}: {s.label}
-              </span>
+      {decorative ? (
+        <canvas ref={canvas} aria-hidden className="pointer-events-none block size-full" />
+      ) : (
+        <canvas ref={canvas} role="img" aria-label={label} className="block size-full cursor-grab touch-pan-y" />
+      )}
+      {!decorative && (
+        <>
+          <div
+            ref={tip}
+            hidden
+            className="pointer-events-none absolute z-10 -translate-x-1/2 whitespace-nowrap -translate-y-[calc(100%+14px)] rounded-lg border border-accent-teal/35 bg-night/95 px-3 py-2 text-sm text-rail-text shadow-overlay"
+          />
+          <div
+            data-zoom-controls
+            className="absolute right-3.5 bottom-3.5 z-10 flex flex-col items-center gap-1 rounded-lg border border-accent-teal/25 bg-night/80 p-1 backdrop-blur-sm"
+          >
+            <button type="button" data-zoom="in" aria-label="Zoom in" className={button}>
+              <Plus className="size-4" aria-hidden />
+            </button>
+            <span className="font-mono text-[10px] text-rail-text" aria-live="polite">
+              {zoomPct}%
+            </span>
+            <button type="button" data-zoom="out" aria-label="Zoom out" className={button}>
+              <Minus className="size-4" aria-hidden />
+            </button>
+            <button type="button" data-zoom="reset" aria-label="Reset view" title="Reset view" className={button}>
+              <RotateCcw className="size-4" aria-hidden />
+            </button>
+          </div>
+          <div
+            aria-hidden
+            className={cn(
+              "pointer-events-none absolute top-1/2 left-1/2 z-10 -translate-1/2 rounded-lg border border-accent-teal/30 bg-night/90 px-4 py-2.5 text-base text-on-navy transition-opacity",
+              hint ? "opacity-100" : "opacity-0",
             )}
-          </li>
-        ))}
-      </ul>
+          >
+            Hold Ctrl and scroll to zoom
+          </div>
+          {/* every state for screen readers and the keyboard: a focused button shows at the top left */}
+          <ul className="absolute top-3 left-3 z-20">
+            {ranked.map((s) => (
+              <li key={s.state}>
+                {onPickState ? (
+                  <button
+                    type="button"
+                    onClick={() => onPickState(s.state)}
+                    className="sr-only rounded-md bg-night text-sm text-on-navy focus-visible:not-sr-only focus-visible:block focus-visible:px-3 focus-visible:py-2"
+                  >
+                    {stateName(s.state)}: {s.label}
+                  </button>
+                ) : (
+                  <span className="sr-only">
+                    {stateName(s.state)}: {s.label}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </div>
   )
 }

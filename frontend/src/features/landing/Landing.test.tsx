@@ -102,6 +102,23 @@ describe("Landing", () => {
     expect(screen.getByText("Open the dashboard to see each state's share of the riskiest homes.")).toBeInTheDocument()
   })
 
+  it("draws the risk map as a marked illustration, without waiting for the summary", () => {
+    server.answer = () => new Promise<Response>(() => {})
+    renderLanding()
+    const section = screen.getByRole("region", { name: "Where risk sits, state by state." })
+    expect(within(section).getByText("Risk map")).toBeInTheDocument()
+    expect(within(section).queryByText(/Live/)).not.toBeInTheDocument()
+    const map = within(section).getByTestId("landing-map")
+    expect(within(map).getByText("Illustration")).toBeInTheDocument()
+    // the columns are drawn while the summary is still loading, as a picture only: hidden, no names, no figures
+    expect(map.querySelector("canvas")).toHaveAttribute("aria-hidden", "true")
+    expect(within(map).queryByRole("img")).not.toBeInTheDocument()
+    expect(within(map).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Risk map: sign in to explore it",
+    ])
+    expect(words(map)).not.toMatch(/%|\d|Illinois|Texas/)
+  })
+
   it("shows skeletons while the summary loads", () => {
     server.answer = () => new Promise<Response>(() => {})
     renderLanding()

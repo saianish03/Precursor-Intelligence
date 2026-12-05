@@ -265,7 +265,7 @@ adds `autoStart`, so PR 4's watchlist can use it whichever of PRs 3 and 4 merges
 | Landing figures | 65.2% "of our top 5% were cited within 12 months" | **changed:** `summary.evaluation.ranking.precision_at_10`, caption "of our riskiest 10% were cited within 12 months" (the API has no top-5% figure) |
 | Landing figures | 1.85× better than chance | `summary.evaluation.ranking.lift_at_10` (precision in the riskiest 10% over the base rate), two decimals then "×", caption "as likely to be cited in our riskiest 10% as the average home" |
 | Landing "What we predict" | "25.4% of homes got one" | `summary.evaluation.ranking.base_rate` |
-| Landing map | "Illinois holds 449 of the riskiest homes" and the columns | **gap:** headline "Where risk sits, state by state."; `HoloMap` with `states={[]}`; line under the map "Sign in to see each state's share of the riskiest homes." |
+| Landing map | "Illinois holds 449 of the riskiest homes" and the columns | **illustration, not data:** headline "Where risk sits, state by state."; `HoloMap decorative` with a fixed, made-up set of columns (no figures, names or tooltips), tagged "Illustration"; it doesn't read `/public/summary`. Line under the map "Sign in to see each state's share of the riskiest homes." |
 | Landing "Inside the app" cards | example lines "Illinois · 449 ...", "Palm Garden of Mattoon · 92.1%" | **removed** (rule 5). Card 3 keeps "F689 · accident supervision" |
 | Sign-in screen | "14,681 homes scored", "model v3 · scored Dec 3, 2026" | `summary.n_facilities`, `model_version`, `fmtDate(summary.scored_at)` |
 | Top bar | "Scores for Nov 2026 · Model v3, LightGBM · Scored Dec 3, 2026" and pills | `status` (the current freshness line already does this; keep its logic) |
@@ -619,7 +619,7 @@ become a backend ticket later.
 
 | Prototype shows | Why it can't be real yet | Ships as | Task |
 |---|---|---|---|
-| Columns on the landing map, "Illinois holds 449 ..." | `/public/summary` has no per-state figures | The map without columns, a general headline | 3.2 |
+| Columns on the landing map, "Illinois holds 449 ..." | `/public/summary` has no per-state figures | An illustration: fixed, made-up columns tagged "Illustration", and a general headline | 3.2 |
 | "65.2% of our top 5% were cited" | The summary has precision at 10%, not 5% | The 10% figure, captioned as such | 3.2 |
 | Executive brief with an "AI interpretation" | No agent writes a whole-month brief | A white panel of figures, no AI part | 3.7 |
 | Request access form | ~~No endpoint receives a request~~ Backed by `POST /api/v1/access-requests` (accounts PR) | The prototype's form | 3.4 |
