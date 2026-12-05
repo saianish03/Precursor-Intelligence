@@ -189,7 +189,8 @@ function Drivers({ p }: { p: Schemas["FacilityProfile"] }) {
   const raises = reasons.filter((r) => r.direction === "raises")
   const lowers = reasons.filter((r) => r.direction === "lowers")
   return (
-    <div className="grid gap-6 md:grid-cols-2">
+    // one column, raises then lowers, as in the prototype: side by side, the lists wrapped each label to 3 or 4 lines
+    <div className="grid gap-6">
       <DriverList title="Raises risk" rows={raises} max={max} color="var(--color-accent-coral)" />
       <DriverList title="Lowers risk" rows={lowers} max={max} color="var(--color-lowers)" />
     </div>
@@ -224,7 +225,7 @@ function DriverRow({ r, max, color }: { r: Driver; max: number; color: string })
   return (
     <li
       {...rec}
-      className={`${rec.className} grid grid-cols-[1fr_auto_4.5rem] items-center gap-x-3 border-b border-rule-soft py-1.5`}
+      className={`${rec.className} grid grid-cols-[1fr_auto] items-baseline gap-x-3 gap-y-1.5 border-b border-rule-soft py-2.5`}
     >
       <span className="text-sm">
         {label} <span className="font-semibold">{value}</span>
@@ -238,9 +239,8 @@ function DriverRow({ r, max, color }: { r: Driver; max: number; color: string })
         )}
       </span>
       <span className="text-sm tabular-nums text-muted">{fmtSigned(r.contribution_logodds)}</span>
-      <Bar value={r.contribution_logodds} max={max} color={color} />
       {r.cited.length > 0 && (
-        <span className="col-span-3 mt-1 flex flex-wrap items-baseline gap-1">
+        <span className="col-span-2 flex flex-wrap items-baseline gap-1">
           {cited.map((c) => (
             <EvidenceChip key={c.id} id={c.id} label={c.label} summary={c.summary} />
           ))}
@@ -251,6 +251,10 @@ function DriverRow({ r, max, color }: { r: Driver; max: number; color: string })
           )}
         </span>
       )}
+      {/* the bar last and full width, on the shared scale */}
+      <span className="col-span-2">
+        <Bar value={r.contribution_logodds} max={max} color={color} />
+      </span>
     </li>
   )
 }

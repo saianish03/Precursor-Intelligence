@@ -145,7 +145,8 @@ export function Severity({ letter }: { letter: string }) {
         title={harm ? "Harm or immediate jeopardy (G to L)" : "No actual harm (A to F)"}
         className={cn(
           "inline-block min-w-6 rounded-sm px-1 text-center font-bold",
-          harm ? "bg-risk text-on-accent" : "bg-sev-low text-ink",
+          // D to F in the chart's amber with night type (5.3:1, 8.1:1 dark), so the table reads like the chart's key
+          harm ? "bg-risk text-on-accent" : letter >= "D" ? "bg-sev-mid text-night" : "bg-sev-low text-ink",
         )}
       >
         {letter}
