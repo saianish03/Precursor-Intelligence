@@ -5,7 +5,7 @@ info:
   description: >
     The contract the React app codes against, proposed in docs/adr/0001-ui-hosting-and-auth.md. Paths are under
     /api/v1 so they never collide with the app's own routes on the same origin. Every endpoint needs a Google ID
-    token (Authorization: Bearer) except /api/v1/health and /api/v1/public/summary. Agent endpoints (K3-K5) join once their output models exist:
+    token (Authorization: Bearer) except /api/v1/health, /api/v1/public/summary and /api/v1/access-requests. Agent endpoints (K3-K5) join once their output models exist:
     /api/v1/facilities/{ccn}/brief (K3), /api/v1/evidence/search (K4) and /api/v1/ops/report (K5) have.
     When the FastAPI app exists, `npm run gen:api` points at its /openapi.json instead of this file.
 paths:
@@ -121,6 +121,40 @@ paths:
         content: {application/json: {schema: {$ref: "#/components/schemas/PortfolioBriefRequest"}}}
       responses:
         "200": {description: OK, content: {application/json: {schema: {$ref: "#/components/schemas/PortfolioBrief"}}}}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/watchlist:
+    get:
+      summary: The signed-in user's watchlist, and when it needs saving again
+      description: >
+        The watched CCNs, newest first, at most 100. Stored in the agents bucket, which deletes it 45 days after its
+        last save (expires_at); the app saves the same list again once a day when the user visits, so it lasts 45 days
+        after their last visit. Never saved, or deleted: an empty list and nulls. 503 when the bucket can't be reached.
+      responses:
+        "200": {description: OK, content: {application/json: {schema: {$ref: "#/components/schemas/Watchlist"}}}}
+        default: {$ref: "#/components/responses/Error"}
+    put:
+      summary: Save the signed-in user's watchlist (the whole list)
+      description: >
+        Replaces the list. CCNs are upper-cased and a repeat counts once. 400 for a malformed CCN or more than 100.
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/WatchlistUpdate"}}}
+      responses:
+        "200": {description: OK, content: {application/json: {schema: {$ref: "#/components/schemas/Watchlist"}}}}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/access-requests:
+    post:
+      summary: Ask the Precursor team for access, no sign-in
+      description: >
+        Open, like /api/v1/public/summary. Stores the work email and company for the team; nothing is sent back but
+        received. 400 for a malformed email or company, 429 past 3 requests an hour from one address or 30 in all
+        (Retry-After), 503 when the request can't be stored.
+      security: []
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/AccessRequest"}}}
+      responses:
+        "202": {description: Received, content: {application/json: {schema: {$ref: "#/components/schemas/AccessRequestReceived"}}}}
         default: {$ref: "#/components/responses/Error"}
 components:
   responses:
@@ -589,3 +623,28 @@ components:
         data_as_of: {$ref: "#/components/schemas/DataAsOf"}
         caveat: {type: string}
         fallback: {type: boolean}
+    Watchlist:
+      type: object
+      required: [ccns, saved_at, expires_at]
+      properties:
+        ccns: {type: array, items: {type: string}, description: "the watched CCNs, upper-case, newest first"}
+        saved_at: {type: [string, "null"], format: date-time, description: "when it was last saved; null before the first save"}
+        expires_at: {type: [string, "null"], format: date-time, description: "when the bucket would delete it: 45 days after it was last saved"}
+    WatchlistUpdate:
+      type: object
+      additionalProperties: false
+      required: [ccns]
+      properties:
+        ccns: {type: array, maxItems: 100, items: {type: string, pattern: "^[0-9A-Za-z]{6}$"}, description: "the whole list, newest first; repeats count once"}
+    AccessRequest:
+      type: object
+      additionalProperties: false
+      required: [email, company]
+      properties:
+        email: {type: string, maxLength: 254, description: "a work email"}
+        company: {type: string, minLength: 1, maxLength: 120, description: "the insurer or MGA"}
+    AccessRequestReceived:
+      type: object
+      required: [received]
+      properties:
+        received: {type: boolean, const: true}

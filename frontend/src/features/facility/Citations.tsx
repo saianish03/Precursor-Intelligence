@@ -7,6 +7,17 @@ import { cn, fmtDate, fmtMoney, isHarm } from "@/lib/format"
 import { tagSearch } from "@/features/regulations/links"
 
 type Citation = Schemas["Citation"]
+
+/** A facility's citations on its page: the strip, the scope and severity grid, then the table. */
+export function Citations({ citations, scoreMonth }: { citations: Citation[]; scoreMonth: string }) {
+  return (
+    <>
+      <CitationStrip citations={citations} scoreMonth={scoreMonth} />
+      <SeverityGrid citations={citations} />
+      <CitationTable citations={citations} />
+    </>
+  )
+}
 const MONTHS = 36 // the evidence window (configs/agents.yaml evidence.citation_months), fixed on every facility
 
 const monthIndex = (iso: string) => Number(iso.slice(0, 4)) * 12 + Number(iso.slice(5, 7)) - 1

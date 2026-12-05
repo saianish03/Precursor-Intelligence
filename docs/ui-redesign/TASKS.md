@@ -27,7 +27,7 @@ Update this table in every PR you open: set its status and add its link.
 | PR | Owner | Branch | Scope | Can start | Can merge | Status | Link |
 |---|---|---|---|---|---|---|---|
 | 1 | Tanoj | `feat/ui-foundation` | Colours, dark theme, `AiPanel`, theme helper | now | when its checks pass | Merged | [#220](https://github.com/saianish03/Precursor-Intelligence/pull/220) |
-| 2 | Nishanth | `feat/ui-shell` | Shell, routes, shared pieces, stubs | now | after PR 1 merges | Not started | |
+| 2 | Nishanth | `feat/ui-shell` | Shell, routes, shared pieces, stubs | now | after PR 1 merges | Merged | [#222](https://github.com/saianish03/Precursor-Intelligence/pull/222) |
 | 3 | Tanoj | `feat/ui-landing-ai` | Landing, sign-in, the five AI panels, Regulations, AI agents, Methodology | after PR 2 merges | any time | In progress | |
 | 4 | Nishanth | `feat/ui-screens` | Overview, Facilities, Your watchlist, facility page | after PR 2 merges | any time | Not started | |
 | 5 | Anish | `feat/ui-map-citations` | Holographic map, citations chart and table, Model health | after PR 2 merges | any time | Not started | |
@@ -228,6 +228,11 @@ first, **at most 100** (the API's page size, so the watchlist loads in one reque
 nothing but show the toast "Your watchlist holds up to 100 facilities". Every component that uses it updates when it
 changes (also across browser tabs, via the `storage` event).
 Until PR 4 merges, the rail's watchlist count (PR 2) shows nothing.
+**Saved to the account** (`GET` and `PUT /api/v1/watchlist`, the accounts PR, `feat/api-accounts`): the hook reads
+the list from the API instead of `localStorage` and saves the whole list on each change, with the same interface. The
+API keeps a list 45 days after its last save (the agents bucket's lifecycle), so the hook also saves the same list once
+a day when the user visits (when `saved_at` is before today): a watchlist lasts 45 days after the last visit, and
+nobody is asked to save anything.
 
 **`FromList`** (exists in `FacilityTable.tsx`): `{ back: string; list: string[] }`, passed as router state when a
 facility is opened from a list. The facility page uses it for the back link and Previous / Next.
@@ -426,8 +431,9 @@ Build: every "Sign in" and "Request access" button on the signed-out landing ope
 `SignIn` in `auth.tsx`, not a route: the router isn't loaded before sign-in). Layout from the prototype: navy left
 side (logo, "Welcome back.", the three points, the footer line with real figures), white card on the right ("Sign in
 to Precursor", "Access is limited to approved insurer accounts.", **Google's own button** rendered into a ref there,
-then "No access yet?"). Under "No access yet?": the text "Ask the Precursor team for access." (no form and no
-email link: nothing receives a request, and an address would need a build setting nobody owns). A "‹ Back" link returns to the landing. Leave out the prototype's animated checklist (we can't
+then "No access yet?"). Under "No access yet?": the prototype's form (work email, company, "Request access"), sent
+to `POST /api/v1/access-requests` (the accounts PR); on 202 "Thanks, the Precursor team will be in touch.", on 429 or
+503 the error's message. A "‹ Back" link returns to the landing. Leave out the prototype's animated checklist (we can't
 know those steps). The 403 and 503 screens keep their logic and take this look.
 Done when: the Google button appears on the screen when a client ID is set, and the problem line shows when it can't
 load.
@@ -507,6 +513,7 @@ from your watchlist". The rail's count reads `useWatchlist().ccns.length` (wire 
 Done when: starring anywhere updates the rail count and survives a reload.
 
 **4.4 Your watchlist (`/watchlist`).**
+Under the title: "Saved to your account; kept 45 days after your last visit."
 Build: `PageHead` "Your watchlist" with the sentence, "Saved in this browser." (not the prototype's "the live app
 saves it to your account"), "Download CSV" and "Write a book brief for these". Empty: the empty panel with "Add this
 month's 5 riskiest homes" (from `overview.riskiest`) and "Browse facilities". Otherwise: four KPIs (data table);
@@ -609,9 +616,9 @@ become a backend ticket later.
 | Columns on the landing map, "Illinois holds 449 ..." | `/public/summary` has no per-state figures | The map without columns, a general headline | 3.2 |
 | "65.2% of our top 5% were cited" | The summary has precision at 10%, not 5% | The 10% figure, captioned as such | 3.2 |
 | Executive brief with an "AI interpretation" | No agent writes a whole-month brief | A white panel of figures, no AI part | 3.7 |
-| Request access form | No endpoint receives a request yet ([#221](https://github.com/saianish03/Precursor-Intelligence/pull/221) adds one; still open) | The line "Ask the Precursor team for access." | 3.4 |
+| Request access form | ~~No endpoint receives a request~~ Backed by `POST /api/v1/access-requests` (accounts PR) | The prototype's form | 3.4 |
 | Signing-in checklist | We can't see those steps | Left out | 3.4 |
-| Watchlist saved to your account | No server storage | Saved in this browser only | 4.3 |
+| Watchlist saved to your account | ~~No server storage~~ Backed by `GET`/`PUT /api/v1/watchlist` (accounts PR): kept 45 days after its last save, saved again on each day's visit | Saved to the account | 4.3, 4.4 |
 | One column per home on the map (Illinois) | Rows have city and state, no coordinates | States only | 5.1 |
 | A book brief for any list in fixture mode | The fixture server answers the demo book only | Works for any list on the real API; demo book only in fixtures | 3.6 |
 | AI agents and Methodology pages from data | No API behind them | Text written into the app | 3.9 |
