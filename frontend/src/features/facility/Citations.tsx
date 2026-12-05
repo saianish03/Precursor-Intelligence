@@ -316,7 +316,7 @@ const COLUMNS: { key: SortKey; label: string; hide?: string }[] = [
   { key: "category", label: "Category", hide: "hidden md:table-cell" },
   { key: "scope_severity", label: "Severity" },
   { key: "survey", label: "Survey", hide: "hidden lg:table-cell" },
-  { key: "correction_date", label: "Corrected", hide: "hidden xl:table-cell" },
+  { key: "correction_date", label: "Corrected", hide: "hidden @[40rem]:table-cell" }, // when the table's own box has room
 ]
 // the first click on these sorts newest or most severe first; on the others, A to Z
 const DESC_FIRST = new Set<SortKey>(["survey_date", "scope_severity", "correction_date"])
@@ -365,7 +365,7 @@ export function CitationTable({
         <p className="py-3 text-muted">No {view.harmOnly ? "G to L " : ""}citations in the last 36 months.</p>
       ) : (
         <>
-          <div className="overflow-x-auto">
+          <div className="@container overflow-x-auto">
             <table className="w-full border-collapse text-sm">
               <caption className="sr-only">Citations in the last 36 months</caption>
               <thead>
@@ -375,7 +375,7 @@ export function CitationTable({
                     const Icon = on ? (view.desc ? ArrowDown : ArrowUp) : ArrowUpDown
                     return (
                       <th key={col.key} aria-sort={on ? (view.desc ? "descending" : "ascending") : undefined} className={cn(th, col.hide)}>
-                        <button type="button" onClick={() => sortBy(col.key)} className="inline-flex items-center gap-1 font-semibold whitespace-nowrap hover:text-ink">
+                        <button type="button" onClick={() => sortBy(col.key)} className="inline-flex items-center gap-1 text-left font-semibold hover:text-ink md:whitespace-nowrap">
                           {col.label}
                           <Icon aria-hidden className={cn("size-3.5", !on && "opacity-40")} />
                         </button>
@@ -413,7 +413,7 @@ export function CitationTable({
                       aria-label={`Page ${n + 1}`}
                       aria-current={n === page ? "page" : undefined}
                       onClick={() => go(n)}
-                      className={cn(pg, n === page && "border-navy bg-navy text-on-navy enabled:hover:border-navy enabled:hover:text-on-navy")}
+                      className={cn(pg, n === page && "border-ink bg-ink text-paper enabled:hover:border-ink enabled:hover:text-paper")}
                     >
                       {n + 1}
                     </button>
@@ -452,7 +452,7 @@ function CitationRow({ c, sameSurvey }: { c: Citation; sameSurvey: boolean }) {
   return (
     // the mark's own colour, last in the list, wins over the survey's tint
     <tr {...rec} className={cn(sameSurvey && "bg-accent-teal-2/6", rec.className)}>
-      <td className={`${td} whitespace-nowrap`}>{fmtDate(c.survey_date)}</td>
+      <td className={`${td} md:whitespace-nowrap`}>{fmtDate(c.survey_date)}</td>
       <td className={td}>
         <Link to={tagSearch(c.ftag)} className="font-mono text-link hover:underline">
           {c.ftag}
@@ -465,14 +465,14 @@ function CitationRow({ c, sameSurvey }: { c: Citation; sameSurvey: boolean }) {
       <td className={`${td} hidden md:table-cell`}>
         {category(c)}
         <span className="block">
-          <EvidenceChip id={c.evidence_id} preview={false} />
+          <EvidenceChip id={c.evidence_id} label={shortId(c.evidence_id)} preview={false} />
         </span>
       </td>
       <td className={td}>
         <Severity letter={c.scope_severity} />
       </td>
       <td className={`${td} hidden lg:table-cell`}>{surveyKind(c)}</td>
-      <td className={`${td} hidden whitespace-nowrap xl:table-cell`}>{fmtDate(c.correction_date)}</td>
+      <td className={`${td} hidden whitespace-nowrap @[40rem]:table-cell`}>{fmtDate(c.correction_date)}</td>
     </tr>
   )
 }

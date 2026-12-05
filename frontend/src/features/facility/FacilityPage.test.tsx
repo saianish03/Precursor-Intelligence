@@ -4,7 +4,7 @@ import profile145427 from "../../../fixtures/facility/145427.json"
 import profile145584 from "../../../fixtures/facility/145584.json"
 import profile445331 from "../../../fixtures/facility/445331.json"
 import { api } from "@/api/client"
-import { recordDomId as recId } from "@/components/evidence"
+import { recordDomId as recId, shortId } from "@/components/evidence"
 import { renderAt } from "@/test/render"
 
 /** The strip's mark for one survey date, by the start of its label ("May 29, 2026: …"). */
@@ -179,7 +179,8 @@ describe("facility profile on recorded data", () => {
     renderAt("/facilities/145584")
     const first = profile145584.citations[0]!
     const table = await screen.findByRole("table", { name: /Citations in the last 36 months/ })
-    await user.click(within(table).getByRole("button", { name: first.evidence_id }))
+    // the chip shows the ID without its kind and CCN (both chips, phone and wide, are in the DOM here)
+    await user.click(within(table).getAllByRole("button", { name: shortId(first.evidence_id) })[0]!)
     expect(document.getElementById(recId(first.evidence_id))).toHaveAttribute("data-marked", "true")
   })
 

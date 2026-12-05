@@ -95,7 +95,8 @@ function loadGeo(): Promise<Geo> {
       return r.json() as Promise<Topology>
     })
     .then(build)
-    .catch(() => {
+    .catch((err: unknown) => {
+      console.warn("HoloMap: the map's shapes didn't load; it shows the plane only.", err)
       geoOnce = null // try again on the next map
       return { shapes: [], dots: [] }
     })
@@ -444,6 +445,7 @@ export function HoloMap({ states, onPickState, selected = null, autoSway = false
     }
 
     let raf = 0
+    let warned = false
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop)
       if (!visible || document.hidden || box.offsetParent === null) return
@@ -456,8 +458,10 @@ export function HoloMap({ states, onPickState, selected = null, autoSway = false
       v.yaw = YAW + v.off + sway
       try {
         draw(now)
-      } catch {
-        // skip this frame
+      } catch (err) {
+        // skip this frame; say so once
+        if (!warned) console.warn("HoloMap: a frame failed to draw.", err)
+        warned = true
       }
     }
     raf = requestAnimationFrame(loop)

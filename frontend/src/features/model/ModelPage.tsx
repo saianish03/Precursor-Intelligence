@@ -136,7 +136,7 @@ function Health({ ops, status }: { ops: Schemas["Ops"]; status: Schemas["Status"
         <Section title="Against simple rules" note="PR-AUC, fixed 0 to 1 scale">
           <ul aria-label="PR-AUC of the model and of the baselines" className="grid gap-3.5 text-sm">
             {[
-              ["This model", r.pr_auc ?? 0, "var(--color-navy)"] as const,
+              ["This model", r.pr_auc ?? 0, "var(--color-ink)"] as const, // navy is the page colour in dark mode
               ...Object.entries(e.baselines).map(([k, v]) => [BASELINES[k] ?? k, v, "var(--color-muted)"] as const),
               ["Chance (the base rate)", r.base_rate ?? 0, "var(--color-rule)"] as const,
             ].map(([label, v, color]) => (
@@ -281,8 +281,9 @@ export function Gates({ gates }: { gates: NonNullable<Schemas["Ops"]["gates"]> }
   )
 }
 
-/** A rate difference as a signed percentage, with a true minus sign (U+2212): "−14.5%". */
-const signedPct = (x: number) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${fmtPct(Math.abs(x))}`
+/** A difference between two rates in percentage points: "5.8 points", or signed with a true minus (U+2212), "−14.5 pts". */
+const fmtPts = (x: number, digits = 1) => `${(x * 100).toFixed(digits)} points`
+const signedPts = (x: number) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${(Math.abs(x) * 100).toFixed(1)} pts`
 
 /** Per-state calibration after empirical-Bayes shrinkage: reported for review, not a gate. */
 function StateCalibration({ shrinkage }: { shrinkage: NonNullable<Schemas["Ops"]["evaluation"]["state_shrinkage"]> }) {
@@ -291,8 +292,8 @@ function StateCalibration({ shrinkage }: { shrinkage: NonNullable<Schemas["Ops"]
   return (
     <Section title="Calibration by state" note="observed minus expected rate, shrunk toward the national figure; reported, not a gate">
       <p className="mb-2 text-sm">
-        {beyond} of {shrinkage.k} states are more than {fmtPct(shrinkage.limit, 0)} off after shrinkage. The spread between
-        states is {fmtPct(Math.sqrt(shrinkage.tau2))} around a national {signedPct(shrinkage.mu)}: a negative value means the
+        {beyond} of {shrinkage.k} states are more than {fmtPts(shrinkage.limit, 0)} off after shrinkage. The spread between
+        states is {fmtPts(Math.sqrt(shrinkage.tau2))} around a national {signedPts(shrinkage.mu)}: a negative value means the
         model expects more citations there than happened.
       </p>
       <table className="w-full border-collapse text-sm">
@@ -310,8 +311,8 @@ function StateCalibration({ shrinkage }: { shrinkage: NonNullable<Schemas["Ops"]
             <tr key={s.state}>
               <td className={td}>{stateName(s.state)}</td>
               <td className={`${td} text-right`}>{fmtInt(s.homes)}</td>
-              <td className={`${td} text-right font-semibold`}>{signedPct(s.oe_shrunk)}</td>
-              <td className={`${td} text-right text-muted`}>{signedPct(s.oe)}</td>
+              <td className={`${td} text-right font-semibold`}>{signedPts(s.oe_shrunk)}</td>
+              <td className={`${td} text-right text-muted`}>{signedPts(s.oe)}</td>
             </tr>
           ))}
         </tbody>
@@ -343,7 +344,7 @@ function Reliability({ bins }: { bins: Schemas["Ops"]["evaluation"]["reliability
           </g>
         ))}
         {bins.map((b) => (
-          <circle key={b.bin} cx={at(b.mean_predicted)} cy={size - at(b.observed_rate)} r={4.5} fill="var(--color-navy)" />
+          <circle key={b.bin} cx={at(b.mean_predicted)} cy={size - at(b.observed_rate)} r={4.5} fill="var(--color-ink)" />
         ))}
       </svg>
       <table className="w-full border-collapse self-start text-sm">

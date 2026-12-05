@@ -12,6 +12,7 @@ beforeEach(() => {
   // jsdom has no canvas and no server for the map's shapes: the map stays blank and the hidden list still serves
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null)
   vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 404 })))
+  vi.spyOn(console, "warn").mockImplementation(() => {})
 })
 afterEach(() => {
   vi.restoreAllMocks()
@@ -22,6 +23,8 @@ describe("the risk map", () => {
   it("names the highest states for screen readers and picks a state from the hidden list", async () => {
     const onPickState = vi.fn()
     render(<HoloMap states={states} onPickState={onPickState} />)
+    // shapes that don't load leave the plane, and say so in the console
+    await vi.waitFor(() => expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("shapes didn't load"), expect.anything()))
     expect(screen.getByRole("img")).toHaveAccessibleName(
       "Map of the U.S. states, highest first: Illinois 65.0%, Texas 42.0%, Alaska 10.0%",
     )

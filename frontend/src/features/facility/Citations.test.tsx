@@ -10,14 +10,14 @@ const citations = profile.citations
 const oldestD = citations.filter((c) => c.scope_severity === "D").sort((a, b) => a.survey_date.localeCompare(b.survey_date))[0]!
 
 /** The citations with a chip outside them, as a brief or a driver would cite a record. */
-function renderCitations() {
+function renderCitations(list = citations) {
   const router = createMemoryRouter([
     {
       path: "/",
       element: (
         <EvidenceProvider>
           <EvidenceChip id={oldestD.evidence_id} label="brief chip" preview={false} />
-          <Citations citations={citations} scoreMonth={profile.data_as_of.score_month} />
+          <Citations citations={list} scoreMonth={profile.data_as_of.score_month} />
         </EvidenceProvider>
       ),
     },
@@ -45,8 +45,16 @@ describe("the citation table", () => {
     // the first, the last, the current one and its neighbours, a gap between
     expect(within(pager).getAllByRole("button").map((b) => b.textContent)).toEqual(["‹ Previous", "1", "2", "12", "Next ›"])
     expect(within(pager).getByRole("button", { name: "Previous" })).toBeDisabled()
+    expect(within(pager).getAllByText("…")).toHaveLength(1) // between 2 and 12
     await user.click(within(pager).getByRole("button", { name: "Next" }))
     expect(shown()).toBe("Showing 11 to 20 of 116 citations")
+    await user.click(within(pager).getByRole("button", { name: "Page 3" }))
+    await user.click(within(pager).getByRole("button", { name: "Page 4" }))
+    // 1 … 3 4 5 … 12
+    expect(within(pager).getAllByRole("button").map((b) => b.textContent)).toEqual(["‹ Previous", "1", "3", "4", "5", "12", "Next ›"])
+    expect(within(pager).getAllByText("…")).toHaveLength(2)
+    await user.click(within(pager).getByRole("button", { name: "Previous" }))
+    await user.click(within(pager).getByRole("button", { name: "Previous" }))
     expect(within(pager).getByRole("button", { name: "Page 2" })).toHaveAttribute("aria-current", "page")
     await user.click(within(pager).getByRole("button", { name: "Page 12" }))
     expect(shown()).toBe("Showing 111 to 116 of 116 citations")
@@ -55,7 +63,7 @@ describe("the citation table", () => {
 
   it("sorts every column, its default way first and then reversed, and goes back to page 1", async () => {
     const user = userEvent.setup()
-    renderCitations()
+    renderCitations([...citations].reverse()) // oldest first, so only the tie-break puts the latest first
     const header = (name: string) => within(table()).getByRole("columnheader", { name: new RegExp(`^${name}`) })
     // newest first to begin with
     expect(header("Survey date")).toHaveAttribute("aria-sort", "descending")
@@ -65,6 +73,10 @@ describe("the citation table", () => {
     expect(header("Severity")).toHaveAttribute("aria-sort", "descending")
     expect(header("Survey date")).not.toHaveAttribute("aria-sort")
     expect(column(3)[0]).toMatch(/^J/) // most severe first
+    // ties newest first: the ten G citations follow the J, latest survey first
+    const gDates = citations.filter((c) => c.scope_severity === "G").map((c) => c.survey_date).sort().reverse()
+    const shownG = column(0).slice(1).map((d) => new Date(`${d} UTC`).toISOString().slice(0, 10))
+    expect(shownG).toEqual(gDates.slice(0, 9))
     await user.click(within(header("Severity")).getByRole("button"))
     expect(header("Severity")).toHaveAttribute("aria-sort", "ascending")
     expect(column(3)[0]).toMatch(/^C/)
