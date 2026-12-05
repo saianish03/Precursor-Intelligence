@@ -20,7 +20,13 @@ describe("portfolio overview", () => {
     const user = userEvent.setup()
     renderAt("/")
     const panel = await screen.findByRole("region", { name: "Risk overview" })
-    const states = await within(panel).findAllByRole("button", { name: /homes in the riskiest tenth/ })
+    // the side list's buttons, not the map's hidden list of every state (it picks a state too)
+    const side = () => {
+      const map = within(panel).getByRole("img", { name: /^Map of the U\.S\. states/ }).parentElement!
+      return within(panel).getAllByRole("button", { name: /homes in the riskiest tenth/ }).filter((b) => !map.contains(b))
+    }
+    await within(panel).findAllByRole("button", { name: /homes in the riskiest tenth/ })
+    const states = side()
     expect(states.map((b) => b.textContent?.split(/\d/)[0])).toEqual([
       "Delaware",
       "Illinois",
@@ -33,7 +39,7 @@ describe("portfolio overview", () => {
     expect(within(panel).getByText("67.7% of 663 homes in the riskiest tenth · average 57.8%")).toBeInTheDocument()
     expect(await within(panel).findAllByRole("link")).toHaveLength(5)
     await user.click(within(panel).getByRole("button", { name: "‹ All states" }))
-    expect(within(panel).getAllByRole("button", { name: /homes in the riskiest tenth/ })).toHaveLength(5)
+    expect(side()).toHaveLength(5)
   })
 
   it("ranks the 10 riskiest facilities, and a facility opened there leads back to the overview", async () => {

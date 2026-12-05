@@ -53,7 +53,7 @@ describe("facility profile on recorded data", () => {
     spy.mockRestore()
   })
 
-  it("shows a marked citation that the G to L filter hides, and says why it's there", async () => {
+  it("unticks the G to L filter to show a marked citation it hides", async () => {
     // 145584's survey of 2026-07-07 has no G to L citation: its worst is D.
     const user = userEvent.setup()
     renderAt("/facilities/145584")
@@ -61,7 +61,7 @@ describe("facility profile on recorded data", () => {
     await user.click(await screen.findByLabelText("Only G to L citations"))
     await user.click(await stripMark("Jul 7, 2026"))
     expect(document.getElementById(recId(d.evidence_id))).toHaveAttribute("data-marked", "true")
-    expect(screen.getByText("The marked citation is shown although it isn't G to L.")).toBeInTheDocument()
+    expect(screen.getByLabelText("Only G to L citations")).not.toBeChecked()
   })
 
   it("announces a mark, and Escape clears it and returns focus to what made it", async () => {
