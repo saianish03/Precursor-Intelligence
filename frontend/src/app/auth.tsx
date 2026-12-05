@@ -45,7 +45,8 @@ async function checkSession(): Promise<Gate> {
   try {
     answer = await api.GET("/api/v1/session")
   } catch {
-    return { state: "out" }
+    // no answer at all (offline, a dropped connection): not a sign-out, so the same screen as a 503, with Try again
+    return { state: "out", problem: new ApiError(0, undefined, "The server could not be reached. Try again.") }
   }
   const { data, error, response } = answer
   if (data) return { state: "in", email: data.email }

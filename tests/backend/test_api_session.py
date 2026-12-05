@@ -114,7 +114,8 @@ def test_the_cookie_signs_requests_in_and_outlives_a_reload_and_a_restart(api):
 def test_a_request_that_changes_state_with_the_cookie_must_come_from_the_app(api):
     api.sign_in()
     body = {"ccns": ["145584"]}
-    for headers in (FROM_ELSEWHERE, {}):  # another site, or no sign of the app's origin at all
+    # another site, a sibling subdomain (same-site, not same-origin), or no sign of the app's origin at all
+    for headers in (FROM_ELSEWHERE, {"Sec-Fetch-Site": "same-site"}, {}):
         r = api.client.put("/api/v1/watchlist", json=body, headers=headers)
         assert r.status_code == 403 and error_of(r)["code"] == "cross_site"
     same_site_fetch = {"Sec-Fetch-Site": "same-origin"}

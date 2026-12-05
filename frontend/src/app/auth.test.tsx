@@ -215,6 +215,26 @@ describe("sign-in", () => {
     expect(await screen.findByText("signed in as pat@insurer.com")).toBeInTheDocument()
   })
 
+  it("on a reload with no connection, says the session can't be checked rather than signing out, and Try again checks again", async () => {
+    let online = false
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: Request) => {
+        if (!online) throw new TypeError("Failed to fetch")
+        return input.url.endsWith("/api/v1/session")
+          ? json(200, { email: "pat@insurer.com", expires_at: "2026-12-06T21:00:00Z" })
+          : never()
+      }),
+    )
+    const screen = await renderGate({})
+    expect(await screen.findByRole("heading", { name: "Sign-in can't be checked right now" })).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Sign in" })).not.toBeInTheDocument()
+    online = true
+    const { default: userEvent } = await import("@testing-library/user-event")
+    await userEvent.setup().click(screen.getByRole("button", { name: "Try again" }))
+    expect(await screen.findByText("signed in as pat@insurer.com")).toBeInTheDocument()
+  })
+
   it("signs out: ends the session on the server, then shows the landing", async () => {
     const fetch = vi.fn(async (input: Request) => {
       if (input.url.endsWith("/api/v1/session") && input.method === "GET")
