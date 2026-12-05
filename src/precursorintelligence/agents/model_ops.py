@@ -18,13 +18,14 @@ facts flag: a status file from another month (its month), drift that wasn't chec
 from __future__ import annotations
 
 import re
+from datetime import date
 from typing import Annotated, Any, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.json_schema import SkipJsonSchema
 
 from .errors import ModelRetry
-from .guardrails import FROM_EVIDENCE, TextLimits, model_written_text, structure
+from .guardrails import DASHES_AND_SPACES, FROM_EVIDENCE, TextLimits, model_written_text, structure
 from .ledger import EvidenceLedger
 from .outputs import AgentOutput, Section
 from .runner import AgentDefinition, RunDeps
@@ -237,6 +238,18 @@ def says_drift_unchecked(text: str) -> bool:
     return bool(re.search(r"\bdrift\b", text, re.IGNORECASE) and NOT_CHECKED.search(text))
 
 
+def names_month(text: str, v: str) -> bool:
+    """Whether ``text`` names the month ``v`` ("2026-09"): as written (gpt-oss's U+2011 hyphen too), or in words
+    ("September 2026", "Sep 2026")."""
+    text = text.translate(DASHES_AND_SPACES)
+    if v in text:
+        return True
+    if not re.fullmatch(r"\d{4}-\d{2}", v):
+        return False
+    d = date.fromisoformat(f"{v}-01")
+    return bool(re.search(rf"\b(?:{d:%B}|{d:%b})\.?,?\s+{d.year}\b", text, re.IGNORECASE))
+
+
 def says_unverified(text: str) -> bool:
     return bool(re.search(r"\bgold\b", text, re.IGNORECASE) and UNVERIFIED.search(text))
 
@@ -254,7 +267,12 @@ def check_states_gaps(output: OpsReport, deps: object) -> None:
     text = " ".join(t for _, t in model_written_text(output))
     problems = []
     d = output.last_decision
-    if d is not None and d.status_from_other_month and d.status_v and d.status_v not in text:
+    if (
+        d is not None
+        and d.status_from_other_month
+        and d.status_v
+        and not names_month(text, d.status_v)
+    ):
         problems.append(
             f"the monitor's status file is from {d.status_v}, not this month: say so, naming {d.status_v}"
         )

@@ -250,6 +250,13 @@ def test_a_status_file_of_another_month_is_named_in_the_text(store):
     check_states_gaps(
         report("The monitor's status is from 2026-09, not this month.", **facts), None
     )
+    # the month in words, or with gpt-oss's U+2011 hyphen (llm-eval 47458154520: "comes from September 2026" failed)
+    for said in ("comes from September 2026", "is from Sep 2026", "is from 2026\u201109"):
+        check_states_gaps(
+            report(f"The monitor's status file {said}, not this month.", **facts), None
+        )
+    with pytest.raises(ModelRetry, match="from 2026-09"):
+        check_states_gaps(report("The status file is from September 2025.", **facts), None)
 
 
 def test_unverified_gold_is_a_fact_and_must_be_said(store):

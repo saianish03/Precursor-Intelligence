@@ -1148,6 +1148,8 @@ def test_a_changed_value_or_a_lost_sign_fails(summary, found):
         ("precision at 10 percent: 0.71", [0.71]),
         ("precision in the top 10% of 0.57, lift in the top 10 % is 2.2", [0.57, 2.2]),
         ("the top 10 % precision was 0.71", [0.71]),
+        # with a hyphen, as gpt-oss writes it (an llm-eval run's "precision at top\u201110\u202f% 0.57")
+        ("precision at top\u201110\u202f% 0.57, the top-10 % lift 2.2", [0.57, 2.2]),
         ("The facility is in the top 10% of nursing homes for risk.", [10.0]),  # not a metric: read
         ("PR-AUC 0.47 (95 % CI 0.45 to 0.49)", [0.47, 0.45, 0.49]),  # a confidence level
         ("a fallback rate of 10 %, over the 5 % target", [10.0, 5.0]),  # a rate is still read
@@ -1181,7 +1183,20 @@ def test_a_value_with_its_sign_lost_or_added_fails_and_says_what_the_record_hold
         Brief(summary="Its survey is 7 days overdue.", evidence_ids=[COMPLAINTS.evidence_id])
     )
     assert problem.endswith(
-        f"{COMPLAINTS.evidence_id} holds 7, and the text reads it as -7: write it with the record's sign"
+        f'{COMPLAINTS.evidence_id} holds 7, but "days overdue" makes the text read it as -7: reword it so the '
+        "text states 7"
+    )
+
+
+def test_a_value_words_make_negative_names_those_words():
+    # llm-eval 47458154520: "a lift drop of 1.42" read as -1.42, and "write it with the record's sign" (it had none)
+    # didn't help the retry, so the case fell back
+    (problem,) = b4(
+        Brief(summary="Complaints show a drop of 7.", evidence_ids=[COMPLAINTS.evidence_id])
+    )
+    assert problem.endswith(
+        f'{COMPLAINTS.evidence_id} holds 7, but "drop of" makes the text read it as -7: reword it so the text '
+        "states 7"
     )
 
 
