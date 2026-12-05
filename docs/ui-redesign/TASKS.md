@@ -26,7 +26,7 @@ Update this table in every PR you open: set its status and add its link.
 
 | PR | Owner | Branch | Scope | Can start | Can merge | Status | Link |
 |---|---|---|---|---|---|---|---|
-| 1 | Tanoj | `feat/ui-foundation` | Colours, dark theme, `AiPanel`, theme helper | now | when its checks pass | In progress | |
+| 1 | Tanoj | `feat/ui-foundation` | Colours, dark theme, `AiPanel`, theme helper | now | when its checks pass | In review | [#220](https://github.com/saianish03/Precursor-Intelligence/pull/220) |
 | 2 | Nishanth | `feat/ui-shell` | Shell, routes, shared pieces, stubs | now | after PR 1 merges | Not started | |
 | 3 | Tanoj | `feat/ui-landing-ai` | Landing, sign-in, the five AI panels, Regulations, AI agents, Methodology | after PR 2 merges | any time | Not started | |
 | 4 | Nishanth | `feat/ui-screens` | Overview, Facilities, Your watchlist, facility page | after PR 2 merges | any time | Not started | |
