@@ -498,7 +498,8 @@ def test_the_openapi_document_declares_sign_in_and_the_error_body_on_every_endpo
             codes = op["responses"]
             assert "422" not in codes, path
             assert codes["500"]["content"]["application/json"]["schema"] == error_ref, path
-            if path in ("/api/v1/health", "/api/v1/public/summary"):  # the open paths (ADR 0001)
+            # the open paths (ADR 0001)
+            if path in ("/api/v1/health", "/api/v1/public/summary", "/api/v1/access-requests"):
                 assert "security" not in op
                 continue
             assert op["security"] == [{"GoogleIdToken": []}], path
