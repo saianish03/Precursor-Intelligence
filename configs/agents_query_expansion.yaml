@@ -12,6 +12,10 @@
 # `retriever_eval --mode retrieval` and `--mode fallback` after a change: an added word that occurs in many passages
 # can push the right one out of the top 5, and can make an off-topic question look covered.
 #
+# Never write a term from the held-out slice (evals/evidence_retriever/held_out.yaml, er-101 on): it measures how
+# far this map carries to questions it wasn't written for. A held-out miss that leads to a new term moves that
+# question into golden.yaml, and a fresh question, written without reading this file, replaces it in the slice.
+#
 # A `when` phrase is matched case-insensitively on whole words, with any white space between its words. List each
 # form you mean (fall, falls, falling, fell): there is no stemming here. `add` is plain words, as CMS writes them.
 version: 1

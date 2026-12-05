@@ -26,6 +26,7 @@ from precursorintelligence.agents.evidence_retriever import (
 )
 from precursorintelligence.agents.prompts import Prompt, load_prompt
 from precursorintelligence.agents.retriever_eval import (
+    HELD_OUT_FILE,
     GoldenCase,
     GoldenSet,
     build_report,
@@ -36,6 +37,7 @@ from precursorintelligence.agents.retriever_eval import (
     score_retrieval,
 )
 from precursorintelligence.agents.retriever_eval import app as eval_app
+from precursorintelligence.common.config import project_root
 from precursorintelligence.common.io.object_store import LocalObjectStore
 
 F689 = "passage:cms_tag:F0689:2021-01"
@@ -62,6 +64,20 @@ def test_the_repo_golden_set():
         "unknown_tag",
     } <= kinds
     assert all(c.as_of for c in gs.cases if c.kind == "as_of")
+
+
+def test_the_repo_held_out_slice_is_kept_apart_from_the_golden_set():
+    # G5's held-out slice (#190): its own file, scored apart with --golden, sharing nothing with golden.yaml
+    held = load_golden(project_root() / HELD_OUT_FILE)
+    gs = load_golden()
+    assert held.corpus_version == gs.corpus_version
+    assert sum(c.answerable for c in held.cases) == 12
+    assert sum(not c.answerable for c in held.cases) == 3
+    assert all(int(c.id.split("-")[1]) >= 101 for c in held.cases)
+    assert all(c.kind == "plain" for c in held.cases if c.answerable)
+    assert not {c.id for c in held.cases} & {c.id for c in gs.cases}
+    golden_questions = {c.question.lower() for c in gs.cases}
+    assert not any(c.question.lower() in golden_questions for c in held.cases)
 
 
 @pytest.mark.parametrize(
