@@ -12,11 +12,13 @@ from precursorintelligence.agents.tools.evidence import ToolTimeout
 from precursorintelligence.agents.tools.ops import (
     NO_STATUS,
     Drift,
+    GateCheck,
     GateResults,
     ModelCard,
     OpsStatus,
     OpsTools,
     months_between,
+    shown,
 )
 from precursorintelligence.agents.tools.source import ParquetEvidenceSource
 
@@ -113,7 +115,8 @@ def test_missing_gates_and_evaluation_give_empty_records(store):
 
 def test_model_card_keeps_the_selected_candidates_metrics_and_intervals(store):
     c = run(tools_for(store).get_model_card())
-    assert (c.selected, c.pr_auc, c.pr_auc_lift, c.brier) == ("lgbm", 0.47012, 1.88, 0.171)
+    # rounded as the report writes them (shown): 0.47012 -> 0.47
+    assert (c.selected, c.pr_auc, c.pr_auc_lift, c.brier) == ("lgbm", 0.47, 1.88, 0.171)
     assert (c.intervals["pr_auc"].ci_low, c.intervals["pr_auc"].ci_high) == (0.452, 0.489)
     assert c.baseline_pr_auc == {"prior_gplus_rule": 0.31}
     assert c.test_months == ["2025-01", "2025-02"]
@@ -173,3 +176,29 @@ def test_a_slow_read_times_out(store):
 
     with pytest.raises(ToolTimeout):
         run(t._run(slow))
+
+
+def test_a_records_floats_are_rounded_as_a_report_writes_them():
+    # 2026-11's real ops values: the model copied them digit for digit ("PR-AUC 0.47035390579101893")
+    raw = (
+        0.47035390579101893,
+        0.9463696651308796,
+        0.028016148342765133,
+        0.0007011169864979683,
+        0.0002,
+    )
+    assert [shown(x) for x in raw] == [0.47, 0.946, 0.028, 0.000701, 0.0002]
+    assert [shown(x) for x in (1.8485, 14681.0, 0.0, -0.00123456)] == [
+        1.849,
+        14681.0,
+        0.0,
+        -0.00123,
+    ]
+    # a gate's values: floats rounded, counts, flags and text as they are
+    g = GateCheck(
+        gate="G6",
+        status="pass",
+        reason="r",
+        values={"lift_ratio": 0.9463696651308796, "n": 5, "ok": True},
+    )
+    assert g.values == {"lift_ratio": 0.946, "n": 5, "ok": True} and type(g.values["n"]) is int

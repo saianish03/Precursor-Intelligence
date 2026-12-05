@@ -17,16 +17,21 @@ status file of another month says so in its own field, ``status_v``. A missing f
 Drift comes from ``ops_status``: the monitor's flag names, the score drift's PSI and mean shift, the lift drops and
 the stale-champion lag. The PSI of each feature isn't in the ops evidence (the monitor puts it only in its email), so
 the drift record holds the flagged names, not their values.
+
+Every float in a record is rounded as a report would write it (``Shown``: three significant figures below 1, three
+decimals from 1 up). The ops files keep the full float, which the model otherwise copied digit for digit ("PR-AUC
+0.47035390579101893"). The model and the checks see the same rounded value, so B4 compares the text with it.
 """
 
 from __future__ import annotations
 
 import asyncio
+import math
 import re
 from collections.abc import Callable
-from typing import Any, Literal, TypeVar
+from typing import Annotated, Any, Literal, TypeVar
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import AfterValidator, BaseModel, ConfigDict
 
 from .evidence import Record, ToolTimeout
 from .source import EvidenceSource
@@ -51,6 +56,18 @@ def months_between(earlier: str | None, later: str | None) -> int | None:
     if a is None or b is None:
         return None
     return (int(b[1]) - int(a[1])) * 12 + int(b[2]) - int(a[2])
+
+
+def shown(x: float) -> float:
+    """``x`` as the report writes it: three significant figures below 1 (0.47035 -> 0.47, 0.000701 -> 0.000701),
+    three decimals from 1 up (1.8485 -> 1.849, 14681.0 stays)."""
+    if x == 0 or not math.isfinite(x):
+        return x
+    return round(x, max(3, 2 - math.floor(math.log10(abs(x)))))
+
+
+Shown = Annotated[float, AfterValidator(shown)]
+"""A float of an ops record, rounded by ``shown``."""
 
 
 class _Item(BaseModel):
@@ -89,7 +106,7 @@ class GateCheck(_Item):
     gate: str
     status: Literal["pass", "fail", "skip"]
     reason: str
-    values: dict[str, float | int | str | bool | None] = {}
+    values: dict[str, Shown | int | str | bool | None] = {}
 
 
 class GateResults(Record):
@@ -110,9 +127,9 @@ class GateResults(Record):
 
 
 class MetricInterval(_Item):
-    estimate: float | None
-    ci_low: float | None = None
-    ci_high: float | None = None
+    estimate: Shown | None
+    ci_low: Shown | None = None
+    ci_high: Shown | None = None
 
 
 class ModelCard(Record):
@@ -124,32 +141,32 @@ class ModelCard(Record):
     test_months: list[str]
     rows: int | None
     positives: int | None
-    base_rate: float | None
-    pr_auc: float | None
-    pr_auc_lift: float | None
-    roc_auc: float | None
-    precision_at_10: float | None
-    lift_at_10: float | None
-    brier: float | None
-    brier_skill: float | None
-    ece: float | None
-    calibration_slope: float | None
+    base_rate: Shown | None
+    pr_auc: Shown | None
+    pr_auc_lift: Shown | None
+    roc_auc: Shown | None
+    precision_at_10: Shown | None
+    lift_at_10: Shown | None
+    brier: Shown | None
+    brier_skill: Shown | None
+    ece: Shown | None
+    calibration_slope: Shown | None
     intervals: dict[str, MetricInterval]
-    baseline_pr_auc: dict[str, float | None]
+    baseline_pr_auc: dict[str, Shown | None]
     evaluation_flags: list[str]
 
 
 class ScoreDrift(_Item):
-    psi: float | None
-    mean_shift: float | None
+    psi: Shown | None
+    mean_shift: Shown | None
 
 
 class LiftDrop(_Item):
     """One test month's ``pr_auc_lift`` against the median of the earlier runs' months."""
 
     month: str
-    lift: float | None
-    median_earlier: float | None
+    lift: Shown | None
+    median_earlier: Shown | None
     flagged: bool
 
 
