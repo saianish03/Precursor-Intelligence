@@ -202,7 +202,7 @@ an agent wrote. Never for text the code builds from records (Case in brief, Exec
 | `Probability` | `{ p: number }` | the percentage in the orange-to-red gradient text, then a `RiskMeter` |
 | `button` | `(variant: "primary" \| "line" \| "text") => string` | class names for a `<button>`, `<a>` or `<Link>`: primary teal fill, line white with a border, text a teal link |
 | `PageHead` | `{ title: string; sub?: ReactNode; actions?: ReactNode }` | the page title block at the top of every page |
-| `CountUp` | `{ value: number; format: (n: number) => string }` | a number counting up once when shown (instant under reduced motion) |
+| `CountUp` | `{ value: number; format: (n: number) => string }` | a number counting up once when shown (instant under reduced motion). Screen readers get only the final value: the moving number is `aria-hidden` and `format(value)` sits beside it in `sr-only` text |
 
 **`HoloMap`** (`src/components/HoloMap.tsx`, stub in PR 2, built in PR 5)
 
@@ -223,11 +223,17 @@ inside `Citations` and keeps its props.
 
 **`useWatchlist`** (`src/lib/watchlist.ts`, PR 4): `useWatchlist(): { ccns: string[]; has(ccn): boolean;
 toggle(ccn): void; clear(): void }`. Saved in `localStorage` under `precursor-watchlist` as a JSON array of CCNs, newest
-first. Every component that uses it updates when it changes (also across browser tabs, via the `storage` event).
+first, **at most 100** (the API's page size, so the watchlist loads in one request): starring a 101st facility does
+nothing but show the toast "Your watchlist holds up to 100 facilities". Every component that uses it updates when it
+changes (also across browser tabs, via the `storage` event).
 Until PR 4 merges, the rail's watchlist count (PR 2) shows nothing.
 
 **`FromList`** (exists in `FacilityTable.tsx`): `{ back: string; list: string[] }`, passed as router state when a
 facility is opened from a list. The facility page uses it for the back link and Previous / Next.
+
+**`BookBrief`** (`src/features/facilities/BookBrief.tsx`, Tanoj): `BookBrief({ ccns: string; autoStart?: boolean })`.
+`ccns` is comma-separated; `autoStart` asks for the brief at once instead of waiting for "Write the book brief". PR 1
+adds `autoStart`, so PR 4's watchlist can use it whichever of PRs 3 and 4 merges first.
 
 **Stub pages** (PR 2 creates; each renders `<PageHead title="..." />` and the line "Coming in PR n"):
 `ExecutiveBrief` (no props), `HomePage` (no props), `AgentsPage`, `MethodPage`, `WatchlistPage`.
@@ -244,7 +250,7 @@ facility is opened from a list. The facility page uses it for the back link and 
 | Landing figures | 14,681 nursing homes scored | `summary.n_facilities`, caption "nursing homes scored, {Mon YYYY}" |
 | Landing figures | 59.4% average risk in the riskiest tenth | `summary.deciles` row with `risk_decile === 1`, `.mean_p` |
 | Landing figures | 65.2% "of our top 5% were cited within 12 months" | **changed:** `summary.evaluation.ranking.precision_at_10`, caption "of our riskiest 10% were cited within 12 months" (the API has no top-5% figure) |
-| Landing figures | 1.85× better than chance | `ranking.pr_auc / ranking.base_rate`, two decimals, caption "better than chance at finding cited homes" |
+| Landing figures | 1.85× better than chance | `summary.evaluation.ranking.lift_at_10` (precision in the riskiest 10% over the base rate), two decimals then "×", caption "as likely to be cited in our riskiest 10% as the average home" |
 | Landing "What we predict" | "25.4% of homes got one" | `summary.evaluation.ranking.base_rate` |
 | Landing map | "Illinois holds 449 of the riskiest homes" and the columns | **gap:** headline "Where risk sits, state by state."; `HoloMap` with `states={[]}`; line under the map "Sign in to see each state's share of the riskiest homes." |
 | Landing "Inside the app" cards | example lines "Illinois · 449 ...", "Palm Garden of Mattoon · 92.1%" | **removed** (rule 5). Card 3 keeps "F689 · accident supervision" |
@@ -255,9 +261,9 @@ facility is opened from a list. The facility page uses it for the back link and 
 | KPI 1 | Facilities scored | `status.n_facilities`; sub "model v{n}, scored {date}" |
 | KPI 2 | Average in the riskiest tenth | `overview.deciles` tenth 1 `.mean_p`; sub "vs {tenth 10 mean_p} in the least risky tenth" |
 | KPI 3 | Base rate, held-out month | `status.base_rate`; sub "of facilities had a G to L citation" |
-| KPI 4 | Illinois homes in the riskiest tenth | the **top state** (below): label "{State name} homes in the riskiest tenth", value its `n_top_decile`, sub "{share} of the {n} scored there" |
-| Risk overview map | a column per state | `overview.states`: `value = n_top_decile / n`, `label = "{n_top_decile} of {n} homes in the riskiest tenth"` |
-| Risk overview side list | 5 states with the highest share | `overview.states` with `n >= 20`, sorted by `n_top_decile / n`, highest first, top 5. The **top state** is the first of these |
+| KPI 4 | Illinois homes in the riskiest tenth | the **top state**: the state with the most facilities in the riskiest tenth (highest `n_top_decile`; Illinois in November). Label "{State name} homes in the riskiest tenth", value its `n_top_decile`, sub "{share} of the {n} scored there" |
+| Risk overview map | a column per state | `overview.states` without a null `state`: `value = n_top_decile / n`, `label = "{n_top_decile} of {n} homes in the riskiest tenth"`. AK, HI, PR and GU have no column on the map but stay in the tables |
+| Risk overview side list | 5 states with the highest share | `overview.states` without a null `state`, with `n >= 20`, sorted by `n_top_decile / n`, highest first, top 5 (it may start with a small state such as Delaware: that's expected, it's a share) |
 | Risk overview, a state picked | "Top 5 in {State}" | `useFacilities({ state, sort: "p_desc", limit: 5 })`; line "{share} of {n} homes in the riskiest tenth · average {mean_p}" from `overview.states` |
 | Riskiest facilities | top 10 | `overview.riskiest.slice(0, 10)` |
 | Average by tenth | 10 bars | `overview.deciles`, `mean_p` on a fixed 0 to 100% scale |
@@ -266,7 +272,7 @@ facility is opened from a list. The facility page uses it for the back link and 
 | Executive brief | three sections, one "AI interpretation" | **gap:** see task 3.7 |
 | Facilities list | 50 per page | `useFacilities({ q, state, decile, chain, ccns, sort, offset, limit: 50 })` from the URL (existing) |
 | Book line | "Not scored: ..." | `missing_ccns` of the same response |
-| Your watchlist | rows for the starred CCNs | `useFacilities({ ccns: ccns.join(","), sort: "p_desc", limit: 500 })` |
+| Your watchlist | rows for the starred CCNs | `useFacilities({ ccns: ccns.join(","), sort: "p_desc", limit: 100 })`: one page, since the watchlist holds at most 100 (the API caps `limit` at 100) |
 | Watchlist KPIs | watched, average risk, in the riskiest tenth, expected | from those rows: count, mean of `p`, count with `risk_decile === 1`, sum of `p`; "vs {status.base_rate} base rate" |
 | Facility page | everything | `useFacility(ccn)` (existing) |
 | Model health | everything | `useOps()` (existing) |
@@ -277,7 +283,8 @@ facility is opened from a list. The facility page uses it for the back link and 
 ## PR 1: Foundation (Tanoj)
 
 **Branch** `feat/ui-foundation`. **Waits for** nothing. **Files** `index.html`, `src/styles/index.css`,
-`src/lib/theme.ts` + test, `src/components/AiPanel.tsx` + test, `src/app/Wordmark.tsx`, `DESIGN.md`.
+`src/lib/theme.ts` + test, `src/components/AiPanel.tsx` + test, `src/app/Wordmark.tsx`,
+`src/features/facilities/BookBrief.tsx` + test, `DESIGN.md`.
 
 **1.1 Tokens.**
 Build: in `src/styles/index.css`, every token in the two tables above with its light value in `@theme`, the dark
@@ -311,7 +318,11 @@ prototype's panel in light and dark.
 Build: `Wordmark` and `LogoMark` use `text-on-navy` instead of `text-paper`.
 Done when: the rail's logo is still white with `data-theme="dark"`.
 
-**1.6 `DESIGN.md`.**
+**1.6 `BookBrief`'s `autoStart`.**
+Build: the `autoStart?: boolean` prop under Shared names; with it, the brief is asked for on mount.
+Done when: a test shows the brief is requested at once with `autoStart` and only on the button without it.
+
+**1.7 `DESIGN.md`.**
 Build: rewrite it for the new look: the colours and what each is for (the token table), the AI panel and when to use
 it, dark mode, the motion list and the reduced-motion rule, panels and KPI cards, the navy signed-out pages. Keep the
 rules that still hold: every claim ends in a citation (evidence chips), colour never alone, identifiers in mono,
@@ -413,9 +424,8 @@ Build: every "Sign in" and "Request access" button on the signed-out landing ope
 `SignIn` in `auth.tsx`, not a route: the router isn't loaded before sign-in). Layout from the prototype: navy left
 side (logo, "Welcome back.", the three points, the footer line with real figures), white card on the right ("Sign in
 to Precursor", "Access is limited to approved insurer accounts.", **Google's own button** rendered into a ref there,
-then "No access yet?"). Under "No access yet?": a mailto link "Email us for access" to the address in the build
-variable `VITE_ACCESS_EMAIL`; if it isn't set, the text "Ask the Precursor team for access." (no form: nothing
-receives a request). A "‹ Back" link returns to the landing. Leave out the prototype's animated checklist (we can't
+then "No access yet?"). Under "No access yet?": the text "Ask the Precursor team for access." (no form and no
+email link: nothing receives a request, and an address would need a build setting nobody owns). A "‹ Back" link returns to the landing. Leave out the prototype's animated checklist (we can't
 know those steps). The 403 and 503 screens keep their logic and take this look.
 Done when: the Google button appears on the screen when a client ID is set, and the problem line shows when it can't
 load.
@@ -432,14 +442,14 @@ answer (title "Answer", "AI, quoting the CMS requirements"), Model report (`Mode
 records", "Write the report"). Keep their logic (asking only on click, the daily-cap notice, the template note,
 errors, chips, "n more"). The "agent is writing" state shows the title, the seconds and five skeleton lines that
 shimmer in light blue. Answers: summary in Merriweather, section titles, chips, the footer line.
-`BookBrief` must work from both Facilities (a pasted book) and Your watchlist (`<BookBrief ccns={...} autoStart />`):
-add an `autoStart?: boolean` prop that asks at once.
+`BookBrief` works from both Facilities (a pasted book) and Your watchlist (`<BookBrief ccns={...} autoStart />`, the
+prop PR 1 adds).
 Done when: each panel matches the prototype and the existing tests for them pass.
 
 **3.7 Executive brief.**
 Build: a **white** `Panel` (not `AiPanel`: no agent writes it), title "Executive brief", sub "from this month's
 numbers, no AI". Two sections from the prototype, filled from `overview` and `status`: "Book position" and "Where risk
-is concentrated" (name the top state and the second, and the chain with the most expected citations). Leave out
+is concentrated" (name the two states with the most facilities in the riskiest tenth, and the chain with the most expected citations). Leave out
 "Recommended focus" and "Regenerate". End with "For a book of your own, paste CCNs on Facilities" linking to
 `/facilities`.
 Done when: every number in it comes from the API.
@@ -449,7 +459,9 @@ Build: `PageHead` "Regulations" with the prototype's sentence; a white panel wit
 Shift+Enter adds a line), "Search the requirements", "Or try one:" and today's three example questions (they are
 cached, so they answer at once; leave out the prototype's fourth, "one it should refuse", which isn't); the answer `AiPanel` under it: "Asked: ..." then two columns, "What CMS says" (each quote in a box with its
 F-tag and wording month) and "What it says, in plain words" (claims with chips); the refusal box; the fallback note;
-the footer line. An F-tag link elsewhere in the app opens `/regulations?q=What does F0689 require?` and asks it.
+the footer line. An F-tag link elsewhere in the app opens `/regulations?q=What does F0689 require?` with the question **filled in,
+not asked** (as today, `links.ts`): the reader presses "Search the requirements", so a click never spends a live
+Agent 2 run against the daily cap.
 Done when: it matches the prototype's Regulations page.
 
 **3.9 AI agents and Methodology pages.**
@@ -524,9 +536,10 @@ Done when: it matches the prototype's facility page in light and dark.
 
 **5.1 `HoloMap`.**
 Build: a `<canvas>` that fills its box (it resizes with it, at the device pixel ratio up to 2), on a `night`
-background. The 48 states and DC from us-atlas `states-10m.json` (ISC licence; save it in `public/`, fetch it once,
-convert with `topojson-client`), drawn in perspective as dotted fills with thin outlines. For each state in `states`,
-a column of light at its centre: height by `value`, coral when `value >= 0.5`, teal-cyan otherwise, a ring at its
+background. The 48 contiguous states and DC from us-atlas `states-10m.json` (ISC licence; save it in `public/`, fetch it once,
+convert with `topojson-client`), drawn in perspective as dotted fills with thin outlines. For each state in `states`
+that is on the map, a column of light at its centre (states off the map, such as AK, HI, PR and GU, get no column but
+stay in the hidden list below and in the page's tables; callers drop rows whose `state` is null before passing them): height by `value`, coral when `value >= 0.5`, teal-cyan otherwise, a ring at its
 foot, the columns growing up over 0.9 s when the data arrives, and the state's code above it.
 Interaction: hover a column or a state for a tooltip (state name, then `label`); click picks it (`onPickState`) and
 keeps it highlighted (`selected`); drag rotates (shift-drag or zoomed-in drag pans); wheel zooms (only with Ctrl or Cmd
@@ -594,7 +607,7 @@ become a backend ticket later.
 | Columns on the landing map, "Illinois holds 449 ..." | `/public/summary` has no per-state figures | The map without columns, a general headline | 3.2 |
 | "65.2% of our top 5% were cited" | The summary has precision at 10%, not 5% | The 10% figure, captioned as such | 3.2 |
 | Executive brief with an "AI interpretation" | No agent writes a whole-month brief | A white panel of figures, no AI part | 3.7 |
-| Request access form | No endpoint receives a request | A mailto link, or "Ask the Precursor team" | 3.4 |
+| Request access form | No endpoint receives a request | The line "Ask the Precursor team for access." | 3.4 |
 | Signing-in checklist | We can't see those steps | Left out | 3.4 |
 | Watchlist saved to your account | No server storage | Saved in this browser only | 4.3 |
 | One column per home on the map (Illinois) | Rows have city and state, no coordinates | States only | 5.1 |
