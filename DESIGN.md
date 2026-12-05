@@ -224,7 +224,9 @@ work without per-component changes. The front matter above lists the light value
 - **Attention** (attn) on **Attention tint** (attn-tint): data flags and warnings ("Gold data not verified").
 - **Mark** (mark) with **Mark edge** (mark-edge): a record the reader has marked, the marked chip, text selection.
 - **Severity marks** (sev-ij, sev-harm, sev-mid, sev-min): the citation chart's dots and keys, J to L, G to I, D to F,
-  A to C. **No-harm grey** (sev-low) and **Survey grey** (survey) for the quiet ones.
+  A to C. J to L also carries a second ring, so the two reds in the G to L band never rest on colour alone; in dark mode
+  sev-harm is `#bd3f35`, 16 apart from sev-ij (Delta E, normal vision). **No-harm grey** (sev-low) and **Survey grey**
+  (survey) for the quiet ones.
 
 ### Accents
 Teal, coral, red, amber, rose and green (accent-*) are for lines, bars, pills, badges and large numbers: the KPI
@@ -248,6 +250,10 @@ are the panel's and the overlay's. The AI panel's light patches are inside its o
 **The Decile Ramp Rule.** The decile colour mixes risk into paper, 100% for the riskiest tenth down to 10%. The same
 ramp on every screen.
 
+**The Same-Size Loading Rule.** A loading state has the loaded state's words and boxes, with a placeholder (`Gap`,
+`components/ui.tsx`) the size of the number that will go there: the freshness line, the Overview's subtitle and KPI
+cards, the landing's figures. Nothing moves when the data arrives.
+
 ## Dark mode
 
 `<html data-theme="dark">` switches every token to neutral charcoal: ground `#0f1113`, paper `#171a1e`, ink
@@ -256,6 +262,10 @@ read; the accents stay. The AI panel, brand and night do not change. The choice 
 `precursor-theme` (`frontend/src/lib/theme.ts`), and an inline script in `index.html` applies it before the page
 draws. Dark mode is screen only: a page printed from it prints light. Tailwind's `dark:` prefix exists for the rare
 case a token can't cover.
+
+In dark mode navy is the rail's charcoal, `#121417`, one step from paper (1.06:1). So nothing that must be seen against
+the page uses navy: a bar, a dot or a selected pager button uses ink, and a floating box (a toast, a chart tooltip)
+uses night, which stays dark navy in both themes.
 
 An all-blue "Midnight" theme was tried and rejected: dark is charcoal, and blue stays the AI's colour.
 
@@ -284,8 +294,11 @@ The signed-out pages use larger display sizes for their headlines (up to about 4
 From 768px the shell is a 248px sticky rail and the content column; below it the rail becomes a top bar with a menu
 button. The top bar holds the freshness line, the search box, the "Recorded data" pill in fixture mode, the theme
 switch, the user's initials and Sign out. Pages use a 12-column grid with 18px gaps: 8/4 and 6/6 on Overview, 7/5 on
-Model health. The facility page is a header panel, then two columns (evidence on the left, the briefs and "About this
-score" on the right); nothing is sticky. Panels have 20px padding; table cells 6px by 8px.
+Model health. The facility page is a header panel, then, from 1280px, two columns (evidence on the left, the briefs
+and "About this score" in a 400px column on the right); below that it is one column, the case first. Nothing is sticky.
+Panels have 20px padding; table cells 6px by 8px. A table fits the box it is given, not the window: the citation
+table's Corrected and the penalty table's Record columns show when the table itself is 40rem wide or more, and on a
+phone the AI agents table puts its last two columns under each agent. Nothing scrolls sideways from 390px up.
 
 ## Elevation and depth
 
@@ -300,12 +313,14 @@ Motion says "this just arrived" or "this is live", never decoration for its own 
 - **Rise** (`animate-rise`, 0.5s): panels and KPI cards rise in when a page opens, 60ms apart.
 - **Count-up** (1s): KPI figures and the landing's figures count up once when shown.
 - **Grow** (0.9s): driver bars and the map's columns grow from 0.
+- **The map:** a gentle sway (`autoSway`) and a pulsing ring at each column's foot; it draws nothing off screen.
 - **Flow** (`animate-flow`, 8s loop): the top bar's colour line.
 - **AI scan** (3.6s loop) and **AI pulse** (2s loop): the light along the AI panel's top edge and the dot by its source.
 - **Theme switch**: the sun and moon rotate as they swap (0.45s).
 
 **The Reduced Motion Rule.** Under `prefers-reduced-motion: reduce` nothing moves: every animation shows its final
-state at once, and the loops stop. The base layer of `index.css` enforces it.
+state at once, and the loops stop (the skeleton pulse among them). The base layer of `index.css` enforces it; the
+map, the count-ups and the landing's scan check it in code, and a dragged map stays where it was left.
 
 ## Shapes
 
@@ -347,7 +362,8 @@ agent writes it.
 - **Focus:** a 2px teal outline, offset 2px, on every interactive element (light blue inside the AI panel).
 
 ### Pills, badges and meters
-- **Pills:** small rounded labels for states: risk, watch (amber), low (green), attention.
+- **Pills:** small rounded labels for states: risk, watch (amber), low (green), attention. Model health's promotion
+  gates are pills with an icon: passed (low), failed (risk), skipped (neutral).
 - **Rank badge:** a circle with the rank; 1 and 2 coral-to-red and 3 amber, all with `night` text (white on coral is only 2.82:1), others grey.
 - **Risk meter:** a thin track under a probability with a fill to the probability on a 0-to-100% scale.
 - **Probability:** the percentage in an `attn`-to-`risk` gradient (both 5:1 or more on paper), then the risk meter.
@@ -357,7 +373,8 @@ agent writes it.
 
 ### Chips
 - **Evidence chip:** mono 0.75rem in link teal on the link tint, 3px, 1px by 6px; underlines on hover. Activating it
-  marks the record: the chip turns mark yellow with a gold outline, and the record scrolls into view.
+  marks the record: the chip turns mark yellow with a gold outline, and the record scrolls into view. In a table row it
+  shows the short ID, without the kind and CCN (`2026-08-20:F0600`); a full ID gets its own column when there's room.
 
 ### Inputs
 Paper fill, rule border, 4px, 6px by 10px, body type, labels above in 600 weight. The global focus ring.
@@ -372,7 +389,7 @@ Paper fill, rule border, 4px, 6px by 10px, body type, labels above in 600 weight
 ### The Citation Rail
 Any record on a page (a score, a driver, a citation, a penalty, a chain) carries its evidence ID as a chip wherever it
 appears. Activating a chip or a chart mark highlights that record in mark yellow with a 2px gold outline (drawn inset),
-brings it into view (turning a table's page or clearing a filter if needed, with a line saying so), focuses it, and
+brings it into view (turning a table's page, and unticking a filter that hides it), focuses it, and
 opens the mark bar ("Marked `id`" with Clear), a live region. The mark holds until Escape or Clear, which return focus
 to what made it. Hovering or focusing a chip previews its record in one line beside it. A marked record is kept in the
 URL (`#mark=<id>`).
@@ -393,15 +410,20 @@ prints light.
   its text label.
 - **Bar:** a track in soft rule with a fill on a fixed scale and the value as text; a reference rate is a dashed line.
 - **Citation chart:** 36 months ending at the score month, a "G to L" band over a "Below G" band, one dot per survey
-  date sized by its citation count and coloured by its worst severity. One tab stop; arrows, Home and End move along
-  it; selecting a date takes the table to it.
+  date sized by its citation count and coloured by its worst severity. The count is white with a night halo, drawn
+  above every dot; a count that would overlap another is left out, the largest kept. One tab stop; arrows, Home and
+  End move along it; selecting a date marks its worst citation and takes the table, 10 rows a page, to it.
+- **Risk map** (`components/HoloMap.tsx`): the contiguous states on a tilted plane in night, a column of light per
+  state (coral at 0.5 and over, teal under). It always fits its box (its scale is at most 0.6 of the box's height); a
+  state code that would overlap one already drawn is left out; a hidden list of every state, one button each, shows a
+  button when it has keyboard focus. With `ctrlZoom` the wheel zooms only with Ctrl or Cmd held. A vertical swipe over
+  it scrolls the page on a phone.
 
 ### The signed-out pages
 Navy from top to bottom (brand and night): an opening logo animation, a sticky nav, the hero with the street of homes,
 the month's figures, the risk map, how it works, what we predict, inside the app, and the close, "Discover.
 Prioritize. Understand. Investigate. Verify. Decide.", with Request access. An auto-tour moves through the parts and
-pauses when the reader scrolls. They show the month's totals only: no facility, chain or CCN. Being rebuilt in PR 3
-of `docs/ui-redesign/TASKS.md`.
+pauses when the reader scrolls. They show the month's totals only: no facility, chain or CCN.
 
 ## Brand
 
@@ -427,6 +449,8 @@ short line, like a page with one entry flagged. "Precursor" is bold and "Intelli
   glance.
 - **Do** pair every colour signal with text: severity letters, decile labels, bar values as text, flag wording.
 - **Do** stop every animation under reduced motion.
+- **Do** give a loading state the loaded state's size (the Same-Size Loading Rule).
+- **Do** write a difference between two rates in points ("−14.5 pts"), not percent.
 
 ### Don't
 - **Don't** add glows, coloured shadows or colour washes behind content.
