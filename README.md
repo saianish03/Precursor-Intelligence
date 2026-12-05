@@ -330,7 +330,8 @@ in-hospital, CCRC, SFF status and star band, plus crossings (including star band
 **Findings on real gold (V = 2026-08):** state is the strongest slice and partly a measurement effect (Illinois
 62.8% vs 25.3% elsewhere; its inspectors cite more often and more severely). Ownership, size and setting differ
 but below the effect-size threshold. With states shuffled between homes, the test finds 0 significant states in
-20 of 20 runs. Mitigation decisions are proposals for team sign-off (#27).
+20 of 20 runs. Mitigation decisions are settled (#27): D1, D3, D4 and D5 as option A, D2 as A without the
+within-state percentile.
 
 Write-up: [`docs/bias/findings.md`](docs/bias/findings.md); method and outputs: [`docs/bias/README.md`](docs/bias/README.md).
 
@@ -711,8 +712,9 @@ The course's example structure maps onto this repository as follows:
 - **Gold memory:** the first full-archive build on the VM (T25) was killed at 10.46 GB, over its 10 GB task limit: gold
   needs about 12-14 GiB at 775,400 rows and 148 columns. The VM is now an e2-highmem-4 (32 GB, 20 GB task limit); the
   streaming fix in `docs/AIRFLOW_PIPELINE.md` §9.1 would bring it back to a smaller machine.
-- **Team decisions in #27:** which slices are fairness groups, whether state effects are risk or bias, whether
-  sample weights are used by default.
+- **Bias decisions (#27), settled:** D1, D3, D4 and D5 as option A (SFF and star band are risk tiers, no sample
+  weights by default), D2 as A (state is real regulatory risk) without the within-state percentile. Future work:
+  the D1b slices (`provider_type`, `changed_ownership_12m`) and a within-state percentile.
 - **Snapshots of real gold:** `snapshot-gold` and the pointer exist (section 12.1). The first snapshot is of the sample archive (test data), taken before the spec §11 verification gate existed, so it is unverified.
 - **Unverified gold in ML:** refused (`allow_unverified: false`): gold is verified by the spec §11 gate in every gold run (`gold/verify.py`, report in `reports/step10/run=<id>/`). One ML run can override it, tagged on the run.
 - **Next (Phase 2):** the ML DAG and MLflow on the GCP VM, BigQuery publish, the tuned challenger and an automatic

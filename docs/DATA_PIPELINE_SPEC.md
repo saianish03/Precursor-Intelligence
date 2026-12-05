@@ -135,7 +135,7 @@ Every step in this file belongs to exactly one node. A node is an Airflow `TaskG
 **Shared between nodes:**
 - One `--run-id {{ run_id }}` for every task of a DAG run.
 - One run lock (`data_pipeline`): taken by the first **ingestion** task (`acquire_lock`), released by the last task (`release_lock`, an Airflow **teardown** of `acquire_lock`, not `trigger_rule="all_done"`; §15.1).
-- Exit codes: 0 ok, 1 error (retried), 2 data/validation failure and 3 config (**both fail without retry**, decision §14 #21; §15.4).
+- Exit codes: 0 ok, 1 error (retried), 2 data/validation failure and 3 config (**both fail without retry**, decision §14 #21; §15.4), and 137 killed, usually out of memory (**no retry** either, since PR #24; §15.4).
 
 The task list per node, run modes, exit codes and the DAG sketch are in **§15**, verified on the sample run.
 
@@ -154,7 +154,7 @@ The task list per node, run modes, exit codes and the DAG sketch are in **§15**
 | Stale refresh | — | Flag `stale_refresh` when a vintage's content equals the previous one (2025-09) | measured |
 | Antipsychotic QM | "Expected stable" | 419 → 481 in 2026-02; bridge needed. Also 405→480, 453→479 (2025-02); 471 dropped | QM timeline |
 | QM freshness | — | Measure periods differ per measure and lag the cutoff (2–4 quarters); add `qm_age_months` | measured (corrects STEP2_HANDOFF's "frozen" claim) |
-| Citation lookup | Latest vintage only | Per-vintage partitions + `citation_lookup_versions` (recommended, §14 #5) | verifier: 7 content changes in 61 vintages |
+| Citation lookup | Latest vintage only | Per-vintage partitions + `citation_lookup_versions` (built in PR #7, §14 #5) | verifier: 7 content changes in 61 vintages |
 | Label status order | positive before immature | **immature first** | verifier: 43 immature-zone positives |
 | Censoring | observable until window end | until window **+ buffer** | sample: 11 g12 rows |
 | Buffers | 3 / 9 (guess) | **8 / 12** (measured) | full-archive lag |
@@ -903,23 +903,28 @@ The dataset counts as **frozen** only after a human approves this checkpoint. Th
 |---|---|---|---|
 | 12 | Buffers `B_cit`, `B_pen` | **Measured** (full archive) | 8 / 12; re-measure in 2027 |
 | 17 | Label status order | **Changed** (verifier finding) | `immature` before `positive` (§9.2) |
-| 14 | Censoring rule | Recommended | Strict: observable until `t + H + B` (§9.2) |
-| 1 | Penalty exact duplicates and keys | Recommended, needs team sign-off | Keep with `dup_seq`. Row key = the 5 fields + `dup_seq`, never `fine_id` (38 of 190 sample events would split in 2026-06). The event for labels and lag = revision group `(ccn, penalty_date, type)`, because fine amounts get revised. |
-| 5 | Citation lookup | Recommended | Per-vintage partitions + `citation_lookup_versions` (contiguous runs); content changed 7 times in 61 vintages |
+| 14 | Censoring rule | **Built** (gold, PR #9) | Strict: observable until `t + H + B` (§9.2); `configs/labels.yaml: censor_requires_buffer: true` |
+| 1 | Penalty exact duplicates and keys | **Built** (silver, PR #7) | Keep with `dup_seq`. Row key = the 5 fields + `dup_seq`, never `fine_id` (38 of 190 sample events would split in 2026-06). The event for labels and lag = revision group `(ccn, penalty_date, type)`, because fine amounts get revised. |
+| 5 | Citation lookup | **Built** (silver, PR #7) | Per-vintage partitions + `citation_lookup_versions` (contiguous runs); content changed 7 times in 61 vintages |
+
+**Settled after the sample run** (these were open here):
+
+| # | Topic | Status | Rule in this spec |
+|---|---|---|---|
+| 9 | `y_pen12` role | **Settled by ML-1** (2026-11-10, `ML_PIPELINE_SPEC.md` §19): v1 models `y_g12` only. `y_pen12` stays a gold label, reported only, and the code stays label-generic | `configs/splits.yaml: required_labels: [g12, g6]` |
+| 11 | `test_months` | **Kept at 3** with the 2022-01 start (PR #53): the ML spec uses gold's test window as is | `configs/splits.yaml: test_months: 3` |
+| 15 | Shared train window for `y_g12` / `y_pen12` | **Not shared** (moot under ML-1: only `y_g12` is modeled in v1) | §9.3: windows per label |
+| — | 405 → 480 QM bridge | **Dropped** at Checkpoint 4 (PR #55): "low-risk residents who lose control" is not "new or worsened incontinence". 453 → 479 and 419 → 481 are bridged | `configs/qm_measures.yaml` |
+| 7 | Region | **Built:** `us-central1` for every resource, buckets and BigQuery datasets included (PR #6) | `infra/terraform/envs/prod/variables.tf: region` |
+| 8 | Metadata write pattern | **Superseded by #13** (amended 2026-10-16): no BigQuery adapter, so append-only + latest views (D5) is moot. `precursor_meta` on Postgres is the store, and the BigQuery dataset is a read-only mirror | §0.6, §15.3 |
 
 **Still open (team):**
 
 | # | Topic | Default in this spec | Recommendation |
 |---|---|---|---|
-| 9 | `y_pen12` role | Built as a label (model B) | Decide whether it stays a model or only feeds features |
-| 11 | `test_months` | 3 | 6 only if training starts in 2022-01 (#10) |
-| 15 | Shared train window for `y_g12` / `y_pen12` | Not shared | Sharing would shrink `y_g12`'s window to `y_pen12`'s |
 | 18 | Republished history | The latest version replaces history; `revised_after_publication` is flagged | Keep it, unless strict "as first published" backtests are needed |
-| 3 | Keep-list extras | `inspection_cycle`, IDR/IIDR, `survey_cycle` included | Add MDS quarterly scores and the case-mix index only for ablations |
+| 3 | Keep-list extras | `inspection_cycle`, IDR/IIDR, `survey_cycle` included | The MDS quality measures are in gold since PR #55 (the quality family, model input per ML-18); add the case-mix index only for ablations |
 | 4 | "Not corrected" values for `n_uncorrected` | The two "Deficient, Provider has (no) plan of correction" values | Decide on `Past Non-Compliance` and `No revisit needed` (2025-10+) |
-| — | 405 → 480 QM bridge | Bridged | Doubtful definition match; decide at Checkpoint 4 (§6) |
-| 7 | Region | — | `us-central1` for buckets and both BigQuery datasets |
-| 8 | Metadata write pattern | Append-only + latest views (D5) | Keep |
 
 ---
 
@@ -1017,6 +1022,7 @@ cms_nh_pipeline (on cms_nh_release, or manual):
 | 1 | error | Airflow retries (2 × 5 min); `lock_release` still runs |
 | 2 | data or validation failure (missing or renamed header, reconciliation, gate) | **Fail without retry** (decision §14 #21): every task uses `PipelineDockerOperator`, a thin `DockerOperator` subclass that raises `AirflowFailException` on exit 2 or 3. Alert. After the fix is deployed, the next release check resumes (RESUME), or trigger `cms_nh_pipeline` by hand. |
 | 3 | config | Fail without retry (same subclass); fix the config |
+| 137 | killed (SIGKILL), usually out of memory (`PI_TASK_MEM_LIMIT`) | Fail without retry (same subclass, `NO_RETRY_EXIT_CODES = (2, 3, 137)` since PR #24): a retry rarely helps. The failure alert names the code (`AIRFLOW_PIPELINE.md` §4, `ALERTS_HANDOFF.md`). |
 
 ### 15.5 Reference DAG (sketch; same pattern as the parse-checked `ingest_vintage` in `STEP1_DATA_INGESTION_PIPELINE.md` §12.6)
 > The built DAGs, `dags/cms_nh_release_check.py` and `dags/cms_nh_pipeline.py`, are the source of truth; this sketch predates them (e.g. `release_lock` is now a teardown, §15.1).

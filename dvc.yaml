@@ -1,6 +1,7 @@
 # The network-free toy pipeline: a toy silver world -> the real gold node -> a metrics summary.
 # `uv run dvc repro` rebuilds whatever is out of date; `uv run dvc push` / `pull` share the data
-# through gs://precursor-intel-mlops-data/dvc. Run order and outputs are documented in the README.
+# through gs://precursor-intel-mlops-dvc (the remote in .dvc/config). Run order and outputs are documented
+# in the README.
 stages:
   # One stage, not silver and gold apart: gold writes run records into the same metadata database the
   # toy script creates, so a separate silver stage would show as modified after every gold run.

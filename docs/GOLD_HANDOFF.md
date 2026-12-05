@@ -302,9 +302,9 @@ raises=ModuleNotFoundError)`, so they turn into real tests as soon as the module
 - **Windows** look back from `cutoff_date`: "last 12m" = `cutoff_date − 12 months < event_date <= cutoff_date`.
   Silver keeps 217 rows dated up to 9 days after the cutoff, and this filter removes them.
 - **Model use:**
-  - star ratings (`overall_rating`, `health_inspection_rating`, `qm_rating`, `staffing_rating` and their `_fn`
-    columns): the spec says `ablation_only`, the project rules say never features; the registry must settle it
-    (open item 6);
+  - star ratings: **settled** (open item 6; O6 and ML-17, `configs/feature_registry.yaml`, PR #201): only
+    `overall_rating`, `health_inspection_rating` and their `_fn` columns are `ablation_only`, never model inputs;
+    `staffing_rating`, `qm_rating` and their `_fn` columns are `model` features;
   - `high_performing_icon` (2026-09+) is a CMS badge: never a feature, in no model use. It is not in the
     column contract or the feature registry, and `tests/leakage/test_gold_inputs.py` keeps it out of all gold
     code (open item 12);
@@ -350,7 +350,7 @@ raises=ModuleNotFoundError)`, so they turn into real tests as soon as the module
 | # | Question or item | Who | Notes |
 |---|---|---|---|
 | 1 | ~~Where do features live?~~ **Settled:** the `gold/features/` package (what the tests import) | Partner | Done on `feat/gold-features` |
-| 2 | Buffers `B_cit = 8`, `B_pen = 12` | Team | In `configs/labels.yaml`; still a Checkpoint 3 proposal awaiting approval |
+| 2 | Buffers `B_cit = 8`, `B_pen = 12` | Team | **Settled:** committed in `configs/labels.yaml` (PR #9), measured on the full archive (spec §14 #12; re-measure in 2027), and built on by ML-20 (the 20-month evaluation gap, H 12 + B 8) |
 | 3 | `configs/qm_measures.yaml`, especially 405 → 480 | Silver owner | **Done:** committed with the `quality` family; 405 → 480 dropped |
 | 4 | Training rows from 2022-01 instead of 2023-01 | Team | Spec §14 #10: at V = 2026-08, `y_g12` trains on 6 months from 2023-01 (17 from 2022-01). It is one line, `spine_start` in `configs/splits.yaml`; it also adds ~160k spine rows for 2022-01 → 11, all `train` |
 | 5 | **Done** (`tests/leakage/test_feature_reader.py`, `test_feature_time_travel.py`, `test_feature_registry_inputs.py`). Leakage contract test for features: the feature reader and `feature_registry.yaml` limited to the `*_by_vintage` tables and `citation_lookup` at t (plus t−6, t−12), never the ledgers, `facility_presence`, `facility_universe` beyond t, `citation_lookup_versions` or `dim_facility_latest` | Partner | Review follow-up 1, feature part; the spine/labels part is done (section 9) |

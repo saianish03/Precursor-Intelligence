@@ -69,8 +69,8 @@ The BigQuery datasets and the GCS bucket must be in the **same region**, so load
 
 | # | Question | Recommendation |
 |---|---|---|
-| O1 | Region for the bucket and both BigQuery datasets | `us-central1` (usual lowest-cost default). Still open (spec §14 #7). |
-| O2 | Catalog / inventory updates: append-only plus a "latest" view, or `MERGE` statements | Append-only (D5): faster on BigQuery, within quotas, and gives full status history. Still open (spec §14 #8). **Not implemented:** the code upserts and deletes today, which works on Postgres; it is needed with the BigQuery adapter. Until then, metadata column names and types are the downstream contract: any change needs a migration on `precursor_meta` (`create_all` never alters an existing table). |
+| O1 | Region for the bucket and both BigQuery datasets | `us-central1` (usual lowest-cost default). **Settled:** `us-central1` for every resource (spec §14 #7; Terraform `var.region`, PR #6). |
+| O2 | Catalog / inventory updates: append-only plus a "latest" view, or `MERGE` statements | Append-only (D5): faster on BigQuery, within quotas, and gives full status history. **Superseded** (spec §14 #8, #13): there is no BigQuery adapter; Postgres `precursor_meta` is the store and BigQuery holds a read-only mirror. The code upserts and deletes, which works on Postgres. Metadata column names and types are the downstream contract: any change needs a migration on `precursor_meta` (`create_all` never alters an existing table). |
 | O3 | Per-run JSON manifests (D11) | Decided (spec §14 #13); ingestion writes one. |
 
 ### 0.3 Changes to the current code that these decisions require

@@ -6,9 +6,10 @@ behaves the same on SQLite and Postgres. Because it is a row, not a connection, 
 many processes: an Airflow DAG acquires it in its first task and releases it in its last, and every
 task of the same run (same ``run_id``) is allowed in.
 
-Why not a lock object in GCS (the D8 wording): the prod landing bucket has a retention policy, so a
-lock object there could not be deleted. Revisit when the BigQuery metadata adapter lands (BigQuery does
-not enforce primary keys): the lock then needs a bucket without retention.
+Why a row and not a lock object in GCS (the D8 wording): the first reason, a retention policy on the prod
+bucket, no longer applies; the data bucket has none (versioning and prefix expiry rules instead,
+infra/terraform/envs/prod/main.tf). There is no BigQuery metadata adapter either (spec §14 #13: Postgres
+plus a read-only BigQuery mirror), so the lock stays a row in Postgres.
 """
 
 from __future__ import annotations
