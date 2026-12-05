@@ -103,6 +103,24 @@ export function Cites({ ids, label = shortId }: { ids: string[]; label?: (id: st
   )
 }
 
+// One evidence ID, of the kinds the agents' tools give (score:145584:2026-11, ops:drift:2026-11, chain:311:2026-11...)
+const ID = String.raw`(?:brief|chain|citation|ops|passage|penalty|portfolio|reason|score):[^\s,;()\[\]【】]+`
+// Brackets that hold only evidence IDs: the model sometimes writes them into its prose, in ( ), [ ] or gpt-oss's own
+// 【 】, and the chips show them already
+const CITED_IDS = new RegExp(String.raw`\s*[(\[【]\s*${ID}(?:\s*[,;]\s*${ID})*\s*[)\]】]`, "g")
+
+/**
+ * The answer as it is shown, never as it is stored or checked. gpt-oss puts a narrow no-break space (U+202F) between
+ * a number and its word ("24 months", "scope G"), which at this size reads as no space at all, so it shows a normal
+ * one; and it drops bracketed evidence IDs, which the answer's chips already show.
+ */
+export const readable = (text: string) => text.replace(/\u202F/g, " ").replace(CITED_IDS, "")
+
+/** One paragraph of an agent's prose, its own line breaks kept: an answer can be a list of "- " lines. */
+export function AnswerText({ text, className }: { text: string; className?: string }) {
+  return <p className={cn("font-serif text-sm leading-relaxed whitespace-pre-line", className)}>{readable(text)}</p>
+}
+
 /** An answer's prose in the agent's type: its summary and its sections, each followed by the records it cites. */
 export function Prose({
   summary,
@@ -117,12 +135,12 @@ export function Prose({
 }) {
   return (
     <>
-      <p className="font-serif text-sm leading-relaxed">{summary}</p>
+      <AnswerText text={summary} />
       <Cites ids={evidenceIds} label={label} />
       {sections.map((s) => (
         <section key={s.title} className="mt-4">
           <h3 className="text-sm font-bold">{s.title}</h3>
-          <p className="mt-1 font-serif text-sm leading-relaxed">{s.body}</p>
+          <AnswerText text={s.body} className="mt-1" />
           <Cites ids={s.evidence_ids} label={label} />
         </section>
       ))}

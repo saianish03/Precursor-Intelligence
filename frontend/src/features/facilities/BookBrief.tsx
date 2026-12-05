@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from "react"
 import { Link } from "react-router"
 import type { Schemas } from "@/api/client"
 import { useFacilities, usePortfolioBrief } from "@/api/queries"
-import { AgentError, Prose, TemplateNote, Writing } from "@/components/agent"
+import { AgentError, AnswerText, Prose, TemplateNote, Writing } from "@/components/agent"
 import { EvidenceProvider, MarkBar, useRecord } from "@/components/evidence"
 import { Section } from "@/components/ui"
 import { cn, decileLabel, displayName, fmtMonth, fmtPct } from "@/lib/format"
@@ -101,10 +101,10 @@ function Answer({ b, ccns }: { b: Brief; ccns: string }) {
                     </p>
                     {t.summary && t.brief_id ? (
                       <Rec as="div" id={t.brief_id} summary={`${name(t.ccn)}'s brief: ${t.summary}`} className="mt-0.5">
-                        <p className="font-serif leading-relaxed">{t.summary}</p>
+                        <AnswerText text={t.summary} />
                       </Rec>
                     ) : t.summary ? (
-                      <p className="mt-0.5 font-serif leading-relaxed">{t.summary}</p>
+                      <AnswerText text={t.summary} className="mt-0.5" />
                     ) : (
                       <p className="mt-0.5 text-muted">Not briefed yet.</p>
                     )}
