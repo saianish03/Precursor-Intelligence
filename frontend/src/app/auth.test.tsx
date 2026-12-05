@@ -37,13 +37,38 @@ describe("sign-in", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Sign in to Precursor" })).toBeInTheDocument()
     expect(screen.getByText("Access is limited to approved insurer accounts.")).toBeInTheDocument()
     expect(screen.getByRole("alert")).toHaveTextContent("no client ID is configured")
-    // no request form: nothing receives one yet
-    expect(screen.getByText("Ask the Precursor team for access.")).toBeInTheDocument()
-    expect(screen.queryByRole("textbox")).not.toBeInTheDocument()
+    expect(screen.getByRole("textbox", { name: "Work email" })).toBeInTheDocument()
+    expect(screen.getByRole("textbox", { name: "Company" })).toBeInTheDocument()
     expect(screen.queryByText("the app")).not.toBeInTheDocument()
     await act(async () => screen.getByRole("button", { name: "Back" }).click())
     expect(screen.queryByRole("heading", { name: "Sign in to Precursor" })).not.toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument()
+  })
+
+  it("sends a request for access, and shows the server's message when it is refused", async () => {
+    const answers = [
+      { status: 429, body: { error: { code: "rate_limited", message: "Too many requests. Try again in an hour.", request_id: "r1", retry_after_s: 3600 } } },
+      { status: 202, body: { received: true } },
+    ]
+    const fetch = vi.fn(async (input: Request) => {
+      if (!input.url.endsWith("/api/v1/access-requests")) return new Promise<Response>(() => {})
+      const a = answers.shift()!
+      return new Response(JSON.stringify(a.body), { status: a.status, headers: { "Content-Type": "application/json" } })
+    })
+    vi.stubGlobal("fetch", fetch)
+    const screen = await renderGate({})
+    const { default: userEvent } = await import("@testing-library/user-event")
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole("button", { name: "Sign in" }))
+    await user.type(screen.getByRole("textbox", { name: "Work email" }), "pat@insurer.com")
+    await user.type(screen.getByRole("textbox", { name: "Company" }), "Example Mutual")
+    await user.click(screen.getByRole("button", { name: "Request access" }))
+    expect(await screen.findByText("Too many requests. Try again in an hour.")).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Request access" }))
+    expect(await screen.findByRole("status")).toHaveTextContent("Thanks, the Precursor team will be in touch.")
+    const sent = fetch.mock.calls.map(([r]) => r).filter((r) => r.url.endsWith("/api/v1/access-requests"))
+    expect(sent).toHaveLength(2)
+    expect(await sent[1]!.json()).toEqual({ email: "pat@insurer.com", company: "Example Mutual" })
   })
 
   it("shows its own screen when the API refuses the account (403)", async () => {

@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query"
 import { Building2, ChevronLeft, LayoutGrid, Scale, type LucideIcon } from "lucide-react"
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react"
-import { ApiError, setSession } from "@/api/client"
+import { api, ApiError, call, setSession } from "@/api/client"
 import { usePublicSummary, useStatus } from "@/api/queries"
 import { Landing } from "@/features/landing/Landing"
 import { cn, fmtDate, fmtInt, fmtMonth } from "@/lib/format"
@@ -183,8 +183,66 @@ function SignIn({ onToken }: { onToken: (token: string) => void }) {
       <p className="mt-7 flex items-center gap-3 text-sm text-on-navy/70 before:h-px before:flex-1 before:bg-accent-teal/20 after:h-px after:flex-1 after:bg-accent-teal/20">
         No access yet?
       </p>
-      <p className="mt-3 text-center text-on-navy/85">Ask the Precursor team for access.</p>
+      <RequestAccess />
     </SignInLayout>
+  )
+}
+
+type Sent = { state: "idle" } | { state: "sending" } | { state: "sent" } | { state: "failed"; message: string }
+
+/** "No access yet?": a work email and a company, sent to the Precursor team. */
+function RequestAccess() {
+  const [sent, setSent] = useState<Sent>({ state: "idle" })
+  if (sent.state === "sent") {
+    return (
+      <p role="status" className="mt-4 text-center text-on-navy/85">
+        Thanks, the Precursor team will be in touch.
+      </p>
+    )
+  }
+  return (
+    <form
+      className="mt-1"
+      onSubmit={async (e) => {
+        e.preventDefault()
+        const form = new FormData(e.currentTarget)
+        setSent({ state: "sending" })
+        try {
+          await call(
+            api.POST("/api/v1/access-requests", {
+              body: { email: String(form.get("email")).trim(), company: String(form.get("company")).trim() },
+            }),
+          )
+          setSent({ state: "sent" })
+        } catch (error) {
+          setSent({ state: "failed", message: error instanceof Error ? error.message : "The request couldn't be sent." })
+        }
+      }}
+    >
+      <label className={fieldLabel}>
+        Work email
+        <input name="email" type="email" required autoComplete="email" placeholder="name@insurer.com" className={field} />
+      </label>
+      <label className={fieldLabel}>
+        Company
+        <input
+          name="company"
+          required
+          maxLength={120}
+          autoComplete="organization"
+          placeholder="Insurer or MGA"
+          className={field}
+        />
+      </label>
+      <button type="submit" disabled={sent.state === "sending"} className={cn(lineButton, "mt-3.5 disabled:opacity-60")}>
+        {sent.state === "sending" ? "Sending..." : "Request access"}
+      </button>
+      {sent.state === "failed" && (
+        <p role="alert" className="mt-2.5 text-sm text-accent-coral">
+          {sent.message}
+        </p>
+      )}
+    </form>
   )
 }
 
@@ -192,6 +250,9 @@ const cardTitle = "text-[1.75rem] leading-tight font-bold tracking-[-0.02em] tex
 const cardText = "mt-1.5 text-[0.9375rem] text-on-navy/70"
 const lineButton =
   "w-full rounded-[7px] border border-on-navy/30 px-4 py-2.5 font-semibold text-on-navy hover:border-on-navy/60"
+const fieldLabel = "mt-3 grid gap-1.5 text-[0.8125rem] font-semibold text-on-navy"
+const field =
+  "rounded-[7px] border border-accent-teal/22 bg-night/70 px-3 py-2.5 text-[0.9375rem] font-normal text-on-navy placeholder:text-on-navy/45 focus:border-accent-teal"
 
 /** One of the sign-in screen's three points. */
 function Point({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children: ReactNode }) {
