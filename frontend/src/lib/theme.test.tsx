@@ -1,6 +1,6 @@
 import { act, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { savedTheme, THEME_KEY, useTheme } from "./theme"
+import { THEME_KEY, useTheme } from "./theme"
 
 function Switch() {
   const { theme, toggle } = useTheme()
@@ -17,14 +17,6 @@ afterEach(() => {
 })
 
 describe("the theme", () => {
-  it("is light unless dark was saved", () => {
-    expect(savedTheme()).toBe("light")
-    localStorage.setItem(THEME_KEY, "dark")
-    expect(savedTheme()).toBe("dark")
-    localStorage.setItem(THEME_KEY, "purple")
-    expect(savedTheme()).toBe("light")
-  })
-
   it("toggles the page's data-theme and saves it", async () => {
     render(<Switch />)
     const button = screen.getByRole("button", { name: "Dark mode" })

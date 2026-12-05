@@ -7,15 +7,6 @@ import { useCallback, useSyncExternalStore } from "react"
 export type Theme = "light" | "dark"
 export const THEME_KEY = "precursor-theme"
 
-/** The theme saved in this browser: light unless "dark" was saved (storage can be blocked, which reads as light). */
-export function savedTheme(): Theme {
-  try {
-    return localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light"
-  } catch {
-    return "light"
-  }
-}
-
 const current = (): Theme => (document.documentElement.dataset.theme === "dark" ? "dark" : "light")
 
 /** Sets the theme on the page and saves it. */

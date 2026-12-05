@@ -38,7 +38,7 @@
   --color-risk: #c2361f; /* risk numbers as text and G to L severity, 5.1:1 on paper */
   --color-risk-tint: #fde4dd;
   --color-lowers: #22a06b;
-  --color-attn: #a35f00; /* 4.9:1 on paper */
+  --color-attn: #965700; /* 5.0:1 on attn-tint, 5.7:1 on paper */
   --color-attn-tint: #fbefd6;
   --color-mark: #fff4c2;
   --color-mark-edge: #c99a00;
@@ -48,7 +48,7 @@
   /* Citation marks by worst severity */
   --color-sev-ij: #e2412b; /* J to L, immediate jeopardy */
   --color-sev-harm: #8e2a1e; /* G to I, actual harm */
-  --color-sev-mid: #d08a2c; /* D to F */
+  --color-sev-mid: #c07a1e; /* D to F, 3.5:1 on paper (a mark needs 3:1) */
   --color-sev-min: #3b6ea5; /* A to C */
 
   /* Bright accents for lines, bars, pills, badges and big numbers. Small text uses link, risk or attn instead. */
@@ -59,6 +59,8 @@
   --color-accent-amber: #f5a524;
   --color-accent-rose: #ff5d7a;
   --color-accent-green: #22a06b;
+  /* Text on a filled accent (the primary button) or on risk (a G to L badge): white here, near-black in dark mode */
+  --color-on-accent: #ffffff;
 
   /* The AI panel: the same blue in both themes */
   --color-ai-from: #0b2152;
@@ -159,6 +161,7 @@
       --color-sev-min: #6f9fd8;
       --color-accent-teal: #2dd4bf;
       --color-accent-teal-2: #5eead4;
+    --color-on-accent: #0f1113;
       --shadow-panel:
         inset 0 1px 0 rgb(255 255 255 / 0.03), 0 10px 28px rgb(0 0 0 / 0.35);
       --shadow-overlay: 0 6px 24px -6px rgb(0 0 0 / 0.6);

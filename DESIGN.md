@@ -20,7 +20,7 @@ colors:
   risk: "#c2361f"
   risk-tint: "#fde4dd"
   lowers: "#22a06b"
-  attn: "#a35f00"
+  attn: "#965700"
   attn-tint: "#fbefd6"
   mark: "#fff4c2"
   mark-edge: "#c99a00"
@@ -28,7 +28,7 @@ colors:
   survey: "#6b717b"
   sev-ij: "#e2412b"
   sev-harm: "#8e2a1e"
-  sev-mid: "#d08a2c"
+  sev-mid: "#c07a1e"
   sev-min: "#3b6ea5"
   accent-teal: "#14b8a6"
   accent-teal-2: "#0f766e"
@@ -37,6 +37,7 @@ colors:
   accent-amber: "#f5a524"
   accent-rose: "#ff5d7a"
   accent-green: "#22a06b"
+  on-accent: "#ffffff"
   ai-from: "#0b2152"
   ai-via: "#0e2d6a"
   ai-to: "#123b85"
@@ -118,7 +119,7 @@ components:
     padding: "4px 6px"
   button-primary:
     backgroundColor: "{colors.accent-teal-2}"
-    textColor: "#ffffff"
+    textColor: "{colors.on-accent}"
     rounded: "{rounded.md}"
     padding: "6px 12px"
   button-line:
@@ -149,7 +150,7 @@ components:
     textColor: "{colors.ink}"
   severity-harm:
     backgroundColor: "{colors.risk}"
-    textColor: "#ffffff"
+    textColor: "{colors.on-accent}"
     rounded: "{rounded.sm}"
     padding: "0 4px"
   severity-no-harm:
@@ -228,7 +229,8 @@ work without per-component changes. The front matter above lists the light value
 ### Accents
 Teal, coral, red, amber, rose and green (accent-*) are for lines, bars, pills, badges and large numbers: the KPI
 cards' top lines, rank badges 1 to 3, the risk meter, the probability gradient (orange to red), the top bar's line,
-primary buttons. They are too light for small text: small text uses link, risk or attn.
+primary buttons. They are too light for small text: small text uses link, risk or attn. Text on a filled accent or on
+risk uses **On accent** (on-accent): white, and near-black in dark mode, where the fills get lighter.
 
 ### The AI blue
 ai-from, ai-via and ai-to make the AI panel's gradient; ai-ink, ai-muted, ai-chip and ai-accent its text, notes,
@@ -338,7 +340,8 @@ Regulations answer, the Model report (Model health). The Executive brief on Over
 agent writes it.
 
 ### Buttons
-- **Primary:** teal fill, white text, 4px. One per form at most.
+- **Primary:** teal fill (accent-teal-2) with on-accent text (white, near-black in dark mode), 4px. One per form at
+  most.
 - **Line:** paper fill, rule border, 600-weight label. Hover tints the border teal.
 - **Text button:** teal 600-weight text that underlines on hover (Sign out, Clear, "n more").
 - **Focus:** a 2px teal outline, offset 2px, on every interactive element (light blue inside the AI panel).
@@ -348,7 +351,7 @@ agent writes it.
 - **Rank badge:** a circle with the rank; 1 and 2 coral-to-red with white text, 3 amber with dark text, others grey.
 - **Risk meter:** a thin track under a probability with a fill to the probability on a 0-to-100% scale.
 - **Probability:** the percentage in an orange-to-red gradient, then the risk meter.
-- **Severity badge:** a bold letter on a 3px tile, risk with white type for G to L, no-harm grey with ink for A to F.
+- **Severity badge:** a bold letter on a 3px tile, risk with on-accent type for G to L, no-harm grey with ink for A to F.
   Its title states the class, so colour is never the only signal.
 - **Data flag:** 600-weight attention type on the attention tint, linking to the evidence behind it.
 
