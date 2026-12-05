@@ -119,10 +119,11 @@ Limit: `build_gold` publishes before `validate_gold` runs, so a gold that fails 
 
 ## Follow-ups
 
-- `facility_month_dataset` and the feature tables: a contract from
-  `configs/contracts/facility_month_dataset_spec_columns.csv` (columns, dtypes, `days_since_* >= 0`, counts `>= 0`,
-  footnotes, splits), and per-table `partition_key` / `month_column`, since it is stored as `t=YYYY-MM` partitions.
-  The next PR.
+- `facility_month_dataset`: its contract exists (`configs/contracts/facility_month_dataset.yaml`,
+  `docs/GOLD_DATASET_CONTRACT.md`: columns, dtypes, `days_since_* >= 0`, counts `>= 0`, footnotes, labels and
+  splits) and is checked against the toy gold on every pull request (`tests/gold/test_dataset_contract.py`), but
+  `validate` does not run it yet. That needs a per-table `partition_key` / `month_column`, since the dataset is
+  stored as `t=YYYY-MM` partitions, and per-table drift thresholds first. The feature tables have no contract.
 - Validate gold before it is published: read `gold/_staging/run=<id>/`, and read published gold through
   `read_current_gold` rather than `gold/` directly.
 - The same latest month in every table: today each table checks its own latest month, so a table missing its newest
