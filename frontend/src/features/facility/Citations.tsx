@@ -493,7 +493,7 @@ function CitationRow({ c, sameSurvey }: { c: Citation; sameSurvey: boolean }) {
 export function PenaltyTable({ penalties }: { penalties: Schemas["Penalty"][] }) {
   if (penalties.length === 0) return <p className="py-2 text-muted">No fines or payment denials in the last 36 months.</p>
   return (
-    <div className="overflow-x-auto">
+    <div className="@container overflow-x-auto">
       <table className="w-full border-collapse text-sm">
         <caption className="sr-only">Penalties in the last 36 months, newest first</caption>
         <thead>
@@ -501,7 +501,8 @@ export function PenaltyTable({ penalties }: { penalties: Schemas["Penalty"][] })
             <th className={th}>Date</th>
             <th className={th}>Type</th>
             <th className={`${th} text-right`}>Amount or length</th>
-            <th className={`${th} hidden xl:table-cell`}>Record</th>
+            {/* the full record ID, when the table's own box has room for it */}
+            <th className={`${th} hidden @[40rem]:table-cell`}>Record</th>
           </tr>
         </thead>
         <tbody>
@@ -518,15 +519,16 @@ function PenaltyRow({ p }: { p: Schemas["Penalty"] }) {
   const rec = useRecord(p.evidence_id, penaltySummary(p))
   return (
     <tr {...rec}>
-      <td className={`${td} whitespace-nowrap`}>{fmtDate(p.penalty_date)}</td>
+      <td className={`${td} md:whitespace-nowrap`}>{fmtDate(p.penalty_date)}</td>
       <td className={td}>
         {p.penalty_type}
-        <span className="block xl:hidden">
+        {/* a payment denial's ID is too long for a phone's row; the row is still marked from the page's other chips */}
+        <span className="block max-sm:hidden @[40rem]:hidden">
           <EvidenceChip id={p.evidence_id} label={shortId(p.evidence_id)} preview={false} />
         </span>
       </td>
       <td className={`${td} text-right`}>{penaltyAmount(p)}</td>
-      <td className={`${td} hidden xl:table-cell`}>
+      <td className={`${td} hidden @[40rem]:table-cell`}>
         <EvidenceChip id={p.evidence_id} preview={false} />
       </td>
     </tr>

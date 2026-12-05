@@ -97,8 +97,8 @@ function Profile({ p }: { p: Schemas["FacilityProfile"] }) {
             Model probability of a G to L citation in the next 12 months.
             {base !== undefined &&
               ` ${chanceInWords(p.score.p)}, ${(p.score.p / base).toFixed(1)}× the base rate of ${fmtPct(base)}.`}
-            {/* below lg the "About this score" caveat stacks far below, so it also sits here */}
-            <span className="mt-1 block lg:hidden">
+            {/* below xl the "About this score" caveat stacks far below, so it also sits here */}
+            <span className="mt-1 block xl:hidden">
               An estimate from CMS data as of {month}, not a prediction that a citation will occur.
             </span>
           </p>
@@ -112,10 +112,11 @@ function Profile({ p }: { p: Schemas["FacilityProfile"] }) {
       </header>
 
       {/* reading order (phones and paper): the case, the evidence, then the AI's brief of it. On wide screens the
-          case and the brief head the right column */}
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-[auto_auto_1fr]">
-        <CaseBrief p={p} className="lg:col-start-2 lg:row-start-1" />
-        <div className="grid min-w-0 content-start gap-8 lg:col-start-1 lg:row-span-3 lg:row-start-1">
+          case and the brief head the right column. Two columns from xl: at lg the rail leaves the left one 246px, too
+          narrow for the citation and penalty tables */}
+      <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_400px] xl:grid-rows-[auto_auto_1fr]">
+        <CaseBrief p={p} className="xl:col-start-2 xl:row-start-1" />
+        <div className="grid min-w-0 content-start gap-8 xl:col-start-1 xl:row-span-3 xl:row-start-1">
           <Section title="What moves the score" note="contribution to the model's log-odds">
             <p className="mb-3 max-w-prose text-sm text-muted">
               Associations, not causes: the model learned them from past CMS data, so a factor can lower the estimate
@@ -130,8 +131,8 @@ function Profile({ p }: { p: Schemas["FacilityProfile"] }) {
             <PenaltyTable penalties={p.penalties} />
           </Section>
         </div>
-        <BriefPanel ccn={f.ccn} className="lg:col-start-2 lg:row-start-2" />
-        <aside className="grid content-start gap-8 lg:col-start-2 lg:row-start-3">
+        <BriefPanel ccn={f.ccn} className="xl:col-start-2 xl:row-start-2" />
+        <aside className="grid content-start gap-8 xl:col-start-2 xl:row-start-3">
           <Section title="About this score">
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
               <dt className="text-muted">Month</dt>

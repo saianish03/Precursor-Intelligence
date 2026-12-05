@@ -163,7 +163,7 @@ function Health({ ops, status }: { ops: Schemas["Ops"]; status: Schemas["Status"
             <dd>{status ? fmtTimestamp(status.scored_at) : "Unknown"}</dd>
             <dt className="text-muted">Gold run</dt>
             <dd>
-              <code>{status?.gold_run_id}</code>
+              <code className="break-all">{status?.gold_run_id}</code>
             </dd>
           </dl>
         </Section>
