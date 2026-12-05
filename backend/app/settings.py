@@ -6,7 +6,8 @@
   Secret Manager (a secret exposed as an environment variable), so the app never calls Secret Manager itself.
 - ``PI_API_FRONTEND_DIST``: the built React app; by default ``frontend/dist``. Served only if it exists.
 - ``PI_API_DOCS``: ``true`` serves the OpenAPI document and Swagger UI at ``/api/v1/openapi.json`` and
-  ``/api/v1/docs``. Off by default, so in prod ``/api/v1/health`` is the only path open without sign-in (ADR 0001).
+  ``/api/v1/docs``. Off by default, so in prod the only paths open without sign-in are the ones ADR 0001 opens
+  (health, the public summary, access requests and signing in).
   The frontend's contract is its own ``frontend/src/api/openapi.yaml``; turn this on locally to read the live one.
 - ``PI_API_ENV``: the pipeline environment whose object store holds the data the API reads, ``configs/<env>.yaml``
   (``dev`` by default, like the pipeline's ``--env``). Agent 2's corpus (K4) is read from there on the first search.

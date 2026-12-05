@@ -18,12 +18,12 @@ export class ApiError extends Error {
   }
 }
 
-let idToken: string | null = null
+// The browser's session is an HttpOnly cookie (POST /api/v1/session, ADR 0001 decision 3): the page never holds a
+// token, and fetch sends the cookie on its own to this origin. A 401 means the session has ended.
 let onUnauthorized: () => void = () => {}
 
-export function setSession(token: string | null, unauthorized: () => void) {
-  idToken = token
-  onUnauthorized = unauthorized
+export function setUnauthorized(handler: () => void) {
+  onUnauthorized = handler
 }
 
 // The fixture server is imported only when VITE_FIXTURES is set, so it never ships in a production bundle.
@@ -40,13 +40,6 @@ function getFetch(): Promise<typeof fetch> {
 export const api = createClient<paths>({
   baseUrl: globalThis.location?.origin ?? "",
   fetch: async (request: Request) => (await getFetch())(request),
-})
-
-api.use({
-  onRequest({ request }) {
-    if (idToken) request.headers.set("Authorization", `Bearer ${idToken}`)
-    return request
-  },
 })
 
 /** Unwrap an openapi-fetch result: the data, or an ApiError with the backend's message. */

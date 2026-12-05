@@ -236,6 +236,6 @@ def test_the_openapi_document_declares_the_cap_and_sign_in(tmp_path):
     doc = h.client.get("/api/v1/openapi.json").json()
     op = doc["paths"][PATH]["get"]
     assert {"401", "403", "429", "503"} <= set(op["responses"])
-    assert op["security"] == [{"GoogleIdToken": []}]
+    assert op["security"] == [{"GoogleIdToken": []}, {"SessionCookie": []}]
     shown = doc["components"]["schemas"]["OpsReportBody"]["properties"]
     assert set(shown) == contract_fields("OpsReport")

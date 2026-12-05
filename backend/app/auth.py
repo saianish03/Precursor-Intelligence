@@ -1,11 +1,19 @@
 """Google sign-in (docs/AGENTS_PLAN.md K1, docs/adr/0001-ui-hosting-and-auth.md).
 
-The React app sends the user's Google ID token as ``Authorization: Bearer <token>``. Every endpoint except
-``/api/v1/health`` depends on ``require_user``:
+Every signed-in endpoint depends on ``require_user``, which takes either of two credentials:
 
-- no token, or one that fails verification (signature, audience = our OAuth client ID, issuer, expiry): **401**;
-- a valid token whose ``email_verified`` claim isn't true, or whose email isn't on the allowlist: **403**;
-- Google's signing certificates can't be fetched: **503** (our outage, not the user's sign-in).
+- **The browser's session cookie** (``sessions.py``): the React app trades the user's Google ID token for a server
+  session once (``POST /api/v1/session``) and from then on sends only the HttpOnly cookie. A request that changes
+  state with it must come from the app's own origin.
+- **A Google ID token** as ``Authorization: Bearer <token>``, checked on every request: for scripts and API clients
+  (docs/runbooks/agents.md), and what ``POST /api/v1/session`` checks before it starts a session.
+
+The answers:
+- no credential, a token that fails verification (signature, audience = our OAuth client ID, issuer, expiry), or a
+  session that has ended: **401**;
+- a token whose ``email_verified`` claim isn't true, an email that isn't on the allowlist (checked on every request,
+  so removing an email ends a session's access too), or a cookie request from another site: **403**;
+- Google's signing certificates or the session store can't be reached: **503** (our outage, not the user's sign-in).
 
 ``GoogleVerifier`` keeps one transport for the app's life and caches Google's signing certificates for as long as
 Google's ``Cache-Control: max-age`` allows (hours), so a request doesn't fetch them again. ``clock_skew_in_seconds``
@@ -22,9 +30,12 @@ from dataclasses import dataclass
 from typing import Annotated, Any, Protocol
 
 from fastapi import Depends, Request
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.security import APIKeyCookie, HTTPAuthorizationCredentials, HTTPBearer
+
+from precursorintelligence.agents.gcs import BlobUnavailable
 
 from .errors import ApiError
+from .sessions import SAFE_METHODS, SESSION_COOKIE, SessionStore, same_origin
 
 CLOCK_SKEW_S = 10
 CERTS_DEFAULT_MAX_AGE_S = 300  # when a certificate response carries no max-age
@@ -120,19 +131,23 @@ bearer = HTTPBearer(
     description="A Google ID token for the app's OAuth client, from Google sign-in.",
 )
 
+# Declared so the OpenAPI document lists the cookie beside the Bearer token (either one signs a request in);
+# session_user reads the cookie itself.
+session_cookie = APIKeyCookie(
+    name=SESSION_COOKIE,
+    auto_error=False,
+    scheme_name="SessionCookie",
+    description="The browser's session, set by POST /api/v1/session (HttpOnly, Secure, SameSite=Lax).",
+)
+
 _SIGN_IN = {"WWW-Authenticate": "Bearer"}
 
 
-def require_user(
-    request: Request, credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]
-) -> User:
-    """The signed-in user, or a 401, 403 or 503. A plain ``def``: the check can fetch certificates, so FastAPI runs
-    it in a worker thread."""
-    if credentials is None or credentials.scheme.lower() != "bearer" or not credentials.credentials:
-        raise ApiError(401, "unauthenticated", "Sign in to continue.", headers=_SIGN_IN)
+def verified_user(request: Request, token: str) -> User:
+    """The allowlisted user a Google ID token belongs to, or a 401, 403 or 503."""
     verifier: TokenVerifier = request.app.state.verifier
     try:
-        claims = verifier(credentials.credentials)
+        claims = verifier(token)
     except InvalidToken as exc:
         raise ApiError(
             401,
@@ -141,17 +156,60 @@ def require_user(
             headers=_SIGN_IN,
         ) from exc
     except SignInUnavailable as exc:
-        raise ApiError(
-            503, "sign_in_unavailable", "Sign-in can't be checked right now. Try again shortly."
-        ) from exc
+        raise _unavailable() from exc
     email = claims.get("email")
+    if claims.get("email_verified") is not True or not isinstance(email, str):
+        raise _forbidden()
+    return allowed_user(request, email)
+
+
+def allowed_user(request: Request, email: str) -> User:
+    """``email`` as the signed-in user if it is on the allowlist, else a 403."""
     allowed: frozenset[str] = request.app.state.allowed_emails
-    if (
-        claims.get("email_verified") is not True
-        or not isinstance(email, str)
-        or email.lower() not in allowed
-    ):
-        raise ApiError(403, "forbidden", "This account doesn't have access.")
+    if email.lower() not in allowed:
+        raise _forbidden()
     user = User(email=email.lower())
     request.state.user = user
     return user
+
+
+def session_user(request: Request) -> User:
+    """The user of the request's session cookie, or a 401, 403 or 503."""
+    session_id = request.cookies.get(SESSION_COOKIE)
+    if not session_id:
+        raise ApiError(401, "unauthenticated", "Sign in to continue.", headers=_SIGN_IN)
+    if request.method not in SAFE_METHODS and not same_origin(request):
+        raise ApiError(403, "cross_site", "This request didn't come from the app.")
+    store: SessionStore = request.app.state.sessions
+    try:
+        session = store.get(session_id)
+    except BlobUnavailable as exc:
+        raise _unavailable() from exc
+    if session is None:
+        raise ApiError(
+            401, "session_ended", "Your session has ended. Sign in again.", headers=_SIGN_IN
+        )
+    request.state.session = session
+    return allowed_user(request, session.email)
+
+
+def require_user(
+    request: Request,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+    _cookie: Annotated[str | None, Depends(session_cookie)] = None,
+) -> User:
+    """The signed-in user, from a Bearer ID token if the request has one, else from the session cookie. A plain
+    ``def``: the checks can fetch certificates or read the session store, so FastAPI runs it in a worker thread."""
+    if credentials is not None and credentials.credentials:
+        return verified_user(request, credentials.credentials)
+    return session_user(request)
+
+
+def _forbidden() -> ApiError:
+    return ApiError(403, "forbidden", "This account doesn't have access.")
+
+
+def _unavailable() -> ApiError:
+    return ApiError(
+        503, "sign_in_unavailable", "Sign-in can't be checked right now. Try again shortly."
+    )

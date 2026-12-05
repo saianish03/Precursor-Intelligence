@@ -87,10 +87,15 @@ def install_accounts(
     app.state.access_by_ip = {}
 
 
+def blobs_of(app: FastAPI) -> Any:
+    """The agents bucket's client, built on first use (the watchlists, the access requests and the sessions)."""
+    if app.state.account_blobs is None:
+        app.state.account_blobs = app.state.account_blobs_factory()
+    return app.state.account_blobs
+
+
 def _blobs(request: Request) -> Any:
-    if request.app.state.account_blobs is None:
-        request.app.state.account_blobs = request.app.state.account_blobs_factory()
-    return request.app.state.account_blobs
+    return blobs_of(request.app)
 
 
 async def _call(what: str, fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
