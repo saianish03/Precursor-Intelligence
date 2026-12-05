@@ -97,6 +97,29 @@ Run name each revision and tags it in a separate `update-traffic` call, so the t
 would show up as a plan diff whose apply makes a new revision of the running image; had Terraform ignored the field,
 its next template change would fail with a 409 instead (provider issue #17218).
 
+## The app's domain
+
+`https://precursor.site` (and `www.precursor.site`) reach `precursor-api` through Cloud Run domain mappings
+(`google_cloud_run_domain_mapping.api`, names in `var.api_domains`). The domain was bought at IONOS on 2026-12-05.
+Cloud Run issues and renews the certificate, so IONOS's own SSL certificate isn't used. Domain mappings are a Cloud
+Run preview feature; a global load balancer is the production-grade option if it's ever needed.
+
+1. **Ownership (once, by hand).** `precursor.site` is a verified Domain property in Google Search Console (DNS TXT
+   record at IONOS; keep it). `sa-tf-apply` is added there as an Owner: only a verified owner may create a mapping,
+   so without it the apply fails.
+2. **The mapping (Terraform).** The merge that adds a name creates its mapping. `terraform output api_domain_records`
+   then lists the records Google asks for.
+3. **DNS (by hand, at IONOS).** For `@`: delete IONOS's default A and AAAA records, then add the 4 A and 4 AAAA
+   records from the output. For `www`: a CNAME to `ghs.googlehosted.com.`. No forwarding or IONOS website on the
+   domain.
+4. **The certificate** is issued once DNS resolves to Google: from about 15 minutes to 24 hours. Until then the
+   mapping shows as pending and `https://precursor.site` fails the TLS handshake.
+5. **Sign-in.** Each name is also a JavaScript origin on the OAuth client `precursor-web` (gcp-bootstrap.md), added
+   by hand. Without it the page loads but Google refuses to show the sign-in button there.
+6. **Keep the domain.** Those origins can ask Google for sign-in tokens that the API accepts, so whoever controls
+   `precursor.site` could collect them. The IONOS account has two-factor sign-in and auto-renew on. If the domain is
+   ever given up, first remove both origins from the OAuth client, then remove the names from `var.api_domains`.
+
 ## The VM
 - **What Terraform builds:** the machine only. A 30 GB boot disk, plus a 10 GB data disk for Postgres that outlives the
   VM (`prevent_destroy`). The startup script (`infra/vm/startup.sh`) installs Docker and the files of `infra/vm/` at

@@ -789,6 +789,25 @@ resource "google_cloud_run_v2_service_iam_member" "api_public" {
   member   = "allUsers"
 }
 
+# The app's own domain (precursor.site, bought at IONOS on 2026-12-05): Cloud Run maps each name to precursor-api and
+# issues and renews the certificate itself. Only a verified owner of the domain may create a mapping, so sa-tf-apply
+# is an owner of precursor.site in Search Console (gcp-bootstrap.md). The DNS records Google asks for are in the
+# api_domain_records output; they go in at IONOS by hand (infra/README.md, "The app's domain").
+resource "google_cloud_run_domain_mapping" "api" {
+  for_each = length(google_cloud_run_v2_service.api) == 0 ? toset([]) : toset(var.api_domains)
+
+  location = google_cloud_run_v2_service.api[0].location
+  name     = each.value
+
+  metadata {
+    namespace = var.project_id
+  }
+
+  spec {
+    route_name = google_cloud_run_v2_service.api[0].name
+  }
+}
+
 # The Deploy API workflow (L9, .github/workflows/deploy-api.yml) deploys a sha to precursor-api with no traffic,
 # smoke-tests it and then moves the traffic, as this account. Only runs on apply_branches can act as it, like
 # sa-release, and api_deployer_from_workflow ties it to deploy-api.yml alone. A separate account, so a leaked

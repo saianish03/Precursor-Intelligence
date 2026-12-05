@@ -70,3 +70,9 @@ variable "api_oauth_client_id" {
     error_message = "A Google OAuth client ID, ending in .apps.googleusercontent.com."
   }
 }
+
+variable "api_domains" {
+  description = "The names that reach precursor-api besides its run.app URLs (google_cloud_run_domain_mapping.api). Each is also a JavaScript origin on the OAuth client, added by hand (gcp-bootstrap.md)."
+  type        = list(string)
+  default     = ["precursor.site", "www.precursor.site"]
+}
