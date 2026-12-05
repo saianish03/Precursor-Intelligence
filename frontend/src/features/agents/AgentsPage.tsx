@@ -50,8 +50,9 @@ export function AgentsPage() {
               <tr>
                 <th className={th}>Agent</th>
                 <th className={th}>Where it shows up</th>
-                <th className={th}>Answers with</th>
-                <th className={th}>If it can't answer</th>
+                {/* on a phone these two read under each agent, so the table keeps two columns that fit */}
+                <th className={`${th} max-sm:hidden`}>Answers with</th>
+                <th className={`${th} max-sm:hidden`}>If it can't answer</th>
               </tr>
             </thead>
             <tbody>
@@ -61,14 +62,20 @@ export function AgentsPage() {
                     <b>{a.name}</b>
                     <br />
                     <span className="text-muted">{a.does}</span>
+                    <dl className="mt-2 grid gap-y-0.5 text-sm sm:hidden">
+                      <dt className="font-semibold">Answers with</dt>
+                      <dd>{a.answers}</dd>
+                      <dt className="mt-1 font-semibold">If it can't answer</dt>
+                      <dd>{a.fallback}</dd>
+                    </dl>
                   </td>
                   <td className={td}>
                     <Link to={a.where.to} className={link}>
                       {a.where.label}
                     </Link>
                   </td>
-                  <td className={td}>{a.answers}</td>
-                  <td className={td}>{a.fallback}</td>
+                  <td className={`${td} max-sm:hidden`}>{a.answers}</td>
+                  <td className={`${td} max-sm:hidden`}>{a.fallback}</td>
                 </tr>
               ))}
             </tbody>

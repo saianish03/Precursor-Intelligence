@@ -17,9 +17,8 @@ import {
 import { useEffect, useRef, useState } from "react"
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router"
 import { useStatus } from "@/api/queries"
-import { Skeleton } from "@/components/states"
 import { Toaster } from "@/components/Toast"
-import { Pill } from "@/components/ui"
+import { Gap, Pill } from "@/components/ui"
 import { cn, fmtDate, fmtMonth, modelName } from "@/lib/format"
 import { isShortcut } from "@/lib/keys"
 import { useTheme } from "@/lib/theme"
@@ -103,9 +102,15 @@ export function Shell() {
       </div>
       <div className="min-w-0">
         <TopBar />
-        <main id="main" className="px-4 py-6 md:px-7 print:p-0">
+        {/* at least a screen tall, so the footer starts below the fold and doesn't jump down when a page's data lands */}
+        <main id="main" className="min-h-dvh px-4 py-6 md:px-7 print:min-h-0 print:p-0">
           <Outlet />
         </main>
+        {/* the caveat under every page (on paper the facility page writes it in each page's margin instead) */}
+        <footer className="mx-4 border-t border-rule-soft py-5 text-[0.8125rem] text-muted md:mx-7 print:hidden">
+          Built on public CMS data. Not endorsed by CMS. Scores indicate regulatory risk, not a prediction of insurance
+          claims. Decisions remain with the underwriter.
+        </footer>
         <Toaster />
       </div>
     </div>
@@ -181,7 +186,21 @@ function TopBar() {
 function Freshness() {
   const status = useStatus()
   const s = status.data
-  if (status.isPending) return <Skeleton className="h-4 w-96" />
+  // the loaded line's words with placeholder values, so the bar wraps the same way before and after (no shift)
+  if (status.isPending)
+    return (
+      <span className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
+        <span>
+          Scores for <Gap className="w-24" />
+        </span>
+        <span>
+          Model <Gap className="w-28" />
+        </span>
+        <span>
+          Scored <Gap className="w-20" />
+        </span>
+      </span>
+    )
   if (!s) return <span className="text-attn">The month being served couldn't be loaded.</span>
   return (
     <span className="flex flex-wrap items-center gap-x-5 gap-y-1.5">

@@ -82,6 +82,17 @@ function useWidth(fallback: number) {
   return [ref, width] as const
 }
 
+/** The counts to write in the dots, largest first: one that would overlap a count already placed is left out (the
+ * dot's tooltip and label still give it). */
+function counts(surveys: { date: string; cs: Citation[]; y: number }[], x: (iso: string) => number) {
+  const placed: { date: string; n: number; x: number; y: number; w: number }[] = []
+  for (const s of [...surveys].filter((v) => v.cs.length > 1).sort((a, b) => b.cs.length - a.cs.length)) {
+    const c = { date: s.date, n: s.cs.length, x: x(s.date), y: s.y, w: 6.5 * String(s.cs.length).length + 4 }
+    if (!placed.some((p) => p.y === c.y && Math.abs(p.x - c.x) < (p.w + c.w) / 2)) placed.push(c)
+  }
+  return placed
+}
+
 // the chart's frame, in pixels: the row labels' gutter, the right margin, the two bands' centres, the height
 const L = 62
 const R = 18
@@ -182,15 +193,17 @@ export function CitationChart({ citations, scoreMonth, selected }: { citations: 
                   strokeWidth={1.5}
                   className={cn(sevFill(sev), "origin-center stroke-paper transition-transform [transform-box:fill-box]", on && "scale-[1.18]")}
                 />
-                {s.cs.length > 1 && (
-                  // a night halo keeps the white count readable on every severity colour
-                  <text x={cx} y={s.y + 3.5} textAnchor="middle" strokeWidth={2.5} className="fill-on-navy stroke-night text-[10px] font-bold [paint-order:stroke]">
-                    {s.cs.length}
-                  </text>
-                )}
               </g>
             )
           })}
+          {/* the counts after every dot, so a later dot never covers one; a night halo keeps the white readable on any colour */}
+          <g className="fill-on-navy stroke-night text-[10px] font-bold [paint-order:stroke]">
+            {counts(surveys, x).map((c) => (
+              <text key={c.date} x={c.x} y={c.y + 3.5} textAnchor="middle" strokeWidth={2.5}>
+                {c.n}
+              </text>
+            ))}
+          </g>
         </svg>
         {/* the dots' controls: round buttons over the drawing, at least 24px (WCAG 2.5.8) */}
         {surveys.map((s, i) => {
@@ -227,7 +240,7 @@ export function CitationChart({ citations, scoreMonth, selected }: { citations: 
           <div
             aria-hidden
             className={cn(
-              "pointer-events-none absolute z-10 grid -translate-y-full gap-0.5 rounded-lg bg-night px-3 py-2 text-sm whitespace-nowrap text-on-navy shadow-overlay",
+              "pointer-events-none absolute z-10 grid -translate-y-full gap-0.5 rounded-lg bg-night px-3 py-2 text-sm whitespace-nowrap text-on-navy shadow-overlay ring-1 ring-on-navy/15",
               x(shownTip.date) < 130 ? "" : x(shownTip.date) > width - 130 ? "-translate-x-full" : "-translate-x-1/2",
             )}
             style={{ left: x(shownTip.date), top: shownTip.y - shownTip.r - 8 }}
@@ -480,7 +493,7 @@ function CitationRow({ c, sameSurvey }: { c: Citation; sameSurvey: boolean }) {
 export function PenaltyTable({ penalties }: { penalties: Schemas["Penalty"][] }) {
   if (penalties.length === 0) return <p className="py-2 text-muted">No fines or payment denials in the last 36 months.</p>
   return (
-    <div className="overflow-x-auto">
+    <div className="@container overflow-x-auto">
       <table className="w-full border-collapse text-sm">
         <caption className="sr-only">Penalties in the last 36 months, newest first</caption>
         <thead>
@@ -488,7 +501,8 @@ export function PenaltyTable({ penalties }: { penalties: Schemas["Penalty"][] })
             <th className={th}>Date</th>
             <th className={th}>Type</th>
             <th className={`${th} text-right`}>Amount or length</th>
-            <th className={`${th} hidden xl:table-cell`}>Record</th>
+            {/* the full record ID, when the table's own box has room for it */}
+            <th className={`${th} hidden @[40rem]:table-cell`}>Record</th>
           </tr>
         </thead>
         <tbody>
@@ -505,15 +519,16 @@ function PenaltyRow({ p }: { p: Schemas["Penalty"] }) {
   const rec = useRecord(p.evidence_id, penaltySummary(p))
   return (
     <tr {...rec}>
-      <td className={`${td} whitespace-nowrap`}>{fmtDate(p.penalty_date)}</td>
+      <td className={`${td} md:whitespace-nowrap`}>{fmtDate(p.penalty_date)}</td>
       <td className={td}>
         {p.penalty_type}
-        <span className="block xl:hidden">
+        {/* a payment denial's ID is too long for a phone's row; the row is still marked from the page's other chips */}
+        <span className="block max-sm:hidden @[40rem]:hidden">
           <EvidenceChip id={p.evidence_id} label={shortId(p.evidence_id)} preview={false} />
         </span>
       </td>
       <td className={`${td} text-right`}>{penaltyAmount(p)}</td>
-      <td className={`${td} hidden xl:table-cell`}>
+      <td className={`${td} hidden @[40rem]:table-cell`}>
         <EvidenceChip id={p.evidence_id} preview={false} />
       </td>
     </tr>

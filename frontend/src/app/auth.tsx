@@ -3,6 +3,7 @@ import { Building2, ChevronLeft, LayoutGrid, Scale, type LucideIcon } from "luci
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 import { api, ApiError, call, setSession } from "@/api/client"
 import { usePublicSummary, useStatus } from "@/api/queries"
+import { useDocumentTitle } from "@/components/ui"
 import { Landing } from "@/features/landing/Landing"
 import { cn, fmtDate, fmtInt, fmtMonth } from "@/lib/format"
 import { LogoMark } from "./Wordmark"
@@ -158,6 +159,7 @@ function SignIn({ onToken }: { onToken: (token: string) => void }) {
         width: 320,
       })
   }, [open, google])
+  useDocumentTitle(open ? "Sign in" : undefined) // the browser tab names the screen (WCAG 2.4.2)
   if (!open)
     return (
       <Landing

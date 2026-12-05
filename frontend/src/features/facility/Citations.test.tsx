@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { createMemoryRouter, RouterProvider } from "react-router"
 import profile from "../../../fixtures/facility/145584.json"
 import { EvidenceChip, EvidenceProvider, recordDomId } from "@/components/evidence"
-import { Citations } from "./Citations"
+import { CitationChart, Citations } from "./Citations"
 
 // 145584: 116 citations over 36 months, 11 of them G to L
 const citations = profile.citations
@@ -113,6 +113,15 @@ describe("the citation table", () => {
 })
 
 describe("the citation chart", () => {
+  it("writes the larger count where two would overlap", () => {
+    // two surveys three days apart, 3 and 5 citations below G: on the 760 px chart (jsdom's width) their counts overlap
+    const survey = (date: string, n: number) =>
+      Array.from({ length: n }, (_, i) => ({ ...citations[0]!, evidence_id: `citation:1:${date}:F${600 + i}`, survey_date: date, ftag: `F0${600 + i}`, scope_severity: "D" }))
+    render(<CitationChart citations={[...survey("2026-06-01", 3), ...survey("2026-06-04", 5)]} scoreMonth="2026-11-01" selected={null} />)
+    const counts = [...document.querySelectorAll("svg text")].map((t) => t.textContent).filter((t) => /^\d{1,2}$/.test(t ?? ""))
+    expect(counts).toEqual(["5"])
+  })
+
   it("selects a survey date with the keyboard: its worst citation is marked on its page", async () => {
     const user = userEvent.setup()
     renderCitations()

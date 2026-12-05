@@ -4,7 +4,7 @@ import type { Schemas } from "@/api/client"
 import { usePublicSummary } from "@/api/queries"
 import { LogoMark } from "@/app/Wordmark"
 import { HoloMap } from "@/components/HoloMap"
-import { CountUp } from "@/components/ui"
+import { CountUp, Gap } from "@/components/ui"
 import { cn, fmtInt, fmtMonth } from "@/lib/format"
 import { Intro } from "./Intro"
 import { prefersReducedMotion, useSeen } from "./motion"
@@ -68,6 +68,9 @@ export function Landing({
   const summary = usePublicSummary()
   const s = summary.data
   const [reduced] = useState(prefersReducedMotion)
+  // the tour drives the part-by-part snapping, which only a wide, tall screen has (index.css .landing-part, the same
+  // condition): elsewhere its bar would sit over the content and it would scroll a phone's page by itself
+  const [tour] = useState(() => !reduced && (window.matchMedia?.("(min-width: 1100px) and (min-height: 800px)").matches ?? false))
   const [opening, setOpening] = useState(() => intro && !reduced)
   const month = s ? fmtMonth(s.data_as_of.score_month) : null
 
@@ -118,8 +121,9 @@ export function Landing({
       </header>
 
       <main>
-        <div id="l-top" className={cn(part, "flex flex-col")}>
-          <Hero s={s} month={month} onSignIn={onSignIn} label={cta.hero} onMap={jump("l-map")} />
+        {/* with the tour, a band under the figures for its bar, which floats at the foot of the screen */}
+        <div id="l-top" className={cn(part, "flex flex-col", tour && "pb-16")}>
+          <Hero s={s} loading={summary.isPending} month={month} onSignIn={onSignIn} label={cta.hero} onMap={jump("l-map")} />
           <Figures s={s} failed={summary.isError} ready={!opening} />
         </div>
 
@@ -229,7 +233,7 @@ export function Landing({
           </footer>
         </div>
       </main>
-      {!reduced && <Tour start={!opening} />}
+      {tour && <Tour start={!opening} />}
     </div>
   )
 }
@@ -245,12 +249,14 @@ function Eyebrow({ children }: { children: ReactNode }) {
 
 function Hero({
   s,
+  loading,
   month,
   onSignIn,
   label,
   onMap,
 }: {
   s: Summary | undefined
+  loading: boolean
   month: string | null
   onSignIn: () => void
   label: string
@@ -281,7 +287,16 @@ function Hero({
           </h1>
           <p className="mt-[18px] max-w-[520px] text-[1.09375rem] leading-relaxed text-on-navy/70">
             Precursor gives{" "}
-            {s ? `each of the ${fmtInt(s.n_facilities)} CMS-certified nursing homes` : "every CMS-certified nursing home"}{" "}
+            {s ? (
+              `each of the ${fmtInt(s.n_facilities)} CMS-certified nursing homes`
+            ) : loading ? (
+              // the same words around a placeholder count, so the sentence doesn't gain a line when it arrives
+              <>
+                each of the <Gap className="w-14 bg-on-navy/10" /> CMS-certified nursing homes
+              </>
+            ) : (
+              "every CMS-certified nursing home"
+            )}{" "}
             in the U.S. a calibrated chance of a serious health citation in the next 12 months, with the inspection,
             staffing and penalty records behind it.
           </p>
@@ -302,7 +317,15 @@ function Hero({
             </a>
           </div>
           <p className="mt-5 font-mono text-xs text-on-navy/55">
-            {s && month ? `${month} scores · model v${s.data_as_of.model_version} · public CMS data` : "Public CMS data"}
+            {s && month ? (
+              `${month} scores · model v${s.data_as_of.model_version} · public CMS data`
+            ) : loading ? (
+              <>
+                <Gap className="w-24 bg-on-navy/10" /> scores · model v<Gap className="w-2 bg-on-navy/10" /> · public CMS data
+              </>
+            ) : (
+              "Public CMS data"
+            )}
           </p>
         </div>
         <Street scoreMonth={s?.data_as_of.score_month} />
@@ -324,10 +347,7 @@ function Figures({ s, failed, ready }: { s: Summary | undefined; failed: boolean
       <dl className={cn(wrap, "grid grid-cols-2 min-[900px]:grid-cols-4")}>
         {figures
           ? figures.map((f) => (
-              <div
-                key={f.caption}
-                className="flex flex-col-reverse justify-end py-[22px] pr-5 min-[900px]:border-r min-[900px]:border-accent-teal/12 min-[900px]:pl-5 min-[900px]:first:pl-0 min-[900px]:last:border-r-0"
-              >
+              <div key={f.caption} className={figureBox}>
                 <dt className="text-[0.84375rem] text-on-navy/70">{f.caption}</dt>
                 <dd
                   className={cn(
@@ -340,16 +360,29 @@ function Figures({ s, failed, ready }: { s: Summary | undefined; failed: boolean
                 </dd>
               </div>
             ))
-          : Array.from({ length: 4 }, (_, i) => (
-              <div key={i} aria-hidden className="grid gap-2 py-[22px] pr-5 min-[900px]:pl-5 min-[900px]:first:pl-0">
-                <span className="h-9 w-32 animate-pulse rounded bg-on-navy/10" />
-                <span className="h-3.5 w-44 animate-pulse rounded bg-on-navy/10" />
+          : // the figures' own boxes and captions with a placeholder number, so the band keeps its height when they arrive
+            LOADING_CAPTIONS.map((caption) => (
+              <div key={caption} aria-hidden className={figureBox}>
+                <span className="text-[0.84375rem] text-on-navy/70">{caption}</span>
+                <span className="text-[2.125rem] leading-[1.1] font-bold">
+                  <Gap className="w-32 bg-on-navy/10" />
+                </span>
               </div>
             ))}
       </dl>
     </section>
   )
 }
+
+const figureBox =
+  "flex flex-col-reverse justify-end py-[22px] pr-5 min-[900px]:border-r min-[900px]:border-accent-teal/12 min-[900px]:pl-5 min-[900px]:first:pl-0 min-[900px]:last:border-r-0"
+// figuresOf's captions without the month, for the skeleton
+const LOADING_CAPTIONS = [
+  "nursing homes scored",
+  "average risk in the riskiest tenth",
+  "of our riskiest 10% were cited within 12 months",
+  "as likely to be cited in our riskiest 10% as the average home",
+]
 
 /** The landing's four figures (TASKS.md, Where each number comes from). */
 function figuresOf(s: Summary, pct: (n: number) => string) {

@@ -179,7 +179,7 @@
       --color-sev-low: #2a2e34;
       --color-survey: #8d939c;
       --color-sev-ij: #ff6b4a;
-      --color-sev-harm: #d4554a;
+      --color-sev-harm: #bd3f35; /* told from sev-ij #ff6b4a: dE 16.3 normal vision, 15.5 colour-blind; 3:1 on paper */
       --color-sev-mid: #e0a050;
       --color-sev-min: #6f9fd8;
       --color-accent-teal: #2dd4bf;
@@ -240,6 +240,7 @@
     }
     /* a loop squeezed to 0.01ms would flicker, so the loops stop outright */
     .animate-flow,
+    .animate-pulse,
     .ai-panel::after,
     .ai-panel .ai-dot,
     .ai-panel .ai-skeleton,
@@ -433,8 +434,10 @@
   html.landing-on body {
     background: var(--color-night);
   }
-  /* part by part on a wide, tall screen; free scrolling on small screens and under reduced motion */
-  @media (min-width: 1100px) and (min-height: 641px) and (prefers-reduced-motion: no-preference) {
+  /* part by part on a wide, tall screen; free scrolling on small screens and under reduced motion. Below 800px tall
+     the first part (hero and figures) doesn't fit a screen and its foot was cut off. The same condition is in
+     Landing.tsx (the tour), and the two change together. */
+  @media (min-width: 1100px) and (min-height: 800px) and (prefers-reduced-motion: no-preference) {
     html.landing-on {
       scroll-snap-type: y mandatory;
       scroll-padding-top: 4rem;

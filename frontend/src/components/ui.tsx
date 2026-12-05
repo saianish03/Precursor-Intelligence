@@ -145,7 +145,8 @@ export function Severity({ letter }: { letter: string }) {
         title={harm ? "Harm or immediate jeopardy (G to L)" : "No actual harm (A to F)"}
         className={cn(
           "inline-block min-w-6 rounded-sm px-1 text-center font-bold",
-          harm ? "bg-risk text-on-accent" : "bg-sev-low text-ink",
+          // D to F in the chart's amber with night type (5.3:1, 8.1:1 dark), so the table reads like the chart's key
+          harm ? "bg-risk text-on-accent" : letter >= "D" ? "bg-sev-mid text-night" : "bg-sev-low text-ink",
         )}
       >
         {letter}
@@ -309,6 +310,30 @@ export function Kpi({
         <CountUp value={value} format={format} />
       </p>
       <p className="mt-0.5 text-sm text-muted">{sub}</p>
+    </div>
+  )
+}
+
+/** A value still loading, inline and the height of the text around it: placed where the value will be, so the line
+ * wraps the same way before and after (no layout shift). */
+export const Gap = ({ className }: { className?: string }) => (
+  <span aria-hidden className={cn("inline-block h-[1em] w-16 animate-pulse rounded bg-rule-soft align-[-0.15em]", className)} />
+)
+
+/** A Kpi while its figures load: the same card and the same three lines, so the tile doesn't change height. Below
+ * `sm` the tiles sit two to a row and their label and line wrap to two lines, so the placeholders take two. */
+export function KpiSkeleton() {
+  return (
+    <div aria-hidden className={cn(card, "relative overflow-hidden p-5")}>
+      <p className="text-sm font-semibold max-sm:min-h-[2lh]">
+        <Gap className="w-full max-w-36" />
+      </p>
+      <p className="mt-1 text-3xl font-bold tracking-[-0.02em]">
+        <Gap className="w-full max-w-28" />
+      </p>
+      <p className="mt-0.5 text-sm max-sm:min-h-[2lh]">
+        <Gap className="w-full max-w-40" />
+      </p>
     </div>
   )
 }
