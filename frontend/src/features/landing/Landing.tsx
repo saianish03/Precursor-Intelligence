@@ -1,493 +1,608 @@
-import { useEffect, useState, type ReactNode, type RefObject } from "react"
+import { ArrowRight, Building2, Check, Clock, Database, Globe, Scale, type LucideIcon } from "lucide-react"
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react"
 import type { Schemas } from "@/api/client"
 import { usePublicSummary } from "@/api/queries"
 import { LogoMark } from "@/app/Wordmark"
-import { Skeleton } from "@/components/states"
-import { decileColor } from "@/components/ui"
-import { cn, decileLabel, fmtDate, fmtInt, fmtMonth, fmtP, fmtPct } from "@/lib/format"
+import { HoloMap } from "@/components/HoloMap"
+import { CountUp } from "@/components/ui"
+import { cn, fmtInt, fmtMonth } from "@/lib/format"
+import { Intro } from "./Intro"
+import { prefersReducedMotion, useSeen } from "./motion"
+import { Street } from "./Street"
+import { Tour } from "./Tour"
 
 type Summary = Schemas["PublicSummary"]
 
-/** The simple rules the model is tested against (ml configs), in words an underwriter uses. */
-const BASELINES: Record<string, string> = {
-  severity_24m: "Severity of the last 24 months' citations",
-  star_rating: "CMS star rating",
-  prior_gplus_rule: "Any G to L citation before",
+/** The landing's sign-in buttons, and how they read for a reader already signed in. */
+const SIGNED_OUT = {
+  nav: "Sign in",
+  navShort: "Sign in",
+  hero: "Sign in with Google",
+  map: "Sign in to explore it",
+  mapLine: "Sign in to see each state's share of the riskiest homes.",
+  close: "Request access",
+}
+const DASHBOARD = {
+  nav: "Open dashboard",
+  // the header's button on a phone, where "Open dashboard" doesn't fit beside the logo
+  navShort: "Dashboard",
+  hero: "Open dashboard",
+  map: "Open dashboard",
+  mapLine: "Open the dashboard to see each state's share of the riskiest homes.",
+  close: "Open dashboard",
 }
 
-const pct = (p: number) => `${Math.round(p * 100)}%`
-/** A figure that can be followed to its record: the citation blue rule, as an underline. */
-const followed = "underline decoration-link/60 decoration-1 underline-offset-4 hover:decoration-link hover:decoration-2"
-const page = "mx-auto w-full max-w-[1312px] px-4 md:px-16"
+const wrap = "mx-auto w-full max-w-[1200px] px-5"
+/** One part of the page: it fills the screen, and the page snaps to it (styles/index.css, .landing-part). */
+const part = "landing-part scroll-mt-16 min-[1100px]:min-h-[calc(100dvh-4rem)]"
+const kicker = "font-mono text-xs font-medium tracking-[0.13em] text-accent-teal uppercase"
+const h2 = "mt-2.5 max-w-[820px] text-[clamp(1.625rem,3vw,2.625rem)] leading-[1.1] font-bold tracking-[-0.025em] text-on-navy"
+const sub = "mt-3.5 max-w-[640px] text-[1.03125rem] leading-relaxed text-on-navy/70"
+
+/** "Nov 2026". */
+const shortMonth = (iso: string) =>
+  new Date(`${iso.slice(0, 7)}-01T00:00:00Z`).toLocaleDateString("en-US", {
+    timeZone: "UTC",
+    month: "short",
+    year: "numeric",
+  })
 
 /**
- * The signed-out page (the landing brief in .impeccable/surfaces/): one true sentence about the month whose figures
- * open the record they rest on, then what a score shows, what is estimated and how it is tested, then sign-in.
- * Aggregates only, from the open public summary; without it the page still pitches and signs in.
+ * The signed-out landing, navy in both themes: the opening animation, then the parts in order (the hero and its four
+ * figures, the risk map, how it works, what we predict, inside the app, the close), with an auto-tour. Every figure is
+ * from the open public summary, totals only: no facility, chain or CCN. Without the summary the page still pitches
+ * and signs in. `onSignIn` is every "Sign in" and "Request access"; `intro` plays the opening (left out under reduced
+ * motion). `signedIn` is the same page for a reader already signed in (`/home`): each of those buttons reads "Open
+ * dashboard".
  */
 export function Landing({
-  heroButton,
-  closeButton,
-  signInProblem,
+  onSignIn,
+  intro = false,
+  signedIn = false,
 }: {
-  heroButton: RefObject<HTMLDivElement | null>
-  closeButton: RefObject<HTMLDivElement | null>
-  signInProblem: ReactNode
+  onSignIn: () => void
+  intro?: boolean
+  signedIn?: boolean
 }) {
+  const cta = signedIn ? DASHBOARD : SIGNED_OUT
   const summary = usePublicSummary()
   const s = summary.data
-  const [marked, setMarked] = useState<number | null>(1)
+  const [reduced] = useState(prefersReducedMotion)
+  const [opening, setOpening] = useState(() => intro && !reduced)
+  const month = s ? fmtMonth(s.data_as_of.score_month) : null
+
+  // the whole page is navy, overscroll included, and snaps part by part while the landing is shown
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMarked(null)
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
+    document.documentElement.classList.add("landing-on")
+    return () => document.documentElement.classList.remove("landing-on")
   }, [])
+
+  const jump = (id: string) => (e: MouseEvent) => {
+    e.preventDefault()
+    document.getElementById(id)?.scrollIntoView({ behavior: reduced ? "auto" : "smooth" })
+  }
+
   return (
-    <div className="min-h-dvh bg-ground">
-      <header className="bg-navy text-paper">
-        <div className={cn(page, "flex items-center justify-between gap-6 py-4")}>
-          <a href="#top" className="flex items-center gap-3 rounded-sm text-lg">
-            <LogoMark />
-            <span>
-              <span className="font-bold">Precursor</span> Intelligence
+    <div className="min-h-dvh bg-night text-on-navy">
+      {opening && <Intro onClose={() => setOpening(false)} />}
+      <header className="sticky top-0 z-30 border-b border-accent-teal/12 bg-night/85 backdrop-blur-md">
+        <div className={cn(wrap, "flex h-16 items-center justify-between gap-4")}>
+          <a href="#l-top" onClick={jump("l-top")} className="flex items-center gap-[11px] text-base tracking-[-0.015em] sm:text-lg">
+            <LogoMark accent />
+            <span className="whitespace-nowrap">
+              <span className="font-extrabold">Precursor</span>
+              <span className="max-[359px]:hidden"> Intelligence</span>
             </span>
           </a>
-          <nav aria-label="On this page" className="flex items-center gap-7">
-            <a href="#score" className="hidden text-rail-text hover:text-paper md:inline">
-              What a score shows
-            </a>
-            <a href="#tested" className="hidden text-rail-text hover:text-paper md:inline">
-              How it's tested
-            </a>
-            <a href="#sign-in" className="rounded border border-paper/40 px-3.5 py-1.5 font-semibold hover:border-paper">
-              Sign in
-            </a>
+          <nav aria-label="Website" className="flex items-center gap-6 text-[0.90625rem]">
+            {[
+              ["l-how", "How it works"],
+              ["l-predict", "What we predict"],
+              ["l-map", "Risk map"],
+            ].map(([id, label]) => (
+              <a key={id} href={`#${id}`} onClick={jump(id!)} className="hidden text-on-navy/70 hover:text-on-navy md:inline">
+                {label}
+              </a>
+            ))}
+            <button
+              type="button"
+              onClick={onSignIn}
+              aria-label={cta.nav}
+              className="rounded-[7px] border border-on-navy/30 px-3 py-[7px] sm:px-4 font-semibold whitespace-nowrap text-on-navy hover:border-on-navy/60"
+            >
+              <span className="sm:hidden">{cta.navShort}</span>
+              <span className="hidden sm:inline">{cta.nav}</span>
+            </button>
           </nav>
         </div>
       </header>
 
-      <main id="top">
+      <main>
+        <div id="l-top" className={cn(part, "flex flex-col")}>
+          <Hero s={s} month={month} onSignIn={onSignIn} label={cta.hero} onMap={jump("l-map")} />
+          <Figures s={s} failed={summary.isError} ready={!opening} />
+        </div>
+
         <section
-          aria-labelledby="claim"
-          className={cn(page, "grid gap-10 pt-10 pb-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-16 lg:pt-10")}
+          id="l-map"
+          aria-labelledby="l-map-title"
+          className={cn(part, "flex flex-col border-b border-accent-teal/12 pt-[72px] text-center")}
         >
-          <div className="min-w-0">
-            <Claim s={s} loading={summary.isPending} marked={marked} onMark={setMarked} />
-            <p className="mt-6 max-w-[42rem] text-[1.0625rem] leading-relaxed text-muted">
-              {s && (
-                <span className="font-semibold text-ink">
-                  From the {fmtMonth(s.data_as_of.score_month)} scores, model version {s.data_as_of.model_version}.{" "}
-                </span>
-              )}
-              Precursor scores every CMS-certified nursing home each month, explains each score, and cites the
-              inspections and penalties behind it, so an underwriter can check every figure before relying on it.
+          <div className={wrap}>
+            <Eyebrow>{month ? `Live · ${month} scores` : "Risk map"}</Eyebrow>
+            <h2
+              id="l-map-title"
+              className="mx-auto mt-4 max-w-[820px] text-[clamp(1.75rem,3.4vw,2.875rem)] leading-[1.08] font-bold tracking-[-0.026em]"
+            >
+              Where risk sits, state by state.
+            </h2>
+            <p className="mx-auto mt-3.5 max-w-[640px] text-[1.0625rem] leading-relaxed text-on-navy/70">
+              Each column of light is a state; its height is the share of that state's homes in the national riskiest
+              tenth.
             </p>
-            <div id="sign-in" className="mt-7 scroll-mt-6">
-              <div ref={heroButton} className="min-h-11" />
-              <p className="mt-2 text-sm text-muted">
-                Access is limited to approved insurer accounts. Ask the Precursor team to add your email.
-              </p>
-              {signInProblem}
-            </div>
-            {s && <Facts s={s} />}
           </div>
-          {s ? (
-            <Register s={s} marked={marked} />
-          ) : (
-            summary.isPending && <Skeleton className="h-[26rem] w-full" />
-          )}
+          <LandingMap onOpen={onSignIn} action={cta.map} />
+          <p className="pb-20 text-sm text-on-navy/70">{cta.mapLine}</p>
         </section>
 
-        <Part id="score" title="What a score shows">
-          <p className="max-w-[42rem] text-muted">
-            Each facility's page puts the estimate next to the records it comes from, and every record can be opened.
-            Search every scored home by name, city or CCN, or paste a book of up to 500 CCNs and see it ranked.
-          </p>
-          <dl className="mt-6 border-t border-ink">
-            <Term t="The probability" fields={["Probability", "Tenth", "Percentile", "Model version", "Record"]}>
-              A calibrated chance of a G to L citation in the next 12 months, with its tenth and percentile of the
-              month.
-              {s && (
-                <>
-                  {" "}
-                  On the held-out month, predicted and observed rates differed by{" "}
-                  <a href="#calibration" className={followed}>
-                    {(s.evaluation.ece * 100).toFixed(1)} percentage points
-                  </a>{" "}
-                  on average.
-                </>
-              )}
-            </Term>
-            <Term t="What moves it" fields={["Factor", "Value", "Raises or lowers", "Contribution to the log-odds"]}>
-              The factors that raise and lower the estimate, ranked by how far they move it, such as complaint surveys
-              with citations or earlier harm-level findings. Associations the model learned, not causes.
-            </Term>
-            <Term
-              t="The records behind it"
-              fields={["Survey date", "F-tag", "Category", "Severity", "Survey", "Corrected", "Record"]}
-            >
-              The facility's last 36 months of CMS citations, and its fines and payment denials, each with its CMS
-              record ID.
-            </Term>
-            <Term t="A brief that cites them" fields={["Summary", "Recent citations", "Penalties", "What to look at"]}>
-              An AI analyst writes the facility's brief. Every sentence cites a record on the page, and the answer is
-              checked against those records before it is shown; when a check fails, a fixed template answers and says
-              so.
-            </Term>
-          </dl>
-        </Part>
+        <section
+          id="l-how"
+          aria-labelledby="l-how-title"
+          className={cn(part, "flex flex-col justify-center border-b border-accent-teal/12 bg-night-2 py-12")}
+        >
+          <div className={wrap}>
+            <p className={kicker}>How it works</p>
+            <h2 id="l-how-title" className={h2}>
+              Public CMS records in, a calibrated score with its evidence out.
+            </h2>
+            <ol className="landing-pipe relative mt-11 grid gap-6 min-[600px]:grid-cols-2 max-[899px]:after:hidden min-[900px]:grid-cols-4 min-[900px]:before:absolute min-[900px]:before:inset-x-6 min-[900px]:before:top-6 min-[900px]:before:h-0.5 min-[900px]:before:bg-accent-teal/18">
+              <Step icon={Database} title="Collect" delay={0}>
+                Every monthly CMS release: citations, inspections, penalties, staffing and quality measures.
+              </Step>
+              <Step icon={Clock} title="Rebuild" delay={1.2}>
+                Each home's record as it looked each month, using only what was public at the time.
+              </Step>
+              <Step icon={ActivityIcon} title="Score" delay={2.4}>
+                A tested model gives every home a probability and the top reasons behind it.
+              </Step>
+              <Step icon={Check} title="Check" delay={3.6}>
+                Calibration, accuracy and data-drift checks run before every release.
+              </Step>
+            </ol>
+          </div>
+        </section>
 
-        <Part id="estimated" title="What is estimated">
-          <div className="grid gap-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
-            <div className="max-w-[36rem] text-muted">
-              <p>
-                CMS inspectors grade every deficiency on a scope and severity grid, A to L. Precursor estimates the chance
-                of a serious health citation, <span className="font-semibold text-ink">G to L</span>: a resident was
-                actually harmed or put in immediate jeopardy, within the 12 months after the month's data.
-              </p>
-              <p className="mt-4">
-                A probability is an estimate, not a forecast that a citation will happen, and it never uses star
-                ratings as an input.
+        <section
+          id="l-predict"
+          aria-labelledby="l-predict-title"
+          className={cn(part, "flex flex-col justify-center border-b border-accent-teal/12 py-12")}
+        >
+          <div className={cn(wrap, "grid items-center gap-14 min-[900px]:grid-cols-2")}>
+            <div>
+              <p className={kicker}>What we predict</p>
+              <h2 id="l-predict-title" className={h2}>
+                The citations that matter for a liability book.
+              </h2>
+              <p className={sub}>
+                Inspectors grade every deficiency on the CMS scope and severity grid, A to L. We predict G or worse: a
+                resident was actually harmed or put in immediate jeopardy.
+                {s && ` On held-out months, ${(s.evaluation.ranking.base_rate * 100).toFixed(1)}% of homes got one.`}
               </p>
             </div>
-            <SeverityTable />
+            <SeverityGrid />
           </div>
-        </Part>
+        </section>
 
-        {s && (
-          <Part id="tested" title="How it's tested">
-            <Tested s={s} />
-          </Part>
-        )}
+        <section
+          id="l-product"
+          aria-labelledby="l-product-title"
+          className={cn(part, "flex flex-col justify-center border-b border-accent-teal/12 py-12")}
+        >
+          <div className={wrap}>
+            <p className={kicker}>Inside the app</p>
+            <h2 id="l-product-title" className={h2}>
+              From the national picture to one home's evidence in three clicks.
+            </h2>
+            <div className="mt-10 grid gap-[22px] min-[900px]:grid-cols-3">
+              <Card icon={Globe} title="A 3D risk map" onOpen={onSignIn}>
+                Every state as a column of light; pick a state to see its riskiest homes.
+              </Card>
+              <Card icon={Building2} title="One page per home" onOpen={onSignIn}>
+                Probability, its tenth, the top reasons, and 36 months of citations and penalties.
+              </Card>
+              <Card icon={Scale} title="Evidence you can check" onOpen={onSignIn} example="F689 · accident supervision">
+                AI briefs keep the record's facts apart from AI wording; regulations are quoted word for word.
+              </Card>
+            </div>
+          </div>
+        </section>
 
-        <Part id="get-access" title="See this month's scores">
-          <p className="max-w-[42rem] text-muted">
-            Sign in with the Google account your insurer uses. Access is limited to approved accounts; ask the
-            Precursor team to add your email, then sign in with it.
-          </p>
-          <div ref={closeButton} className="mt-6 min-h-11" />
-        </Part>
-      </main>
-
-      <footer className="border-t border-rule">
-        <div className={cn(page, "flex flex-wrap justify-between gap-x-10 gap-y-2 py-6 text-sm text-muted")}>
-          <p className="max-w-[44rem]">
-            Built on public data from the CMS Provider Data Catalog. Scores are statistical estimates, not findings
-            about any facility, and are not endorsed by CMS.
-          </p>
-          {s && (
-            <p>
-              Data as of {fmtMonth(s.data_as_of.score_month)}, model version {s.data_as_of.model_version}, scored{" "}
-              {fmtDate(s.scored_at)}.
-            </p>
-          )}
+        <div id="l-close" className={cn(part, "flex flex-col justify-between bg-night-2")}>
+          <Close onSignIn={onSignIn} label={cta.close} />
+          <footer className="border-t border-accent-teal/12">
+            <div className={cn(wrap, "flex flex-wrap justify-between gap-4 pt-6 pb-[34px] text-[0.78125rem] text-on-navy/55")}>
+              <span>
+                <span className="font-bold text-on-navy">Precursor</span> Intelligence
+              </span>
+              <span>Built on public CMS data. Not endorsed by CMS. Scores indicate regulatory risk, not insurance claims.</span>
+            </div>
+          </footer>
         </div>
-      </footer>
+      </main>
+      {!reduced && <Tour start={!opening} />}
     </div>
   )
 }
 
-function Claim({
+function Eyebrow({ children }: { children: ReactNode }) {
+  return (
+    <p className="inline-flex items-center gap-[9px] font-mono text-xs tracking-[0.12em] text-on-navy/70 uppercase">
+      <i aria-hidden className="landing-blink inline-block size-[7px] rounded-full bg-accent-coral" />
+      {children}
+    </p>
+  )
+}
+
+function Hero({
   s,
-  loading,
-  marked,
-  onMark,
+  month,
+  onSignIn,
+  label,
+  onMap,
 }: {
   s: Summary | undefined
-  loading: boolean
-  marked: number | null
-  onMark: (d: number) => void
+  month: string | null
+  onSignIn: () => void
+  label: string
+  onMap: (e: MouseEvent) => void
 }) {
-  const h1 = "text-[clamp(1.875rem,3.2vw,2.875rem)] leading-[1.15] font-bold tracking-[-0.022em] text-balance"
-  const top = s?.deciles.find((d) => d.risk_decile === 1)
-  const least = s?.deciles.find((d) => d.risk_decile === 10)
-  const pitch = "Every U.S. nursing home's chance of a serious CMS citation within a year, with the records behind it."
-  if (!s || !top || !least)
-    return loading ? (
-      // the page always has its heading; the figures' skeleton is only for sighted readers
-      <div className="grid gap-3">
-        <h1 id="claim" className="sr-only">
-          {pitch}
-        </h1>
-        <Skeleton className="h-12 w-full" />
-        <Skeleton className="h-12 w-11/12" />
-        <Skeleton className="h-12 w-3/4" />
-      </div>
-    ) : (
-      // the summary couldn't be read: the pitch stands without its figures
-      <h1 id="claim" className={h1}>
-        {pitch}
-      </h1>
-    )
   return (
-    <h1 id="claim" className={h1}>
-      The riskiest tenth of U.S. nursing homes averages a <span className="text-risk">{pct(top.mean_p)}</span> chance{" "}
-      <TenthChip d={1} marked={marked} onMark={onMark} /> of a serious CMS citation within a year. The least risky
-      tenth averages{" "}
-      <span className="whitespace-nowrap">
-        {pct(least.mean_p)} <TenthChip d={10} marked={marked} onMark={onMark} />.
-      </span>
-    </h1>
-  )
-}
-
-/** A citation chip for one tenth: activating it marks that tenth's row in the register beside the claim. */
-function TenthChip({ d, marked, onMark }: { d: number; marked: number | null; onMark: (d: number) => void }) {
-  const on = marked === d
-  return (
-    <button
-      type="button"
-      aria-pressed={on}
-      aria-controls={`tenth-${d}`}
-      onClick={() => {
-        onMark(d)
-        // phones: the register sits below the claim
-        document.getElementById(`tenth-${d}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" })
-      }}
-      className={cn(
-        "rounded-sm px-2 py-0.5 align-[0.3em] font-sans text-[1rem] leading-normal font-semibold tracking-normal whitespace-nowrap tabular-nums",
-        "transition-colors duration-200 motion-reduce:transition-none",
-        on ? "bg-mark text-ink outline-1 outline-mark-edge" : "bg-link-tint text-link hover:underline",
-      )}
+    <section
+      aria-labelledby="l-hero-title"
+      className="landing-grid relative flex flex-1 items-center border-b border-accent-teal/10"
     >
-      tenth {d}
-    </button>
-  )
-}
-
-function Facts({ s }: { s: Summary }) {
-  const e = s.evaluation
-  const test = e.test_months[0] ? fmtMonth(e.test_months[0]) : "the held-out month"
-  return (
-    <dl className="mt-8 grid gap-6 border-t border-ink pt-4 sm:grid-cols-3">
-      <Fact v={fmtPct(e.ranking.precision_at_10, 0)} href="#tested">
-        of the riskiest tenth cited within a year, on {test}, a month the model never saw
-      </Fact>
-      <Fact v={`${e.ranking.lift_at_10.toFixed(1)}×`} href="#tested">
-        the {fmtPct(e.ranking.base_rate)} base rate of that month
-      </Fact>
-      <Fact v={fmtInt(s.n_facilities)} href="#register">
-        homes scored for {fmtMonth(s.data_as_of.score_month)}
-      </Fact>
-    </dl>
-  )
-}
-
-function Fact({ v, href, children }: { v: string; href: string; children: ReactNode }) {
-  return (
-    <div>
-      <dt className="text-xl font-bold">
-        <a href={href} className={followed}>
-          {v}
-        </a>
-      </dt>
-      <dd className="mt-1 text-sm text-muted">{children}</dd>
-    </div>
-  )
-}
-
-/** The month's register by tenth, on a fixed 0 to 1 scale with the held-out base rate marked; one row can be marked. */
-function Register({ s, marked }: { s: Summary; marked: number | null }) {
-  const base = s.evaluation.ranking.base_rate
-  const row = s.deciles.find((d) => d.risk_decile === marked)
-  return (
-    <figure id="register" className="scroll-mt-6 self-start rounded border border-rule bg-paper p-5">
-      <figcaption className="flex flex-wrap items-baseline justify-between gap-x-3 border-b border-ink pb-1.5">
-        <span className="font-bold">Average probability by tenth</span>
-        <span className="text-sm text-muted">{fmtMonth(s.data_as_of.score_month)}, on a 0 to 1 scale</span>
-      </figcaption>
-      <table className="mt-1 w-full text-sm">
-        <thead className="sr-only">
-          <tr>
-            <th>Tenth</th>
-            <th>Homes</th>
-            <th>Average probability</th>
-          </tr>
-        </thead>
-        <tbody>
-          {s.deciles.map((d) => {
-            const on = d.risk_decile === marked
-            return (
-              <tr
-                key={d.risk_decile}
-                id={`tenth-${d.risk_decile}`}
-                className={cn(
-                  "border-b border-rule-soft transition-colors duration-200 motion-reduce:transition-none",
-                  on && "bg-mark outline-2 -outline-offset-2 outline-mark-edge",
-                )}
-              >
-                <th scope="row" className="py-1.5 pl-1.5 text-left font-normal whitespace-nowrap">
-                  {decileLabel(d.risk_decile)}
-                </th>
-                <td className="px-2 py-1.5 text-right text-muted">{fmtInt(d.n)}</td>
-                <td className="w-[45%] py-1.5">
-                  <span aria-hidden className="relative block h-2 bg-rule-soft">
-                    <span className="absolute inset-y-0 left-0" style={{ width: `${d.mean_p * 100}%`, background: decileColor(d.risk_decile) }} />
-                    <span className="absolute -inset-y-1 border-l border-dashed border-ink" style={{ left: `${base * 100}%` }} />
-                  </span>
-                </td>
-                <td className="py-1.5 pr-1.5 pl-3 text-right font-semibold">{fmtP(d.mean_p)}</td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
-      <p role="status" className="mt-3 min-h-[2.9em] text-sm font-semibold sm:min-h-[1.45em]">
-        {row && `Marked: ${decileLabel(row.risk_decile).toLowerCase()}, average ${fmtP(row.mean_p)} across ${fmtInt(row.n)} homes.`}
-      </p>
-      <p className="mt-1 text-sm text-muted">
-        Dashed: the {fmtPct(base)} base rate of the held-out month. Model version {s.data_as_of.model_version}, scored{" "}
-        {fmtDate(s.scored_at)}. A model estimate, not a prediction that a citation will occur.
-      </p>
-    </figure>
-  )
-}
-
-function Part({ id, title, children }: { id: string; title: string; children: ReactNode }) {
-  return (
-    <section id={id} aria-labelledby={`${id}-title`} className={cn(page, "scroll-mt-6 pt-6 pb-14")}>
-      <h2 id={`${id}-title`} className="mb-6 border-b border-ink pb-2 text-xl font-bold">
-        {title}
-      </h2>
-      {children}
+      <div
+        className={cn(
+          wrap,
+          "grid items-center gap-9 py-14 min-[1100px]:grid-cols-[minmax(0,1fr)_minmax(0,1.12fr)] min-[1100px]:gap-14",
+        )}
+      >
+        <div>
+          <Eyebrow>For long-term-care liability insurers</Eyebrow>
+          <h1
+            id="l-hero-title"
+            className="mt-4 text-[clamp(1.875rem,3.4vw,3.875rem)] leading-[1.04] font-extrabold tracking-[-0.03em] text-on-navy min-[520px]:whitespace-nowrap"
+          >
+            Every nursing home.{" "}
+            <br />
+            Scored every month.{" "}
+            <br />
+            <span className="text-accent-coral">Before the citation.</span>
+          </h1>
+          <p className="mt-[18px] max-w-[520px] text-[1.09375rem] leading-relaxed text-on-navy/70">
+            Precursor gives{" "}
+            {s ? `each of the ${fmtInt(s.n_facilities)} CMS-certified nursing homes` : "every CMS-certified nursing home"}{" "}
+            in the U.S. a calibrated chance of a serious health citation in the next 12 months, with the inspection,
+            staffing and penalty records behind it.
+          </p>
+          <div className="mt-7 flex flex-wrap gap-2.5">
+            <button
+              type="button"
+              onClick={onSignIn}
+              className="rounded-full bg-accent-teal-2 px-[22px] py-3 text-[0.9375rem] font-semibold text-on-accent transition-transform active:scale-[0.98]"
+            >
+              {label}
+            </button>
+            <a
+              href="#l-map"
+              onClick={onMap}
+              className="rounded-full border border-on-navy/30 px-[22px] py-3 text-[0.9375rem] font-semibold text-on-navy hover:border-on-navy/60"
+            >
+              Explore the risk map
+            </a>
+          </div>
+          <p className="mt-5 font-mono text-xs text-on-navy/55">
+            {s && month ? `${month} scores · model v${s.data_as_of.model_version} · public CMS data` : "Public CMS data"}
+          </p>
+        </div>
+        <Street scoreMonth={s?.data_as_of.score_month} />
+      </div>
     </section>
   )
 }
 
-/** One part of a facility's record: what it is, then the field names its page shows (no values: no facility). */
-function Term({ t, fields, children }: { t: string; fields: string[]; children: ReactNode }) {
+/**
+ * The four figures under the hero, counting up once when seen. Skeletons while the summary loads; left out if it
+ * can't be read.
+ */
+function Figures({ s, failed, ready }: { s: Summary | undefined; failed: boolean; ready: boolean }) {
+  if (failed) return null
+  const pct = (n: number) => `${n.toFixed(1)}%`
+  const figures = s ? figuresOf(s, pct) : null
   return (
-    <div className="grid gap-x-10 gap-y-1.5 border-b border-rule-soft py-4 md:grid-cols-[15rem_minmax(0,1fr)]">
-      <dt className="font-bold">{t}</dt>
-      <dd>
-        <p className="max-w-[48rem] text-muted">{children}</p>
-        <p className="mt-2 flex flex-wrap gap-1.5 text-sm font-semibold text-muted">
-          <span className="sr-only">Its fields: </span>
-          {/* each label in its own hairline, so a wrapped line never starts with a stray divider */}
-          {fields.map((f) => (
-            <span key={f} className="rounded-sm border border-rule px-1.5">
-              {f}
-            </span>
-          ))}
-        </p>
-      </dd>
+    <section aria-label="Key figures" className="border-b border-accent-teal/10 bg-night-2">
+      <dl className={cn(wrap, "grid grid-cols-2 min-[900px]:grid-cols-4")}>
+        {figures
+          ? figures.map((f) => (
+              <div
+                key={f.caption}
+                className="flex flex-col-reverse justify-end py-[22px] pr-5 min-[900px]:border-r min-[900px]:border-accent-teal/12 min-[900px]:pl-5 min-[900px]:first:pl-0 min-[900px]:last:border-r-0"
+              >
+                <dt className="text-[0.84375rem] text-on-navy/70">{f.caption}</dt>
+                <dd
+                  className={cn(
+                    "text-[2.125rem] leading-[1.1] font-bold tracking-[-0.026em]",
+                    f.risk ? "text-accent-coral" : "text-on-navy",
+                  )}
+                >
+                  {/* mounted once the intro has gone, so the count is seen */}
+                  {ready && <CountUp value={f.value} format={f.format} />}
+                </dd>
+              </div>
+            ))
+          : Array.from({ length: 4 }, (_, i) => (
+              <div key={i} aria-hidden className="grid gap-2 py-[22px] pr-5 min-[900px]:pl-5 min-[900px]:first:pl-0">
+                <span className="h-9 w-32 animate-pulse rounded bg-on-navy/10" />
+                <span className="h-3.5 w-44 animate-pulse rounded bg-on-navy/10" />
+              </div>
+            ))}
+      </dl>
+    </section>
+  )
+}
+
+/** The landing's four figures (TASKS.md, Where each number comes from). */
+function figuresOf(s: Summary, pct: (n: number) => string) {
+  const top = s.deciles.find((d) => d.risk_decile === 1)
+  const r = s.evaluation.ranking
+  return [
+    { value: s.n_facilities, format: fmtInt, caption: `nursing homes scored, ${shortMonth(s.data_as_of.score_month)}` },
+    ...(top ? [{ value: top.mean_p * 100, format: pct, caption: "average risk in the riskiest tenth", risk: true }] : []),
+    { value: r.precision_at_10 * 100, format: pct, caption: "of our riskiest 10% were cited within 12 months" },
+    {
+      value: r.lift_at_10,
+      format: (n: number) => `${n.toFixed(2)}×`,
+      caption: "as likely to be cited in our riskiest 10% as the average home",
+    },
+  ]
+}
+
+/**
+ * The risk map. Signed out it has no columns: the public summary has no per-state figures (TASKS.md, Known gaps).
+ * A click anywhere on it opens sign-in; the button is the way in for the keyboard (its click bubbles to the frame).
+ */
+function LandingMap({ onOpen, action }: { onOpen: () => void; action: string }) {
+  return (
+    <div
+      onClick={onOpen}
+      className="relative mx-auto mt-6 mb-3 flex min-h-[300px] w-full max-w-[1200px] flex-1 cursor-pointer flex-col overflow-hidden rounded-panel border border-accent-teal/15"
+    >
+      <HoloMap states={[]} ctrlZoom autoSway className="h-auto min-h-[300px] flex-1" />
+      <button
+        type="button"
+        aria-label={`Risk map: ${action.toLowerCase()}`}
+        className="absolute bottom-5 left-1/2 -translate-x-1/2 rounded-full border border-on-navy/25 bg-night/80 px-4 py-2 text-sm font-semibold whitespace-nowrap text-on-navy backdrop-blur-sm hover:border-on-navy/60"
+      >
+        {action} →
+      </button>
     </div>
   )
 }
 
-const SEVERITY: [string, string[]][] = [
-  ["Immediate jeopardy", ["J", "K", "L"]],
-  ["Actual harm", ["G", "H", "I"]],
-  ["No actual harm, more than minimal", ["D", "E", "F"]],
-  ["Potential for minimal harm", ["A", "B", "C"]],
+/** The pulse line (the prototype's "Score" icon). */
+function ActivityIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+      className={className}
+    >
+      <path d="M3 12h4l2-5 4 10 2-5h6" />
+    </svg>
+  )
+}
+
+function Step({
+  icon: Icon,
+  title,
+  delay,
+  children,
+}: {
+  icon: LucideIcon | typeof ActivityIcon
+  title: string
+  delay: number
+  children: ReactNode
+}) {
+  return (
+    <li className="relative grid content-start gap-2">
+      <span
+        className="landing-badge grid size-[50px] place-items-center rounded-xl border-2 border-accent-teal/30 bg-night-2 text-accent-teal"
+        style={{ animationDelay: `${delay}s` }}
+      >
+        <Icon aria-hidden className="size-[22px]" />
+      </span>
+      <h3 className="mt-1.5 text-lg font-bold text-on-navy">{title}</h3>
+      <p className="text-on-navy/70">{children}</p>
+    </li>
+  )
+}
+
+const SEVERITY: [string, string[], "ij" | "ah" | null][] = [
+  ["Immediate jeopardy", ["J", "K", "L"], "ij"],
+  ["Actual harm", ["G", "H", "I"], "ah"],
+  ["Potential for harm", ["D", "E", "F"], null],
+  ["Minimal harm", ["A", "B", "C"], null],
 ]
 
-function SeverityTable() {
+/** The CMS scope and severity grid; G to L light up, G first, when it comes into view. */
+function SeverityGrid() {
+  const ref = useRef<HTMLTableElement>(null)
+  const on = useSeen(ref)
   return (
-    <table className="w-full max-w-[40rem] border-separate border-spacing-1 text-sm">
-      <caption className="mb-1 text-left text-muted">
-        The CMS scope and severity grid. <span className="font-semibold text-ink">G to L</span>, in oxblood, is what
-        Precursor estimates.
-      </caption>
-      <thead>
-        <tr>
-          <th scope="col" className="sr-only">
-            Severity
-          </th>
-          {["Isolated", "Pattern", "Widespread"].map((c) => (
-            <th key={c} scope="col" className="pb-1 font-semibold text-muted">
-              {c}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {SEVERITY.map(([level, letters], i) => (
-          <tr key={level}>
-            <th scope="row" className="pr-3 text-left font-normal">
-              {level}
-            </th>
-            {letters.map((l) => (
-              <td
-                key={l}
-                className={cn(
-                  "h-12 w-1/5 rounded-sm text-center text-base font-bold",
-                  i < 2 ? "bg-risk text-paper" : "bg-sev-low text-ink",
-                )}
-              >
-                {l}
-                <span className="sr-only">{i < 2 ? ", estimated" : ", not estimated"}</span>
-              </td>
+    <div>
+      <table ref={ref} className="w-full border-separate border-spacing-1.5">
+        <caption className="sr-only">CMS scope and severity grid: G to L is what Precursor predicts</caption>
+        <thead>
+          <tr>
+            <td />
+            {["Isolated", "Pattern", "Widespread"].map((c) => (
+              <th key={c} scope="col" className="font-mono text-[0.71875rem] font-normal text-on-navy/70 uppercase">
+                {c}
+              </th>
             ))}
           </tr>
+        </thead>
+        <tbody>
+          {SEVERITY.map(([level, letters, kind]) => (
+            <tr key={level}>
+              <th scope="row" className="w-[9.5rem] pr-2 text-left text-base font-normal text-on-navy max-sm:w-[7.5rem]">
+                {level}
+              </th>
+              {letters.map((l, i) => (
+                <td
+                  key={l}
+                  // G, H, I light first, then J, K, L
+                  style={{ transitionDelay: kind ? `${(kind === "ah" ? 0.1 : 0.5) + i * 0.1}s` : undefined }}
+                  className={cn(
+                    "h-14 rounded-md border text-center text-xl font-extrabold transition-colors duration-400",
+                    on && kind === "ij"
+                      ? "border-accent-coral bg-accent-coral text-night"
+                      : on && kind === "ah"
+                        ? "border-accent-coral/50 bg-accent-coral/28 text-on-navy"
+                        : "border-accent-teal/8 bg-on-navy/5 text-on-navy/35",
+                  )}
+                >
+                  {l}
+                  <span className="sr-only">{kind ? ", predicted" : ", not counted"}</span>
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="mt-3 flex flex-wrap gap-3.5 text-[0.78125rem] text-on-navy/70">
+        {[
+          ["bg-accent-coral", "Immediate jeopardy"],
+          ["bg-accent-coral/28", "Actual harm"],
+          ["bg-on-navy/8", "Not counted"],
+        ].map(([c, label]) => (
+          <span key={label} className="inline-flex items-center gap-1.5">
+            <i aria-hidden className={cn("inline-block size-2.5 rounded-[2px]", c)} />
+            {label}
+          </span>
         ))}
-      </tbody>
-    </table>
+      </p>
+    </div>
   )
 }
 
-function Tested({ s }: { s: Summary }) {
-  const e = s.evaluation
-  const test = e.test_months.map((m) => fmtMonth(m)).join(", ")
-  const rows = [
-    { name: "Precursor's model", v: e.ranking.pr_auc, model: true },
-    ...Object.entries(e.baselines)
-      .sort(([, a], [, b]) => b - a)
-      .map(([k, v]) => ({ name: BASELINES[k] ?? k.replace(/_/g, " "), v, model: false })),
-  ]
+function Card({
+  icon: Icon,
+  title,
+  onOpen,
+  example,
+  children,
+}: {
+  icon: LucideIcon
+  title: string
+  onOpen: () => void
+  example?: string
+  children: ReactNode
+}) {
   return (
-    <div className="grid gap-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
-      <div className="max-w-[36rem] text-muted">
-        <p>
-          The model learns from earlier months, then is tested on {test}, a month it never saw:{" "}
-          {fmtInt(e.rows)} homes, {fmtInt(e.positives)} of them with a G to L citation in the 12 months after.
-        </p>
-        <p className="mt-4">
-          It ranked those homes better than every simple rule an underwriter might use. The measure is PR-AUC: how well
-          a ranking puts the homes that were cited ahead of those that weren't. A random ranking scores the base rate,{" "}
-          {fmtP(e.ranking.base_rate)}.
-        </p>
-      </div>
-      <figure>
-        <figcaption className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 border-b border-ink pb-1.5">
-          <span className="font-bold">Ranking on {test}, PR-AUC</span>
-          <span className="text-sm text-muted">0 to 1; dashed: random</span>
-        </figcaption>
-        <table className="w-full text-sm">
-          <thead className="sr-only">
-            <tr>
-              <th>Ranking</th>
-              <th>PR-AUC</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.name} className="border-b border-rule-soft">
-                <th scope="row" className={cn("py-2 pr-4 text-left", r.model ? "font-bold" : "font-normal")}>
-                  {r.name}
-                </th>
-                <td className="w-[42%] py-2 md:w-1/2">
-                  <span aria-hidden className="relative block h-2.5 bg-rule-soft">
-                    <span className={cn("absolute inset-y-0 left-0", r.model ? "bg-ink" : "bg-survey")} style={{ width: `${r.v * 100}%` }} />
-                    <span className="absolute -inset-y-1 border-l border-dashed border-ink" style={{ left: `${e.ranking.base_rate * 100}%` }} />
-                  </span>
-                </td>
-                <td className={cn("py-2 pl-3 text-right", r.model && "font-bold")}>{fmtP(r.v)}</td>
-              </tr>
+    <button
+      type="button"
+      onClick={onOpen}
+      className="flex flex-col gap-2.5 rounded-xl border border-accent-teal/14 bg-on-navy/4 px-6 py-[26px] text-left text-on-navy transition-[translate,border-color] duration-200 hover:-translate-y-1 hover:border-accent-teal/40"
+    >
+      <span className="grid size-11 place-items-center rounded-[10px] bg-accent-teal/12 text-accent-teal">
+        <Icon aria-hidden className="size-[22px]" />
+      </span>
+      <span className="text-lg font-bold">{title}</span>
+      <span className="flex-1 text-on-navy/70">{children}</span>
+      {example && (
+        <span className="rounded-md border border-accent-teal/15 bg-night/60 px-2.5 py-2 font-mono text-[0.78125rem]">
+          {example}
+        </span>
+      )}
+    </button>
+  )
+}
+
+const WORDS = [["Discover.", "Prioritize."], ["Understand."], ["Investigate.", "Verify.", "Decide."]]
+
+/** Rising in after `delay` ms once `on`; shown at once under reduced motion. */
+const rise = (on: boolean, delay: number): { className: string; style?: CSSProperties } =>
+  on
+    ? {
+        className: "animate-word-in opacity-0 motion-reduce:animate-none motion-reduce:opacity-100",
+        style: { animationDelay: `${delay}ms` },
+      }
+    : { className: "opacity-0 motion-reduce:opacity-100" }
+
+/** The closing part: the words rise in one after another, 160 ms apart, "Decide." in coral. */
+function Close({ onSignIn, label }: { onSignIn: () => void; label: string }) {
+  const ref = useRef<HTMLElement>(null)
+  const seen = useSeen(ref)
+  const order = WORDS.flat()
+  const after = rise(seen, 1050)
+  const right = rise(seen, 1250)
+  return (
+    <section ref={ref} aria-labelledby="l-close-title" className="flex flex-1 items-center">
+      <div
+        className={cn(
+          wrap,
+          "grid items-end gap-[clamp(28px,4.5vw,64px)] py-14 min-[800px]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]",
+        )}
+      >
+        <div>
+          <p className="flex items-center gap-3.5 font-mono text-xs tracking-[0.2em] text-on-navy/70 uppercase before:h-px before:w-14 before:bg-on-navy/35">
+            Make more informed decisions
+          </p>
+          <h2
+            id="l-close-title"
+            className="mt-[22px] max-w-[900px] text-[clamp(2.125rem,3.6vw,3.625rem)] leading-[1.06] font-extrabold tracking-[-0.03em] text-on-navy"
+          >
+            {WORDS.map((line) => (
+              <span key={line[0]} className="block">
+                {line.map((w) => {
+                  const r = rise(seen, order.indexOf(w) * 160)
+                  return (
+                    <span key={w}>
+                      <span
+                        className={cn("inline-block", w === "Decide." && "text-accent-coral", r.className)}
+                        style={r.style}
+                      >
+                        {w}
+                      </span>{" "}
+                    </span>
+                  )
+                })}
+              </span>
             ))}
-          </tbody>
-        </table>
-        <p className="mt-2 text-sm text-muted">
-          The model's PR-AUC, with its 95% interval: {fmtP(e.pr_auc_interval.ci_low)} to {fmtP(e.pr_auc_interval.ci_high)}.
-        </p>
-        <p id="calibration" className="mt-4 scroll-mt-6 border-t border-rule-soft pt-3 text-sm">
-          <span className="font-semibold">Calibration.</span>{" "}
-          <span className="text-muted">
-            Its probabilities are close to what happened: on {test}, predicted and observed rates differed by{" "}
-            {(e.ece * 100).toFixed(1)} percentage points on average (expected calibration error {e.ece.toFixed(3)}).
-          </span>
-        </p>
-      </figure>
-    </div>
+          </h2>
+          <p className={cn("mt-6 max-w-[560px] text-lg leading-relaxed text-on-navy/70", after.className)} style={after.style}>
+            Built for underwriters, MGAs and risk engineers. Precursor supports your judgment: it never recommends
+            approving or declining coverage.
+          </p>
+        </div>
+        <div className={cn("border-t-2 border-on-navy/55 pt-[22px] pb-1.5", right.className)} style={right.style}>
+          <p className="text-[1.03125rem] text-on-navy">Precursor is onboarding its first underwriting teams.</p>
+          <button
+            type="button"
+            onClick={onSignIn}
+            className="group mt-[26px] inline-flex items-center gap-2.5 rounded-[2px] bg-on-navy px-6 py-[15px] text-base font-bold text-brand"
+          >
+            {label}
+            <ArrowRight aria-hidden className="size-4 transition-transform group-hover:translate-x-1" />
+          </button>
+        </div>
+      </div>
+    </section>
   )
 }

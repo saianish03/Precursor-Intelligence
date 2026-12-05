@@ -26,10 +26,10 @@ Update this table in every PR you open: set its status and add its link.
 
 | PR | Owner | Branch | Scope | Can start | Can merge | Status | Link |
 |---|---|---|---|---|---|---|---|
-| 1 | Tanoj | `feat/ui-foundation` | Colours, dark theme, `AiPanel`, theme helper | now | when its checks pass | In review | [#220](https://github.com/saianish03/Precursor-Intelligence/pull/220) |
-| 2 | Nishanth | `feat/ui-shell` | Shell, routes, shared pieces, stubs | now | after PR 1 merges | In review | [#222](https://github.com/saianish03/Precursor-Intelligence/pull/222) |
-| 3 | Tanoj | `feat/ui-landing-ai` | Landing, sign-in, the five AI panels, Regulations, AI agents, Methodology | after PR 2 merges | any time | Not started | |
-| 4 | Nishanth | `feat/ui-watchlist`, then `feat/ui-screens` | 4a: the watchlist (4.3, 4.4); 4b: Overview, Facilities, facility page | after PR 2 merges | any time | 4a and 4b in review | [#225](https://github.com/saianish03/Precursor-Intelligence/pull/225) (4a) |
+| 1 | Tanoj | `feat/ui-foundation` | Colours, dark theme, `AiPanel`, theme helper | now | when its checks pass | Merged | [#220](https://github.com/saianish03/Precursor-Intelligence/pull/220) |
+| 2 | Nishanth | `feat/ui-shell` | Shell, routes, shared pieces, stubs | now | after PR 1 merges | Merged | [#222](https://github.com/saianish03/Precursor-Intelligence/pull/222) |
+| 3 | Tanoj | `feat/ui-landing-ai` | Landing, sign-in, the five AI panels, Regulations, AI agents, Methodology | after PR 2 merges | any time | Merged | [#226](https://github.com/saianish03/Precursor-Intelligence/pull/226) |
+| 4 | Nishanth | `feat/ui-watchlist`, then `feat/ui-screens` | 4a: the watchlist (4.3, 4.4); 4b: Overview, Facilities, facility page | after PR 2 merges | any time | 4a merged, 4b in review | [#225](https://github.com/saianish03/Precursor-Intelligence/pull/225) (4a), [#227](https://github.com/saianish03/Precursor-Intelligence/pull/227) (4b) |
 | 5 | Anish | `feat/ui-map-citations` | Holographic map, citations chart and table, Model health | after PR 2 merges | any time | Not started | |
 | 6 | Anish | `feat/ui-final-checks` | Final checks across the app | after PRs 3, 4, 5 merge | when its checks pass | Not started | |
 
