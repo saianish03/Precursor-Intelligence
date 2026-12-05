@@ -1,12 +1,12 @@
 import { useContext, useMemo, useState } from "react"
-import { ChevronLeft, ChevronRight } from "lucide-react"
+import { ChevronLeft, ChevronRight, Printer } from "lucide-react"
 import { Link, useLocation, useParams } from "react-router"
 import { ApiError, type Schemas } from "@/api/client"
 import { useFacility, useStatus } from "@/api/queries"
 import { EvidenceChip, EvidenceProvider, MarkBar, useRecord } from "@/components/evidence"
 import { Empty, ErrorPanel, Skeleton, TableSkeleton } from "@/components/states"
-import { Bar, DecileMeter, ExpandAll, Section, td, useDocumentTitle, usePrinting } from "@/components/ui"
-import { chanceInWords, decileLabel, displayName, fmtInt, fmtMonth, fmtP, fmtPct, fmtSigned, titleCase } from "@/lib/format"
+import { Bar, button, DecileMeter, ExpandAll, Section, td, useDocumentTitle, usePrinting } from "@/components/ui"
+import { chanceInWords, cn, decileLabel, displayName, fmtInt, fmtMonth, fmtP, fmtPct, fmtSigned, titleCase } from "@/lib/format"
 import type { FromList } from "../facilities/FacilityTable"
 import { Citations, PenaltyTable } from "./Citations"
 import { BriefPanel } from "./BriefPanel"
@@ -59,15 +59,18 @@ function Profile({ p }: { p: Schemas["FacilityProfile"] }) {
   const scoreRec = useRecord(p.score.evidence_id, `Probability ${fmtP(p.score.p)}, ${decileLabel(p.score.risk_decile).toLowerCase()}`)
   return (
     <>
-      <header className="mb-6 grid gap-5 border-b border-rule pb-5 md:grid-cols-[1fr_auto]">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 text-sm print:hidden">
+        <nav aria-label="Breadcrumb">
+          {/* back to the list this facility was opened from, with its search, or else all facilities */}
+          <Link to={from?.back ?? "/facilities"} className="font-semibold text-link hover:underline">
+            ‹ {backLabel(from?.back)}
+          </Link>
+        </nav>
+        {from && <Steps from={from} ccn={f.ccn} />}
+      </div>
+      <header className="mb-5 grid animate-rise gap-5 rounded-panel border border-rule-soft bg-paper p-5 shadow-panel md:grid-cols-[1fr_auto] md:p-6">
         <div className="min-w-0">
-          <nav aria-label="Breadcrumb" className="mb-1 text-sm">
-            {/* back to the list this facility was opened from, with its search, or else all facilities */}
-            <Link to={from?.back ?? "/facilities"} className="text-link hover:underline">
-              {from?.back.startsWith("/facilities") === false ? "This month" : "Facilities"}
-            </Link>
-          </nav>
-          <h1 className="text-xl font-bold tracking-[-0.01em]">{displayName(f.name) || `CCN ${f.ccn}`}</h1>
+          <h1 className="text-3xl font-bold tracking-[-0.02em]">{displayName(f.name) || `CCN ${f.ccn}`}</h1>
           <p className="mt-1.5 flex flex-wrap gap-x-5 gap-y-1 text-muted">
             <span>
               CCN <code className="text-ink">{f.ccn}</code>
@@ -78,12 +81,18 @@ function Profile({ p }: { p: Schemas["FacilityProfile"] }) {
             {f.beds !== null && <span>{fmtInt(f.beds)} certified beds</span>}
             <span>{f.chain_name ? `Chain: ${displayName(f.chain_name)}` : f.chain_id ? `Chain ${f.chain_id}` : "Independent"}</span>
           </p>
-          <div className="mt-3">
+          <div className="mt-4 flex flex-wrap gap-2.5 print:hidden">
             <WatchButton ccn={f.ccn} />
+            <button type="button" onClick={() => window.print()} className={cn(button("line"), "px-3 py-1.5 text-sm")}>
+              <Printer aria-hidden className="size-4" />
+              Print or save as PDF
+            </button>
           </div>
         </div>
         <div {...scoreRec} className={`${scoreRec.className} md:max-w-xs md:text-right`}>
-          <div className="text-display font-bold text-risk">{fmtP(p.score.p)}</div>
+          <div className="bg-linear-135 from-attn to-risk bg-clip-text text-[2.875rem] leading-none font-bold tracking-[-0.03em] text-transparent">
+            {fmtPct(p.score.p)}
+          </div>
           <p className="mt-1.5 text-sm text-muted">
             Model probability of a G to L citation in the next 12 months.
             {base !== undefined &&
@@ -93,12 +102,14 @@ function Profile({ p }: { p: Schemas["FacilityProfile"] }) {
               An estimate from CMS data as of {month}, not a prediction that a citation will occur.
             </span>
           </p>
-          <div className="mt-2 text-sm md:flex md:justify-end">
-            <DecileMeter decile={p.score.risk_decile} />
+          <div className="mt-2 flex items-center gap-2 text-sm md:justify-end">
+            <DecileMeter decile={p.score.risk_decile} showLabel={false} />
+            <span>
+              {decileLabel(p.score.risk_decile)}, percentile {p.score.risk_percentile.toFixed(1)}
+            </span>
           </div>
         </div>
       </header>
-      {from && <Steps from={from} ccn={f.ccn} />}
 
       {/* reading order (phones and paper): the case, the evidence, then the AI's brief of it. On wide screens the
           case and the brief head the right column */}
@@ -120,7 +131,7 @@ function Profile({ p }: { p: Schemas["FacilityProfile"] }) {
           </Section>
         </div>
         <BriefPanel ccn={f.ccn} className="lg:col-start-2 lg:row-start-2" />
-        <aside className="grid content-start gap-8 lg:sticky lg:top-20 lg:col-start-2 lg:row-start-3 lg:self-start">
+        <aside className="grid content-start gap-8 lg:col-start-2 lg:row-start-3">
           <Section title="About this score">
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
               <dt className="text-muted">Month</dt>
@@ -178,7 +189,7 @@ function Drivers({ p }: { p: Schemas["FacilityProfile"] }) {
   const lowers = reasons.filter((r) => r.direction === "lowers")
   return (
     <div className="grid gap-6 md:grid-cols-2">
-      <DriverList title="Raises risk" rows={raises} max={max} color="var(--color-risk)" />
+      <DriverList title="Raises risk" rows={raises} max={max} color="var(--color-accent-coral)" />
       <DriverList title="Lowers risk" rows={lowers} max={max} color="var(--color-lowers)" />
     </div>
   )
@@ -294,6 +305,10 @@ function ChainPanel({ chain, ccn, name }: { chain: Schemas["Chain"]; ccn: string
   )
 }
 
+/** The way back names the list the facility was opened from. */
+const backLabel = (back?: string) =>
+  back === "/" ? "Portfolio overview" : back?.startsWith("/watchlist") ? "Your watchlist" : "Facilities"
+
 /** Previous and next in the list the facility was opened from (one page of it), carrying the list along. */
 function Steps({ from, ccn }: { from: FromList; ccn: string }) {
   const at = from.list.indexOf(ccn)
@@ -308,8 +323,9 @@ function Steps({ from, ccn }: { from: FromList; ccn: string }) {
     ) : (
       <span />
     )
+  if (from.list.length < 2) return null
   return (
-    <nav aria-label="Facilities in this list" className="-mt-3 mb-6 flex print:hidden items-baseline justify-between gap-4 text-sm">
+    <nav aria-label="Facilities in this list" className="flex items-baseline gap-4">
       {step(from.list[at - 1], "Previous", "prev")}
       <span className="text-muted">
         {at + 1} of {from.list.length}

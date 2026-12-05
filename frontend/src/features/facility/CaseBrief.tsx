@@ -1,4 +1,3 @@
-import { Printer } from "lucide-react"
 import { useMemo, useState } from "react"
 import type { Schemas } from "@/api/client"
 import { EvidenceChip } from "@/components/evidence"
@@ -31,14 +30,6 @@ export function CaseBrief({ p, className }: { p: Schemas["FacilityProfile"]; cla
       <p className="mt-3 text-sm text-muted">
         A summary of the records on this page, not the model's reasoning or a prediction.
       </p>
-      <button
-        type="button"
-        onClick={() => window.print()}
-        className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-link hover:underline print:hidden"
-      >
-        <Printer aria-hidden className="size-3.5" />
-        Print or save as PDF
-      </button>
     </Section>
   )
 }
