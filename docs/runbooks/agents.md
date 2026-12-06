@@ -63,6 +63,10 @@ gh variable set API_AUTO_DEPLOY --repo saianish03/Precursor-Intelligence --body 
 gh variable set API_AUTO_DEPLOY --repo saianish03/Precursor-Intelligence --body true
 ```
 A direct push to `dev` (a ruleset bypass) deploys too. Check a merge's deploy in its CD run: two jobs, both green.
+**An agents change goes live at its merge.** A merge that moves the answer cache key (a prompt version, the model, or
+the guardrails' config such as `agents_language.yaml` or `agents_numbers.yaml`; the key: "The cached-brief smoke
+test" below) is served at once, and every brief cached under the old key misses until the pre-build runs again
+(`docs/runbooks/vm.md` §15). Freeze first if that matters (before a demo), then deploy by hand after the re-warm.
 
 **By hand:** a rollback (section 2), a deploy during a freeze, a redeploy of the running sha (section 3), or `main`:
 ```bash
