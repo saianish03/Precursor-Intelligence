@@ -35,7 +35,12 @@ describe("your watchlist", () => {
     expect(within(top).getByRole("link", { name: "Palm Garden of Mattoon" })).toBeInTheDocument()
     expect(within(top).getByText(/About 9 in 10 chance of a G to L citation within 12 months/)).toBeInTheDocument()
     const sits = screen.getByRole("region", { name: "Where your watchlist sits" })
-    expect(within(sits).getByText("Riskiest tenth: 3")).toBeInTheDocument()
+    expect(within(sits).getByText("facilities by tenth of the month, riskiest on the right")).toBeInTheDocument()
+    // the least risky tenth on the left and the riskiest on the right, as the decile meter runs
+    const tenths = within(sits).getAllByText(/tenth: \d+$/).map((el) => el.textContent)
+    expect(tenths).toHaveLength(10)
+    expect(tenths[0]).toMatch(/^Least risky tenth: /)
+    expect(tenths[9]).toBe("Riskiest tenth: 3")
     expect(within(sits).getByRole("heading", { name: "Chains on your watchlist" })).toBeInTheDocument()
     expect(within(screen.getByRole("table", { name: "Watched facilities" })).getAllByRole("row")).toHaveLength(4)
   })

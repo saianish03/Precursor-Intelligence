@@ -12,7 +12,7 @@ const SOURCES = [
 
 const prose = "text-[0.9375rem] leading-[1.65]"
 
-/** What the score is built from, what it means, and what it does not mean (the prototype's text, word for word). */
+/** What the score is built from, what it means, and what it does not mean (the prototype's text, with the star-rating sentence corrected to match the model). */
 export function MethodPage() {
   return (
     <>
@@ -23,7 +23,8 @@ export function MethodPage() {
             <p className={prose}>
               For every U.S. nursing home, the model estimates the probability of a serious health inspection citation,
               CMS scope and severity G to L, within the next 12 months. Scores refresh monthly from public CMS data and
-              roll up to chains and books. Star ratings are never used as an input.
+              roll up to chains and books. The overall and health-inspection
+              star ratings are never used as inputs; the staffing and quality-measure ratings are.
             </p>
           </Panel>
           <Panel title="What the score is not" i={2}>

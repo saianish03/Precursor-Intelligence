@@ -147,8 +147,8 @@ function Found({ a }: { a: Answer }) {
               <AnswerHeading>What it says, in plain words</AnswerHeading>
               {a.fallback ? (
                 <p className="text-sm text-muted">
-                  <NotePill>Built from the search alone</NotePill> The AI's reading didn't pass the checks, so these
-                  are the closest passages, quoted whole, with no claims drawn from them.
+                  <NotePill>Built from the search alone</NotePill> The closest passages, quoted whole, with no claims drawn
+                  from them. The AI's reading was held back because the checks couldn't match it to the passages.
                 </p>
               ) : (
                 <ul className="grid gap-3">

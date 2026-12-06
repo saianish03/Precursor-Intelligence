@@ -80,6 +80,9 @@ describe("BriefPanel", () => {
     const user = renderPanel()
     await user.click(write())
     expect(await screen.findByText("Written by the fixed template")).toBeInTheDocument()
+    expect(
+      screen.getByText(/The records in fixed sentences, with nothing added\. The AI's draft was held back because the checks couldn't match it to the records\./),
+    ).toBeInTheDocument()
 
     server.answer = async () => json({ ...recorded, question_type: "penalties", fallback: false })
     await user.selectOptions(screen.getByLabelText("Question"), "Penalties, in depth")

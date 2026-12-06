@@ -196,7 +196,7 @@ function Freshness() {
         <span>
           Model <Gap className="w-28" />
         </span>
-        <span>
+        <span className="hidden min-[1366px]:inline">
           Scored <Gap className="w-20" />
         </span>
       </span>
@@ -210,7 +210,8 @@ function Freshness() {
       <span>
         Model <b className="font-semibold text-ink">v{s.model_version}, {modelName(s.candidate)}</b>
       </span>
-      <span>
+      {/* below 1366 px the bar keeps one row without it; the rail's foot also says when the month was scored */}
+      <span className="hidden min-[1366px]:inline">
         Scored <b className="font-semibold text-ink">{fmtDate(s.scored_at)}</b>
       </span>
       {!s.gold_verified && (

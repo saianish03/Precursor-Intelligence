@@ -8,7 +8,11 @@ describe("the Methodology page", () => {
     for (const name of ["What the score is", "What the score is not", "Data sources"]) {
       expect(screen.getByRole("region", { name })).toBeInTheDocument()
     }
-    expect(screen.getByText(/Star ratings are never used as an input\./)).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        /The overall and health-inspection star ratings are never used as inputs; the staffing and quality-measure ratings are\./,
+      ),
+    ).toBeInTheDocument()
     expect(screen.getByText(/It is not a prediction of an insurance claim\./)).toBeInTheDocument()
     expect(screen.getAllByRole("term")).toHaveLength(7)
     expect(screen.getByText("CMS Payroll-Based Journal")).toBeInTheDocument()

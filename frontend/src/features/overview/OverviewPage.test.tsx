@@ -1,6 +1,7 @@
 import { screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { renderAt } from "@/test/render"
+import status from "../../../fixtures/status.json"
 
 const kpi = async (label: string) => within((await screen.findByText(label)).parentElement!)
 
@@ -14,6 +15,21 @@ describe("portfolio overview", () => {
     const il = await kpi("Illinois homes in the riskiest tenth")
     expect(il.getByText("449", { selector: ".sr-only" })).toBeInTheDocument()
     expect(il.getByText("67.7% of the 663 scored there")).toBeInTheDocument()
+    // status.json flags skew:state_gplus_rate_12m, a state feature
+    expect(il.getByRole("link", { name: "State data flagged" })).toHaveAttribute("href", "/model#drift")
+  })
+
+  it("shows no flag on the state figure when no state feature is flagged", async () => {
+    const flags = status.flags
+    status.flags = ["skew:staffing_rating_fn"]
+    try {
+      renderAt("/")
+      const il = await kpi("Illinois homes in the riskiest tenth")
+      expect(il.getByText("67.7% of the 663 scored there")).toBeInTheDocument()
+      expect(il.queryByRole("link", { name: /State data flagged/ })).not.toBeInTheDocument()
+    } finally {
+      status.flags = flags
+    }
   })
 
   it("lists the 5 states with the largest share, and a picked state's 5 riskiest homes", async () => {

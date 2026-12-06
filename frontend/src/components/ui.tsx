@@ -291,12 +291,14 @@ export function Kpi({
   value,
   format,
   sub,
+  note,
   tone,
 }: {
   label: string
   value: number
   format: (n: number) => string
   sub: string
+  note?: ReactNode
   tone: keyof typeof KPI_LINE
 }) {
   return (
@@ -310,6 +312,7 @@ export function Kpi({
         <CountUp value={value} format={format} />
       </p>
       <p className="mt-0.5 text-sm text-muted">{sub}</p>
+      {note}
     </div>
   )
 }

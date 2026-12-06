@@ -174,22 +174,26 @@ function Watched({ ccns }: { ccns: string[] }) {
             {decileLabel(worst.risk_decile)} · {chanceInWords(worst.p)} chance of a G to L citation within 12 months
           </p>
         </Panel>
-        <Panel title="Where your watchlist sits" sub="facilities by tenth of the month, 1 the riskiest" i={5}>
+        <Panel title="Where your watchlist sits" sub="facilities by tenth of the month, riskiest on the right" i={5}>
           <ol className="grid grid-cols-10 gap-1 text-center">
-            {byTenth.map((n, i) => (
-              <li key={i} className="grid gap-1">
-                <span aria-hidden className="h-1.5 rounded-full" style={{ background: decileColor(i + 1) }} />
-                <span aria-hidden className={cn("font-bold", !n && "text-muted")}>
-                  {n}
-                </span>
-                <span aria-hidden className="text-sm text-muted">
-                  {i + 1}
-                </span>
-                <span className="sr-only">
-                  {decileLabel(i + 1)}: {n}
-                </span>
-              </li>
-            ))}
+            {/* least risky tenth on the left, riskiest on the right, as the decile meter runs */}
+            {byTenth
+              .map((n, i) => [i + 1, n] as const)
+              .reverse()
+              .map(([d, n]) => (
+                <li key={d} className="grid gap-1">
+                  <span aria-hidden className="h-1.5 rounded-full" style={{ background: decileColor(d) }} />
+                  <span aria-hidden className={cn("font-bold", !n && "text-muted")}>
+                    {n}
+                  </span>
+                  <span aria-hidden className="text-sm text-muted">
+                    {d}
+                  </span>
+                  <span className="sr-only">
+                    {decileLabel(d)}: {n}
+                  </span>
+                </li>
+              ))}
           </ol>
           <h3 className="mt-5 mb-2 text-sm font-bold">Chains on your watchlist</h3>
           <ul className="grid gap-1">

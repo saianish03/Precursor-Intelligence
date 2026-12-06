@@ -16,7 +16,7 @@ describe("facility profile on recorded data", () => {
     renderAt("/facilities/145584")
     expect(await screen.findByRole("heading", { level: 1, name: "Palm Garden of Mattoon" })).toBeInTheDocument()
     const score = screen.getByText("92.1%").parentElement!
-    expect(within(score).getByText("Riskiest tenth, percentile 100.0")).toBeInTheDocument()
+    expect(within(score).getByText("Riskiest tenth (decile 1), percentile 100.0")).toBeInTheDocument()
     // opened directly, not from a list: the way back is Facilities
     expect(within(screen.getByRole("navigation", { name: "Breadcrumb" })).getByRole("link")).toHaveTextContent("Facilities")
     expect(screen.getByRole("region", { name: "Chain: Pointe Management" })).toBeInTheDocument()

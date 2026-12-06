@@ -135,6 +135,17 @@ function Kpis({ o, s, top }: { o?: Schemas["Overview"]; s?: Schemas["Status"]; t
         value={top.n_top_decile}
         format={fmtInt}
         sub={`${fmtPct(share(top))} of the ${fmtInt(top.n)} scored there`}
+        note={
+          // a flagged state feature (status.json: skew:state_gplus_rate_12m) bears on this figure, so say so here
+          s.flags.some((f) => f.split(":")[1]?.startsWith("state_")) && (
+            <Link
+              to="/model#drift"
+              className="mt-2 block w-fit rounded-sm bg-attn-tint px-2 py-0.5 text-[0.8125rem] font-semibold text-attn hover:underline"
+            >
+              State data flagged
+            </Link>
+          )
+        }
         tone="rose"
       />
     </div>
