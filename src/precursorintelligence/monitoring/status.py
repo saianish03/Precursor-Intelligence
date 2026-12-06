@@ -45,6 +45,7 @@ from ..serving.score import SCORES_MANIFEST, ScoresManifest, score_report_dir, s
 from ..training.contracts import RunPaths, TrainResult
 from ..training.data import read_frame, read_input_manifest
 from ..training.train import read_decision
+from . import metrics
 from .decide import MONITOR_ACTION
 from .drift import psi
 
@@ -285,5 +286,7 @@ def run_monitor(
         json.dumps(out.status, indent=2, sort_keys=True).encode(),
         overwrite=True,
     )
+    test_pr_auc = out.headline.get("pr_auc", {}).get("estimate")
+    metrics.write(metrics.monitor_points(flags, retune, test_pr_auc))
     log.info("monitor %s: %s", ml_run_id, flags or "no flags")
     return out
