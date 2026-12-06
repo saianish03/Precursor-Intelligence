@@ -45,19 +45,34 @@ runs on `dev` and `main` can act as. It:
 3. deploys it as a new revision with **no traffic**, then tags it `sha-<first 12 of the sha>` in a separate
    `update-traffic` call (Cloud Run names the revision; "After the first deploy" below says why). gcloud waits
    until the revision is ready, so one whose startup probe (`/api/v1/health`) fails stops the run here;
-4. smoke-tests the revision's own tagged URL: `/api/v1/health` must answer 200 `{"status":"ok"}` and `/` must serve
-   the React app;
+4. smoke-tests the revision's own tagged URL, all without sign-in: `/api/v1/health` must answer 200
+   `{"status":"ok"}`, `/` must serve the React app, `/api/v1/public/summary` must answer 200 with a score month (it
+   reads the month's evidence), and `/api/v1/session` must answer 401 with no session cookie (skipped for a commit
+   before #238, which has no such route);
 5. checks that this revision is still the service's newest one (nothing else changed the service meanwhile), then
    moves 100% of the traffic with `gcloud run services update-traffic --to-latest`, checks the service URL's health,
    and removes older revisions' tags.
 
+**On `dev` it runs by itself.** CD's job "deploy the API (dev)" (`cd.yml`) calls this workflow with the merge commit
+once its images are pushed, so a merge that changes an image input goes live in a few minutes, through the same steps.
+A merge that changes no image input runs no CD and deploys nothing (nothing new to deploy). It runs only while the
+repository variable `API_AUTO_DEPLOY` is `true`; unset or anything else is a **deploy freeze** (e.g. before a demo),
+set without a PR:
+```bash
+gh variable set API_AUTO_DEPLOY --repo saianish03/Precursor-Intelligence --body false
+gh variable set API_AUTO_DEPLOY --repo saianish03/Precursor-Intelligence --body true
+```
+A direct push to `dev` (a ruleset bypass) deploys too. Check a merge's deploy in its CD run: two jobs, both green.
+
+**By hand:** a rollback (section 2), a deploy during a freeze, a redeploy of the running sha (section 3), or `main`:
 ```bash
 gh workflow run deploy-api.yml --ref dev                  # dev's newest commit with images
 gh workflow run deploy-api.yml --ref dev -f sha=<sha>     # a given commit of dev
 gh run watch "$(gh run list --workflow deploy-api.yml --limit 1 --json databaseId -q '.[0].databaseId')"
 ```
 From `main` the same way (`--ref main`), once `main` has the workflow. The run's summary names the commit, the image,
-the revision and its URL.
+the revision and its URL. A manual deploy started before the merge's CD has pushed `api:<sha>` fails with "no api
+image": wait for CD.
 
 **Which `--ref`:** the branch the running image came from. `.../api:main-<sha>` → `--ref main -f sha=<sha>` (the sha
 without `main-`); `.../api:<sha>` → `--ref dev`. Once `dev` is fast-forwarded to `main` for the demo (D17), that is
@@ -94,9 +109,9 @@ without `main-`); `.../api:<sha>` → `--ref dev`. Once `dev` is fast-forwarded 
   once, on every apply: add that field to `ignore_changes` too.
 - **Check with a signed-in call** after the first real deploy, and after any change to the service's environment
   variables: open the facility view in the app, or
-  `curl -H "Authorization: Bearer <ID token>" "$URL/api/v1/status"`. The smoke test only reaches `/api/v1/health`
-  and `/`, which need no sign-in and read no evidence, corpus, Vertex or cache, so it passes a wrong bucket, a missing
-  grant on `sa-api`, or no corpus yet (every search then a 503 `evidence_unavailable`). Until the workflow has the
+  `curl -H "Authorization: Bearer <ID token>" "$URL/api/v1/status"`. The smoke test needs no sign-in: it reads the
+  month's evidence (`/api/v1/public/summary`) but no corpus, Vertex or cache, so it passes with no corpus yet (every
+  search then a 503 `evidence_unavailable`) or a broken model call. Until the workflow has the
   cached-brief check (next item), this call is that check. A revision without `PI_API_ENV=prod` doesn't get that far:
   the app refuses `dev` on Cloud Run (`K_SERVICE` is set), so its startup probe fails and the run stops at "Deploy with
   no traffic".
@@ -132,9 +147,11 @@ without `main-`); `.../api:<sha>` → `--ref dev`. Once `dev` is fast-forwarded 
 - **"the newest revisions are ..., not ...":** something made a newer revision during the run, most likely a
   Terraform apply that changed the service (an environment variable, scaling). The traffic wasn't moved. Run the
   workflow again once the apply has finished.
-- **One at a time, with Terraform too.** A dispatch joins the group `terraform` that `terraform.yml`'s applies and
-  `deploy.yml` share, so it waits for a running apply and the reverse. GitHub keeps one pending run per group: a queued
-  deploy can replace a queued apply or deploy, and the reverse. Rerun whichever shows as cancelled.
+- **One at a time, with Terraform too.** A deploy, by hand or from CD, joins the group `terraform` that
+  `terraform.yml`'s applies and `deploy.yml` share, so it waits for a running apply and the reverse. GitHub keeps one
+  pending run per group: a queued deploy can replace a queued apply or deploy, and the reverse. Rerun whichever shows
+  as cancelled; for CD's automatic deploy that is its "deploy the API (dev)" job, or deploy the sha by hand. It
+  happens only when merges touching both the app and `infra/` pile up.
 - **A Terraform change to the service** (scaling, resources, environment variables, the probe) makes a new revision
   with the image that's running, and since the traffic follows "latest" it gets the traffic straight away, untested by
   this workflow (the startup probe still guards it). Check the health URL after such an apply.

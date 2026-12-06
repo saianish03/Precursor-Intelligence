@@ -85,7 +85,8 @@ has existed since #174 (2026-12-02); the steps stay here for a rebuild in a new 
    `https://precursor-api-852874974077.us-central1.run.app`, and that one is the JavaScript origin registered on the
    OAuth client, so sign in there: from the hash URL or a `sha-<12>---` revision URL, Google refuses the origin.
 
-After that, `deploy-api.yml` (L9) owns the image and the traffic: Terraform ignores
+After that, `deploy-api.yml` (L9) owns the image and the traffic (on `dev` CD calls it after each merge while
+`API_AUTO_DEPLOY` is `true`: `docs/runbooks/agents.md` §1): Terraform ignores
 `template[0].containers[0].image`, `traffic`, `client` and `client_version`, so an apply never puts an older image
 back or moves traffic. `api_image_tag` stays as it is; changing it does nothing. Everything else on the service
 (scaling, resources, environment variables, the probe) is still Terraform's, and changing it makes a new revision with
@@ -383,7 +384,8 @@ minutes to apply a removal). After each wait, a check logged in through the new 
   L9) and `sa-llm-eval` (`llm-eval.yml`, J3).
 - **Renaming `terraform.yml`, `cd.yml`, `deploy.yml` or `deploy-api.yml`,** or moving its login into a reusable workflow (whose file
   `job_workflow_ref` then names), breaks that account's login; for `terraform.yml` CI can't repair it itself. Add the
-  new binding in one PR, rename in the next.
+  new binding in one PR, rename in the next. Calling the bound file itself as a reusable workflow keeps the login: CD's
+  `uses: ./.github/workflows/deploy-api.yml` on `dev` still presents `deploy-api.yml@refs/heads/dev`.
 - **`main` is untested:** it has never run these workflows, so its bindings are first exercised by the first run there
   (do one before relying on `main`, e.g. for the demo).
 
