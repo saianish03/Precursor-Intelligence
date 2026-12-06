@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { HoloMap, planeBox, stepZoom, wheelZoom } from "./HoloMap"
+import { HoloMap, lookZoom, MIN_ZOOM, OPEN_SCALE, planeBox, stepZoom, wheelZoom } from "./HoloMap"
 
 const states = [
   { state: "TX", value: 0.42, label: "120 of 1,180 homes in the riskiest tenth" },
@@ -54,31 +54,43 @@ describe("the risk map", () => {
     expect(planeBox(760, 480, 58).right).toBeLessThanOrEqual(760 - 44)
   })
 
+  it("opens closer than the fitted view, and zooming out to the smallest shows the whole grid", () => {
+    expect(OPEN_SCALE).toBeCloseTo(1.9 / 1.2)
+    expect(MIN_ZOOM * OPEN_SCALE).toBeLessThanOrEqual(1)
+  })
+
   it("zooms at most 10% a wheel event, so a mouse notch steps and a pinch stays smooth", () => {
-    // one Ctrl+wheel notch of a mouse (deltaY 60 or 100) used to jump 120% to 200%
-    expect(wheelZoom(1.2, -60, true)).toBeCloseTo(1.3)
-    expect(wheelZoom(1.2, -100, true)).toBeCloseTo(1.3)
-    expect(wheelZoom(1.2, 100, true)).toBeCloseTo(1.1)
+    // one Ctrl+wheel notch of a mouse (deltaY 60 or 100) used to jump across the whole range
+    expect(wheelZoom(1, -60, true)).toBeCloseTo(1.1)
+    expect(wheelZoom(1, -100, true)).toBeCloseTo(1.1)
+    expect(wheelZoom(1, 100, true)).toBeCloseTo(0.9)
     // a pinch's small deltas pass through unchanged
-    expect(wheelZoom(1.2, -2, true)).toBeCloseTo(1.2 * Math.exp(0.02))
+    expect(wheelZoom(1, -2, true)).toBeCloseTo(Math.exp(0.02))
     // and the range still holds
-    expect(wheelZoom(1.95, -100, true)).toBeCloseTo(2)
-    expect(wheelZoom(0.75, 100, true)).toBeCloseTo(0.7)
+    expect(wheelZoom(1.45, -100, true)).toBeCloseTo(1.5)
+    expect(wheelZoom(0.65, 100, true)).toBeCloseTo(0.6)
   })
 
-  it("opens at 120%", () => {
+  it("draws the dots and the sway for the scale on screen, as #242 numbered it, not for the zoom's new label", () => {
+    // the landing's picture at the fitted view was #242's 120%; the Overview's opening 100% was its 190%
+    expect(lookZoom({ open: 1, zoom: 1 })).toBeCloseTo(1.2)
+    expect(lookZoom({ open: OPEN_SCALE, zoom: 1 })).toBeCloseTo(1.9)
+    expect(lookZoom({ open: OPEN_SCALE, zoom: 1.5 })).toBeCloseTo(2.85)
+  })
+
+  it("opens at 100%", () => {
     render(<HoloMap states={states} />)
-    expect(screen.getByText("120%")).toBeInTheDocument()
+    expect(screen.getByText("100%")).toBeInTheDocument()
   })
 
-  it("steps the zoom 10% a click, from 70% to 200%, snapping to the step from a wheel's zoom", () => {
-    expect(stepZoom(1.2, 1)).toBeCloseTo(1.3)
-    expect(stepZoom(1.2, -1)).toBeCloseTo(1.1)
+  it("steps the zoom 10% a click, from 60% to 150%, snapping to the step from a wheel's zoom", () => {
+    expect(stepZoom(1, 1)).toBeCloseTo(1.1)
+    expect(stepZoom(1, -1)).toBeCloseTo(0.9)
     expect(stepZoom(1.23, 1)).toBeCloseTo(1.3)
     expect(stepZoom(1.23, -1)).toBeCloseTo(1.2)
-    expect(stepZoom(2, 1)).toBeCloseTo(2)
-    expect(stepZoom(0.7, -1)).toBeCloseTo(0.7)
-    expect(stepZoom(1.9, 1)).toBeCloseTo(2)
+    expect(stepZoom(1.5, 1)).toBeCloseTo(1.5)
+    expect(stepZoom(0.6, -1)).toBeCloseTo(0.6)
+    expect(stepZoom(1.4, 1)).toBeCloseTo(1.5)
   })
 
   it("lists the states as text when nothing can be picked, and labels the zoom buttons", () => {

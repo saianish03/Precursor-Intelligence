@@ -152,7 +152,8 @@ const CONTROLS = 58 // the side margin that keeps the grid clear of the zoom but
 type View = {
   W: number
   H: number
-  fit: number // the scale at which the plane fills the box at the opening zoom (fitView)
+  fit: number // the scale at which the whole grid fits the box (fitView)
+  open: number // how much closer than that the map opens: OPEN_SCALE, or 1 for the landing's picture
   cy: number // where the plane's centre sits, in px from the top
   dpr: number
   yaw: number
@@ -163,7 +164,7 @@ type View = {
   panY: number
 }
 
-const scaleOf = (v: View) => (v.fit * v.zoom) / HOME_ZOOM
+const scaleOf = (v: View) => v.fit * v.open * v.zoom
 
 /** A point's offset from the plane's centre on screen at scale 1 (down is positive), and its perspective factor. The
  * camera's distance grows with the scale, so the factor doesn't change with it and an offset is just scaled. */
@@ -214,9 +215,18 @@ export function planeBox(W: number, H: number, side = PAD) {
   return { left: W / 2 + box.l * fit, right: W / 2 + box.r * fit, top: cy + box.t * fit, bottom: cy + box.b * fit }
 }
 
-// The map opens at 120% and zooms from 70% to 200%; the buttons move 10% a click.
-const HOME_ZOOM = 1.2
-const clampZoom = (z: number) => Math.max(0.7, Math.min(2, z))
+// The map opens at 100%, which is 1.58 times the view where the whole grid fits (the view the product owner chose; the
+// grid's front edge and the tallest columns' tips run off the box there). It zooms from 60%, where the whole grid
+// fits again, to 150%; the buttons move 10% a click. The landing's picture stays at the fitted view.
+export const OPEN_SCALE = 1.9 / 1.2
+const HOME_ZOOM = 1
+export const MIN_ZOOM = 0.6
+const MAX_ZOOM = 1.5
+const clampZoom = (z: number) => Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, z))
+
+/** The scale on screen as #242 numbered it (the fitted view was 1.2), which the dots' size and the sway were tuned for:
+ * the zoom's label changed, the look at a given scale doesn't. */
+export const lookZoom = (v: { open: number; zoom: number }) => v.open * v.zoom * 1.2
 
 /** The next 10% step up or down; a zoom between steps (a wheel's) snaps to the step on that side. */
 export function stepZoom(z: number, dir: 1 | -1) {
@@ -299,7 +309,8 @@ export function HoloMap({
     }
     motion?.addEventListener?.("change", onMotion)
 
-    const v: View = { W: 0, H: 0, fit: 1, cy: 0, dpr: 1, yaw: YAW, off: 0, pitch: PITCH, zoom: HOME_ZOOM, panX: 0, panY: 0 }
+    const open = live.current.decorative ? 1 : OPEN_SCALE
+    const v: View = { W: 0, H: 0, fit: 1, open, cy: 0, dpr: 1, yaw: YAW, off: 0, pitch: PITCH, zoom: HOME_ZOOM, panX: 0, panY: 0 }
     const t0 = performance.now()
     let hover: string | null = null // a state, from its column or its shape
     let screen = new Map<string, Pt[][]>() // each state's rings on screen, for the hover test
@@ -428,7 +439,7 @@ export function HoloMap({
 
       // the dotted fill
       g.fillStyle = rgba(text, 0.5)
-      const dz = Math.min(1.8, Math.sqrt(v.zoom))
+      const dz = Math.min(1.8, Math.sqrt(lookZoom(v)))
       for (const [u, w] of geo.dots) {
         const q = P(u, w, 0)
         const r = 1.15 * q[2] * dz * f
@@ -535,7 +546,7 @@ export function HoloMap({
         if (v.W < 10 || v.H < 10) return
       }
       if (!drag && !reduce && v.zoom <= HOME_ZOOM + 0.05) v.off *= 0.97 // eases back to its angle; under reduced motion it stays
-      const sway = live.current.autoSway && !reduce ? (SWAY / v.zoom) * Math.sin(((now - t0) / 1000) * 0.35) : 0
+      const sway = live.current.autoSway && !reduce ? (SWAY / lookZoom(v)) * Math.sin(((now - t0) / 1000) * 0.35) : 0
       v.yaw = YAW + v.off + sway
       try {
         draw(now)
