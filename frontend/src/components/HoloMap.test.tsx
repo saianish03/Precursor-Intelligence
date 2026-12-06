@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { HoloMap, planeBox, stepZoom } from "./HoloMap"
+import { HoloMap, planeBox, stepZoom, wheelZoom } from "./HoloMap"
 
 const states = [
   { state: "TX", value: 0.42, label: "120 of 1,180 homes in the riskiest tenth" },
@@ -52,6 +52,18 @@ describe("the risk map", () => {
     }
     // beside the zoom buttons (30px wide, 14px in from the right), the grid keeps clear of them
     expect(planeBox(760, 480, 58).right).toBeLessThanOrEqual(760 - 44)
+  })
+
+  it("zooms at most 10% a wheel event, so a mouse notch steps and a pinch stays smooth", () => {
+    // one Ctrl+wheel notch of a mouse (deltaY 60 or 100) used to jump 120% to 200%
+    expect(wheelZoom(1.2, -60, true)).toBeCloseTo(1.3)
+    expect(wheelZoom(1.2, -100, true)).toBeCloseTo(1.3)
+    expect(wheelZoom(1.2, 100, true)).toBeCloseTo(1.1)
+    // a pinch's small deltas pass through unchanged
+    expect(wheelZoom(1.2, -2, true)).toBeCloseTo(1.2 * Math.exp(0.02))
+    // and the range still holds
+    expect(wheelZoom(1.95, -100, true)).toBeCloseTo(2)
+    expect(wheelZoom(0.75, 100, true)).toBeCloseTo(0.7)
   })
 
   it("opens at 120%", () => {

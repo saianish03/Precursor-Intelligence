@@ -225,6 +225,13 @@ export function stepZoom(z: number, dir: 1 | -1) {
   return clampZoom((dir > 0 ? Math.floor(near) + 1 : Math.ceil(near) - 1) / 10)
 }
 
+/** The zoom after one wheel event: smooth for a pinch's small deltas, but never more than a 10% step, so one mouse
+ * notch (deltaY 60 to 100, often with Ctrl) moves one step instead of across the whole range. */
+export function wheelZoom(z: number, deltaY: number, ctrl: boolean) {
+  const to = z * Math.exp(-deltaY * (ctrl ? 0.01 : 0.0018))
+  return clampZoom(Math.min(z + 0.1, Math.max(z - 0.1, to)))
+}
+
 /**
  * The risk map (TASKS.md 5.1): the contiguous states on a tilted plane, each state with a value as a column of light
  * (coral at 0.5 and over, teal under). Hover for the state and its label, click to pick it, drag to rotate (pan when
@@ -608,7 +615,7 @@ export function HoloMap({
         return
       }
       e.preventDefault()
-      zoomAt(local(e), Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0018)))
+      zoomAt(local(e), wheelZoom(v.zoom, e.deltaY, e.ctrlKey) / v.zoom)
     }
     const onDown = (e: PointerEvent) => {
       if (live.current.decorative) return
