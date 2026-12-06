@@ -224,6 +224,10 @@ export const MIN_ZOOM = 0.6
 const MAX_ZOOM = 1.5
 const clampZoom = (z: number) => Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, z))
 
+/** The scale on screen as #242 numbered it (the fitted view was 1.2), which the dots' size and the sway were tuned for:
+ * the zoom's label changed, the look at a given scale doesn't. */
+export const lookZoom = (v: { open: number; zoom: number }) => v.open * v.zoom * 1.2
+
 /** The next 10% step up or down; a zoom between steps (a wheel's) snaps to the step on that side. */
 export function stepZoom(z: number, dir: 1 | -1) {
   const t = z * 10
@@ -435,7 +439,7 @@ export function HoloMap({
 
       // the dotted fill
       g.fillStyle = rgba(text, 0.5)
-      const dz = Math.min(1.8, Math.sqrt(v.zoom))
+      const dz = Math.min(1.8, Math.sqrt(lookZoom(v)))
       for (const [u, w] of geo.dots) {
         const q = P(u, w, 0)
         const r = 1.15 * q[2] * dz * f
@@ -542,7 +546,7 @@ export function HoloMap({
         if (v.W < 10 || v.H < 10) return
       }
       if (!drag && !reduce && v.zoom <= HOME_ZOOM + 0.05) v.off *= 0.97 // eases back to its angle; under reduced motion it stays
-      const sway = live.current.autoSway && !reduce ? (SWAY / v.zoom) * Math.sin(((now - t0) / 1000) * 0.35) : 0
+      const sway = live.current.autoSway && !reduce ? (SWAY / lookZoom(v)) * Math.sin(((now - t0) / 1000) * 0.35) : 0
       v.yaw = YAW + v.off + sway
       try {
         draw(now)

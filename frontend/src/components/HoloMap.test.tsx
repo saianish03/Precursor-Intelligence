@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { HoloMap, MIN_ZOOM, OPEN_SCALE, planeBox, stepZoom, wheelZoom } from "./HoloMap"
+import { HoloMap, lookZoom, MIN_ZOOM, OPEN_SCALE, planeBox, stepZoom, wheelZoom } from "./HoloMap"
 
 const states = [
   { state: "TX", value: 0.42, label: "120 of 1,180 homes in the riskiest tenth" },
@@ -69,6 +69,13 @@ describe("the risk map", () => {
     // and the range still holds
     expect(wheelZoom(1.45, -100, true)).toBeCloseTo(1.5)
     expect(wheelZoom(0.65, 100, true)).toBeCloseTo(0.6)
+  })
+
+  it("draws the dots and the sway for the scale on screen, as #242 numbered it, not for the zoom's new label", () => {
+    // the landing's picture at the fitted view was #242's 120%; the Overview's opening 100% was its 190%
+    expect(lookZoom({ open: 1, zoom: 1 })).toBeCloseTo(1.2)
+    expect(lookZoom({ open: OPEN_SCALE, zoom: 1 })).toBeCloseTo(1.9)
+    expect(lookZoom({ open: OPEN_SCALE, zoom: 1.5 })).toBeCloseTo(2.85)
   })
 
   it("opens at 100%", () => {
