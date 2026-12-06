@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { HoloMap } from "./HoloMap"
+import { HoloMap, stepZoom } from "./HoloMap"
 
 const states = [
   { state: "TX", value: 0.42, label: "120 of 1,180 homes in the riskiest tenth" },
@@ -37,6 +37,21 @@ describe("the risk map", () => {
     ])
     await userEvent.click(buttons[1]!)
     expect(onPickState).toHaveBeenCalledWith("TX")
+  })
+
+  it("opens at 120%", () => {
+    render(<HoloMap states={states} />)
+    expect(screen.getByText("120%")).toBeInTheDocument()
+  })
+
+  it("steps the zoom 10% a click, from 70% to 200%, snapping to the step from a wheel's zoom", () => {
+    expect(stepZoom(1.2, 1)).toBeCloseTo(1.3)
+    expect(stepZoom(1.2, -1)).toBeCloseTo(1.1)
+    expect(stepZoom(1.23, 1)).toBeCloseTo(1.3)
+    expect(stepZoom(1.23, -1)).toBeCloseTo(1.2)
+    expect(stepZoom(2, 1)).toBeCloseTo(2)
+    expect(stepZoom(0.7, -1)).toBeCloseTo(0.7)
+    expect(stepZoom(1.9, 1)).toBeCloseTo(2)
   })
 
   it("lists the states as text when nothing can be picked, and labels the zoom buttons", () => {

@@ -15,7 +15,8 @@ type HoloMapProps = {
   selected?: string | null
   autoSway?: boolean
   ctrlZoom?: boolean
-  /** A picture only (the landing's illustration): no tooltip, zoom, drag or state list, and hidden from screen readers. */
+  /** A picture only (the landing's illustration): a state's name on hover, no figures, zoom, drag or state list, and
+   * hidden from screen readers. */
   decorative?: boolean
   className?: string
 }
@@ -178,7 +179,16 @@ function project(v: View, u: number, w: number, y: number): [number, number, num
   return [v.W / 2 + v.panX + x * k, v.H * CY + v.panY - yy * k, k]
 }
 
-const clampZoom = (z: number) => Math.max(0.7, Math.min(5, z))
+// The map opens at 120% and zooms from 70% to 200%; the buttons move 10% a click.
+const HOME_ZOOM = 1.2
+const clampZoom = (z: number) => Math.max(0.7, Math.min(2, z))
+
+/** The next 10% step up or down; a zoom between steps (a wheel's) snaps to the step on that side. */
+export function stepZoom(z: number, dir: 1 | -1) {
+  const t = z * 10
+  const near = Math.abs(t - Math.round(t)) < 1e-6 ? Math.round(t) : t
+  return clampZoom((dir > 0 ? Math.floor(near) + 1 : Math.ceil(near) - 1) / 10)
+}
 
 /**
  * The risk map (TASKS.md 5.1): the contiguous states on a tilted plane, each state with a value as a column of light
@@ -198,7 +208,7 @@ export function HoloMap({
   const canvas = useRef<HTMLCanvasElement>(null)
   const tip = useRef<HTMLDivElement>(null)
   const [geo, setGeo] = useState<Geo | null>(null)
-  const [zoomPct, setZoomPct] = useState(100)
+  const [zoomPct, setZoomPct] = useState(HOME_ZOOM * 100)
   const [hint, setHint] = useState(false)
   const { theme } = useTheme()
 
@@ -247,7 +257,7 @@ export function HoloMap({
     }
     motion?.addEventListener?.("change", onMotion)
 
-    const v: View = { W: 0, H: 0, dpr: 1, yaw: YAW, off: 0, pitch: PITCH, zoom: 1, panX: 0, panY: 0 }
+    const v: View = { W: 0, H: 0, dpr: 1, yaw: YAW, off: 0, pitch: PITCH, zoom: HOME_ZOOM, panX: 0, panY: 0 }
     const t0 = performance.now()
     let hover: string | null = null // a state, from its column or its shape
     let screen = new Map<string, Pt[][]>() // each state's rings on screen, for the hover test
@@ -481,7 +491,7 @@ export function HoloMap({
         size()
         if (v.W < 10 || v.H < 10) return
       }
-      if (!drag && !reduce && v.zoom <= 1.05) v.off *= 0.97 // eases back to its angle; under reduced motion it stays
+      if (!drag && !reduce && v.zoom <= HOME_ZOOM + 0.05) v.off *= 0.97 // eases back to its angle; under reduced motion it stays
       const sway = live.current.autoSway && !reduce ? (0.2 / v.zoom) * Math.sin(((now - t0) / 1000) * 0.35) : 0
       v.yaw = YAW + v.off + sway
       try {
@@ -525,7 +535,7 @@ export function HoloMap({
       v.panX = p[0] - (p[0] - cx) * k - v.W / 2
       v.panY = p[1] - (p[1] - cy) * k - v.H * CY
       v.zoom = z
-      if (v.zoom <= 1.001) {
+      if (v.zoom <= HOME_ZOOM + 0.001) {
         v.panX = 0
         v.panY = 0
       }
@@ -543,7 +553,8 @@ export function HoloMap({
       const b = document.createElement("b")
       b.className = "block text-base text-on-navy"
       b.textContent = stateName(code)
-      el.append(b, d ? d.label : "No figure for this state this month")
+      el.append(b)
+      if (!live.current.decorative) el.append(d ? d.label : "No figure for this state this month")
       el.hidden = false
       // above the pointer, kept inside the box
       const half = el.offsetWidth / 2 + 6
@@ -553,6 +564,7 @@ export function HoloMap({
 
     let hintTimer = 0
     const onWheel = (e: WheelEvent) => {
+      if (live.current.decorative) return // the page scrolls on
       if (live.current.ctrlZoom && !(e.ctrlKey || e.metaKey)) {
         setHint(true)
         window.clearTimeout(hintTimer)
@@ -563,11 +575,12 @@ export function HoloMap({
       zoomAt(local(e), Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0018)))
     }
     const onDown = (e: PointerEvent) => {
+      if (live.current.decorative) return
       const p = local(e)
       ptrs.set(e.pointerId, p)
       drag = p
       moved = false
-      rotate = e.shiftKey || v.zoom <= 1.05
+      rotate = e.shiftKey || v.zoom <= HOME_ZOOM + 0.05
       cv.setPointerCapture?.(e.pointerId)
       if (ptrs.size === 2) {
         const [a, b] = [...ptrs.values()]
@@ -599,8 +612,9 @@ export function HoloMap({
         drag = p
         return
       }
-      hover = columnAt(p) ?? stateAt(p)
-      cv.style.cursor = hover ? "pointer" : v.zoom > 1.05 ? "move" : "grab"
+      hover = live.current.decorative ? stateAt(p) : (columnAt(p) ?? stateAt(p))
+      if (live.current.decorative) cv.style.cursor = "default"
+      else cv.style.cursor = hover ? "pointer" : v.zoom > HOME_ZOOM + 0.05 ? "move" : "grab"
       showTip(hover, p)
     }
     const onUp = (e: PointerEvent) => {
@@ -611,7 +625,7 @@ export function HoloMap({
       drag = null
       if (moved) return
       const code = columnAt(p) ?? stateAt(p)
-      if (code && live.current.byCode.has(code)) live.current.onPickState?.(code)
+      if (code && !live.current.decorative && live.current.byCode.has(code)) live.current.onPickState?.(code)
     }
     const onLeave = () => {
       hover = null
@@ -622,20 +636,20 @@ export function HoloMap({
       pinch = 0
       drag = null
     }
-    const onDbl = (e: MouseEvent) => zoomAt(local(e), 1.8)
+    const onDbl = (e: MouseEvent) => !live.current.decorative && zoomAt(local(e), stepZoom(v.zoom, 1) / v.zoom)
     const zoomButtons = (e: Event) => {
       const z = (e.target as HTMLElement).closest("button")?.dataset.zoom
       if (!z) return
       const c: Pt = [v.W / 2, v.H * CY]
-      if (z === "in") zoomAt(c, 1.4)
-      else if (z === "out") zoomAt(c, 1 / 1.4)
+      if (z === "in") zoomAt(c, stepZoom(v.zoom, 1) / v.zoom)
+      else if (z === "out") zoomAt(c, stepZoom(v.zoom, -1) / v.zoom)
       else {
-        v.zoom = 1
+        v.zoom = HOME_ZOOM
         v.panX = 0
         v.panY = 0
         v.off = 0
         v.pitch = PITCH
-        setZoomPct(100)
+        setZoomPct(HOME_ZOOM * 100)
       }
     }
     const controls = box.querySelector("[data-zoom-controls]")
@@ -668,17 +682,18 @@ export function HoloMap({
   return (
     <div ref={host} className={cn("relative h-[420px] overflow-hidden rounded-panel bg-night", className)}>
       {decorative ? (
-        <canvas ref={canvas} aria-hidden className="pointer-events-none block size-full" />
+        <canvas ref={canvas} aria-hidden className="block size-full" />
       ) : (
         <canvas ref={canvas} role="img" aria-label={label} className="block size-full cursor-grab touch-pan-y" />
       )}
+      <div
+        ref={tip}
+        hidden
+        aria-hidden={decorative || undefined}
+        className="pointer-events-none absolute z-10 -translate-x-1/2 whitespace-nowrap -translate-y-[calc(100%+14px)] rounded-lg border border-accent-teal/35 bg-night/95 px-3 py-2 text-sm text-rail-text shadow-overlay"
+      />
       {!decorative && (
         <>
-          <div
-            ref={tip}
-            hidden
-            className="pointer-events-none absolute z-10 -translate-x-1/2 whitespace-nowrap -translate-y-[calc(100%+14px)] rounded-lg border border-accent-teal/35 bg-night/95 px-3 py-2 text-sm text-rail-text shadow-overlay"
-          />
           <div
             data-zoom-controls
             className="absolute right-3.5 bottom-3.5 z-10 flex flex-col items-center gap-1 rounded-lg border border-accent-teal/25 bg-night/80 p-1 backdrop-blur-sm"
