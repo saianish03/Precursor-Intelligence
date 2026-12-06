@@ -422,7 +422,8 @@ function LandingMap({ onOpen, action }: { onOpen: () => void; action: string }) 
       data-testid="landing-map"
       className="relative mx-auto mt-6 mb-3 flex min-h-[300px] w-full max-w-[1200px] flex-1 flex-col overflow-hidden rounded-panel border border-accent-teal/15"
     >
-      {seen && <HoloMap states={ILLUSTRATION} decorative autoSway className="h-auto min-h-[300px] flex-1" />}
+      {/* mounted from the start, so the page never jumps when it appears; the columns rise once the section is seen */}
+      <HoloMap states={seen ? ILLUSTRATION : []} decorative autoSway className="h-auto min-h-[300px] flex-1" />
       <span className="absolute top-4 left-4 rounded border border-on-navy/15 px-2 py-1 font-mono text-[0.6875rem] tracking-[0.14em] text-on-navy/60 uppercase">
         Illustration
       </span>
