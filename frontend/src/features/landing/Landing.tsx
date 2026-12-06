@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type 
 import type { Schemas } from "@/api/client"
 import { usePublicSummary } from "@/api/queries"
 import { LogoMark } from "@/app/Wordmark"
-import { HoloMap } from "@/components/HoloMap"
+import { HoloMap, type StateValue } from "@/components/HoloMap"
 import { CountUp, Gap } from "@/components/ui"
 import { cn, fmtInt, fmtMonth } from "@/lib/format"
 import { Intro } from "./Intro"
@@ -133,7 +133,7 @@ export function Landing({
           className={cn(part, "flex flex-col border-b border-accent-teal/12 pt-[72px] text-center")}
         >
           <div className={wrap}>
-            <Eyebrow>{month ? `Live · ${month} scores` : "Risk map"}</Eyebrow>
+            <p className={kicker}>Risk map</p>
             <h2
               id="l-map-title"
               className="mx-auto mt-4 max-w-[820px] text-[clamp(1.75rem,3.4vw,2.875rem)] leading-[1.08] font-bold tracking-[-0.026em]"
@@ -270,14 +270,14 @@ function Hero({
       <div
         className={cn(
           wrap,
-          "grid items-center gap-9 py-14 min-[1100px]:grid-cols-[minmax(0,1fr)_minmax(0,1.12fr)] min-[1100px]:gap-14",
+          "grid items-center gap-9 py-14 min-[1100px]:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] min-[1100px]:gap-20",
         )}
       >
         <div>
           <Eyebrow>For long-term-care liability insurers</Eyebrow>
           <h1
             id="l-hero-title"
-            className="mt-4 text-[clamp(1.875rem,3.4vw,3.875rem)] leading-[1.04] font-extrabold tracking-[-0.03em] text-on-navy min-[520px]:whitespace-nowrap"
+            className="mt-4 text-[clamp(1.875rem,3.4vw,3rem)] leading-[1.04] font-extrabold tracking-[-0.03em] text-on-navy min-[520px]:whitespace-nowrap"
           >
             Every nursing home.{" "}
             <br />
@@ -401,18 +401,35 @@ function figuresOf(s: Summary, pct: (n: number) => string) {
 }
 
 /**
- * The risk map. Signed out it has no columns: the public summary has no per-state figures (TASKS.md, Known gaps).
- * A click anywhere on it opens sign-in; the button is the way in for the keyboard (its click bubbles to the frame).
+ * What the risk map looks like: made-up columns on the app's own map, not data (each one's height is invented, and the
+ * "Illustration" tag says so). It is drawn once the section is in view, so the columns rise as the reader arrives; under
+ * reduced motion they stand at their heights. Nothing on it is clickable but the button.
  */
+const ILLUSTRATION: StateValue[] = (
+  [
+    ["IL", 0.82], ["LA", 0.7], ["MO", 0.58], ["OK", 0.52], ["AR", 0.46], ["TX", 0.44], ["GA", 0.4], ["KY", 0.36],
+    ["OH", 0.34], ["IN", 0.32], ["CA", 0.3], ["PA", 0.28], ["FL", 0.26], ["TN", 0.25], ["MI", 0.22], ["NY", 0.2],
+    ["NC", 0.19], ["WI", 0.17], ["KS", 0.15], ["VA", 0.14], ["AZ", 0.12], ["MN", 0.11], ["WA", 0.09], ["CO", 0.08],
+  ] as const
+).map(([state, value]) => ({ state, value, label: "" }))
+
 function LandingMap({ onOpen, action }: { onOpen: () => void; action: string }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const seen = useSeen(ref)
   return (
     <div
-      onClick={onOpen}
-      className="relative mx-auto mt-6 mb-3 flex min-h-[300px] w-full max-w-[1200px] flex-1 cursor-pointer flex-col overflow-hidden rounded-panel border border-accent-teal/15"
+      ref={ref}
+      data-testid="landing-map"
+      className="relative mx-auto mt-6 mb-3 flex min-h-[300px] w-full max-w-[1200px] flex-1 flex-col overflow-hidden rounded-panel border border-accent-teal/15"
     >
-      <HoloMap states={[]} ctrlZoom autoSway className="h-auto min-h-[300px] flex-1" />
+      {/* mounted from the start, so the page never jumps when it appears; the columns rise once the section is seen */}
+      <HoloMap states={seen ? ILLUSTRATION : []} decorative autoSway className="h-auto min-h-[300px] flex-1" />
+      <span className="absolute top-4 left-4 rounded border border-on-navy/15 px-2 py-1 font-mono text-[0.6875rem] tracking-[0.14em] text-on-navy/60 uppercase">
+        Illustration
+      </span>
       <button
         type="button"
+        onClick={onOpen}
         aria-label={`Risk map: ${action.toLowerCase()}`}
         className="absolute bottom-5 left-1/2 -translate-x-1/2 rounded-full border border-on-navy/25 bg-night/80 px-4 py-2 text-sm font-semibold whitespace-nowrap text-on-navy backdrop-blur-sm hover:border-on-navy/60"
       >

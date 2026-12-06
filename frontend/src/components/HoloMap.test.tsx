@@ -48,4 +48,12 @@ describe("the risk map", () => {
       "Reset view",
     ])
   })
+
+  it("is a picture only when decorative: hidden, with no names, tooltip or controls", () => {
+    const { container } = render(<HoloMap states={states} decorative />)
+    expect(container.querySelector("canvas")).toHaveAttribute("aria-hidden", "true")
+    expect(screen.queryByRole("img")).not.toBeInTheDocument()
+    expect(screen.queryAllByRole("button")).toHaveLength(0)
+    expect(container.textContent).toBe("")
+  })
 })
