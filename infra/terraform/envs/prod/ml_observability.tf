@@ -88,6 +88,8 @@ resource "google_monitoring_alert_policy" "ml_drift_flagged" {
   }
 
   documentation {
+    # The default subject ends "on <resource>", which a query that aggregates its series can't fill ("__missing__").
+    subject   = "[Precursor ML] Drift or decay flagged: a run's monitor asks for a re-tune"
     mime_type = "text/markdown"
     content   = <<-EOT
       A cms_nh_ml run's monitor raised a flag that requests a re-tune (docs/ML_PIPELINE_SPEC.md §12):
@@ -124,6 +126,7 @@ resource "google_monitoring_alert_policy" "ml_retraining_triggered" {
   }
 
   documentation {
+    subject   = "[Precursor ML] Retraining triggered: a cms_nh_ml run is training a model"
     mime_type = "text/markdown"
     content   = <<-EOT
       A cms_nh_ml run is training a model (the metric's `path` label says which):

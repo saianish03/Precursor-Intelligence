@@ -78,6 +78,9 @@ def test_both_alerts_notify_the_team() -> None:
     assert {name for name, _ in policies} == {"ml_drift_flagged", "ml_retraining_triggered"}
     for name, body in policies:
         assert "notification_channels = var.alert_notification_channels" in body, name
+        # its own subject line: the default one ends "on __missing__" for an aggregated PromQL query
+        subject = _one(r'subject\s*=\s*"([^"]+)"', body)
+        assert subject.startswith("[Precursor ML] ") and len(subject.encode()) <= 255, name
 
 
 def test_every_query_names_the_resource_type_metrics_py_writes() -> None:
