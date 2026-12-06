@@ -182,6 +182,9 @@ The signed-in app is a bright white desk: white panels on a warm off-white groun
 badges and the numbers that matter, and gentle motion when a page opens. What an agent wrote sits apart in an
 electric-blue panel, so the reader always knows which words are the AI's and which are the records'. The signed-out
 pages (landing and sign-in) are navy from top to bottom. A switch in the top bar turns the app neutral charcoal.
+The landing has its own switch: a visitor who picks light gets the landing on the app's ground and paper, in navy
+type with the app's text-safe accents, and the risk map's band stays navy; the choice is saved and the app follows
+it. With nothing saved the landing is navy (`.landing-light` and `.landing-dark`, `styles/index.css`).
 
 The approved look is the prototype at `docs/ui-redesign/prototype.html`; `docs/ui-redesign/TASKS.md` says who builds
 which part. Where this file and the prototype differ, this file is the rule and the prototype the picture.

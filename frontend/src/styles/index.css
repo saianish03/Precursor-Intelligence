@@ -11,6 +11,8 @@
  * never a raw colour, and dark mode follows by itself.
  */
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+/* The landing's light version (features/landing/Landing.tsx), for a class that needs its own value there */
+@custom-variant landing-light (&:where(.landing-light, .landing-light *));
 
 @theme {
   --font-sans: "Public Sans Variable", "Public Sans", system-ui, sans-serif;
@@ -425,14 +427,39 @@
 }
 
 /*
- * The signed-out landing (features/landing/Landing.tsx): navy in both themes, so it uses brand, night, night-2 and
- * on-navy. Its motion: the opening mark drawing in, the pipeline's sweep, the closing words rising in, and the page
+ * The signed-out landing (features/landing/Landing.tsx): navy unless the visitor chose light, so it uses brand, night,
+ * night-2, on-navy and the accents, and its light version re-points those on its root. Its motion: the opening mark drawing in, the pipeline's sweep, the closing words rising in, and the page
  * snapping part by part. Each stops under reduced motion.
  */
 @layer components {
   html.landing-on,
   html.landing-on body {
     background: var(--color-night);
+  }
+  html.landing-on.landing-light-page,
+  html.landing-on.landing-light-page body {
+    background: var(--color-ground);
+  }
+  /* The light version: on the landing's root, not <html>, because the map's canvas reads <html> (HoloMap.tsx) and
+     keeps the night palette. The accents become the app's text-safe ones (5.1:1 or more on paper). */
+  .landing-light {
+    --color-night: var(--color-ground);
+    --color-night-2: var(--color-paper);
+    --color-on-navy: var(--color-navy);
+    --color-brand: var(--color-paper);
+    --color-accent-teal: var(--color-link);
+    --color-accent-coral: var(--color-risk);
+    --color-accent-amber: var(--color-attn);
+  }
+  /* the risk map's band stays navy in the light version: the @theme values back */
+  .landing-light .landing-dark {
+    --color-night: #08142a;
+    --color-night-2: #0d1f3d;
+    --color-on-navy: #ffffff;
+    --color-brand: #14284b;
+    --color-accent-teal: #14b8a6;
+    --color-accent-coral: #ff6b4a;
+    --color-accent-amber: #f5a524;
   }
   /* part by part on a wide, tall screen; free scrolling on small screens and under reduced motion. Below 800px tall
      the first part (hero and figures) doesn't fit a screen and its foot was cut off. The same condition is in

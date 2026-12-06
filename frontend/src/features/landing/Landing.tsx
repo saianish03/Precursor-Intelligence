@@ -1,4 +1,4 @@
-import { ArrowRight, Building2, Check, Clock, Database, Globe, Scale, type LucideIcon } from "lucide-react"
+import { ArrowRight, Building2, Check, Clock, Database, Globe, Moon, Scale, Sun, type LucideIcon } from "lucide-react"
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react"
 import type { Schemas } from "@/api/client"
 import { usePublicSummary } from "@/api/queries"
@@ -6,6 +6,7 @@ import { LogoMark } from "@/app/Wordmark"
 import { HoloMap, type StateValue } from "@/components/HoloMap"
 import { CountUp, Gap } from "@/components/ui"
 import { cn, fmtInt, fmtMonth } from "@/lib/format"
+import { setTheme, THEME_KEY } from "@/lib/theme"
 import { Intro } from "./Intro"
 import { prefersReducedMotion, useSeen } from "./motion"
 import { Street } from "./Street"
@@ -47,8 +48,17 @@ const shortMonth = (iso: string) =>
     year: "numeric",
   })
 
+/** Light only for a visitor who chose it: the app defaults to light, but the landing's own look is navy. */
+function savedLight() {
+  try {
+    return localStorage.getItem(THEME_KEY) === "light"
+  } catch {
+    return false // storage blocked: navy
+  }
+}
+
 /**
- * The signed-out landing, navy in both themes: the opening animation, then the parts in order (the hero and its four
+ * The signed-out landing, navy unless the visitor chose light (its switch saves the choice, which the app follows): the opening animation, then the parts in order (the hero and its four
  * figures, the risk map, how it works, what we predict, inside the app, the close), with an auto-tour. Every figure is
  * from the open public summary, totals only: no facility, chain or CCN. Without the summary the page still pitches
  * and signs in. `onSignIn` is every "Sign in" and "Request access"; `intro` plays the opening (left out under reduced
@@ -72,6 +82,7 @@ export function Landing({
   // condition): elsewhere its bar would sit over the content and it would scroll a phone's page by itself
   const [tour] = useState(() => !reduced && (window.matchMedia?.("(min-width: 1100px) and (min-height: 800px)").matches ?? false))
   const [opening, setOpening] = useState(() => intro && !reduced)
+  const [light, setLight] = useState(savedLight)
   const month = s ? fmtMonth(s.data_as_of.score_month) : null
 
   // the whole page is navy, overscroll included, and snaps part by part while the landing is shown
@@ -79,6 +90,14 @@ export function Landing({
     document.documentElement.classList.add("landing-on")
     return () => document.documentElement.classList.remove("landing-on")
   }, [])
+  useEffect(() => {
+    document.documentElement.classList.toggle("landing-light-page", light)
+    return () => document.documentElement.classList.remove("landing-light-page")
+  }, [light])
+  const switchLook = () => {
+    setTheme(light ? "dark" : "light")
+    setLight(!light)
+  }
 
   const jump = (id: string) => (e: MouseEvent) => {
     e.preventDefault()
@@ -86,9 +105,9 @@ export function Landing({
   }
 
   return (
-    <div className="min-h-dvh bg-night text-on-navy">
+    <div className={cn("min-h-dvh bg-night text-on-navy", light && "landing-light")}>
       {opening && <Intro onClose={() => setOpening(false)} />}
-      <header className="sticky top-0 z-30 border-b border-accent-teal/12 bg-night/85 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-accent-teal/12 bg-night/85 backdrop-blur-md landing-light:bg-night/95">
         <div className={cn(wrap, "flex h-16 items-center justify-between gap-4")}>
           <a href="#l-top" onClick={jump("l-top")} className="flex items-center gap-[11px] text-base tracking-[-0.015em] sm:text-lg">
             <LogoMark accent />
@@ -97,7 +116,7 @@ export function Landing({
               <span className="max-[359px]:hidden"> Intelligence</span>
             </span>
           </a>
-          <nav aria-label="Website" className="flex items-center gap-6 text-[0.90625rem]">
+          <nav aria-label="Website" className="flex items-center gap-3 text-[0.90625rem] sm:gap-6">
             {[
               ["l-how", "How it works"],
               ["l-predict", "What we predict"],
@@ -107,6 +126,7 @@ export function Landing({
                 {label}
               </a>
             ))}
+            <LookSwitch light={light} onSwitch={switchLook} />
             <button
               type="button"
               onClick={onSignIn}
@@ -130,7 +150,7 @@ export function Landing({
         <section
           id="l-map"
           aria-labelledby="l-map-title"
-          className={cn(part, "flex flex-col border-b border-accent-teal/12 pt-[72px] text-center")}
+          className={cn(part, "landing-dark flex flex-col border-b border-accent-teal/12 bg-night pt-[72px] text-center text-on-navy")}
         >
           <div className={wrap}>
             <p className={kicker}>Risk map</p>
@@ -224,7 +244,7 @@ export function Landing({
         <div id="l-close" className={cn(part, "flex flex-col justify-between bg-night-2")}>
           <Close onSignIn={onSignIn} label={cta.close} />
           <footer className="border-t border-accent-teal/12">
-            <div className={cn(wrap, "flex flex-wrap justify-between gap-4 pt-6 pb-[34px] text-[0.78125rem] text-on-navy/55")}>
+            <div className={cn(wrap, "flex flex-wrap justify-between gap-4 pt-6 pb-[34px] text-[0.78125rem] text-on-navy/55 landing-light:text-on-navy/75")}>
               <span>
                 <span className="font-bold text-on-navy">Precursor</span> Intelligence
               </span>
@@ -235,6 +255,24 @@ export function Landing({
       </main>
       {tour && <Tour start={!opening} />}
     </div>
+  )
+}
+
+/** Light or navy, as the app's own switch (Shell.tsx ThemeSwitch): pressed when navy, the dark look. */
+function LookSwitch({ light, onSwitch }: { light: boolean; onSwitch: () => void }) {
+  const icon = "absolute size-[17px] transition-[transform,opacity] duration-450 ease-[cubic-bezier(.2,.8,.2,1)] motion-reduce:transition-none"
+  return (
+    <button
+      type="button"
+      onClick={onSwitch}
+      aria-pressed={!light}
+      title={light ? "Switch to dark mode" : "Switch to light mode"}
+      className="relative grid size-[34px] shrink-0 place-items-center overflow-hidden rounded-full border border-on-navy/30 text-on-navy hover:border-on-navy/60"
+    >
+      <span className="sr-only">Dark mode</span>
+      <Moon aria-hidden className={cn(icon, !light && "-translate-y-6 rotate-90 opacity-0")} />
+      <Sun aria-hidden className={cn(icon, "text-accent-amber", light && "translate-y-6 -rotate-90 opacity-0")} />
+    </button>
   )
 }
 
@@ -316,7 +354,7 @@ function Hero({
               Explore the risk map
             </a>
           </div>
-          <p className="mt-5 font-mono text-xs text-on-navy/55">
+          <p className="mt-5 font-mono text-xs text-on-navy/55 landing-light:text-on-navy/75">
             {s && month ? (
               `${month} scores · model v${s.data_as_of.model_version} · public CMS data`
             ) : loading ? (
@@ -524,7 +562,7 @@ function SeverityGrid() {
                       ? "border-accent-coral bg-accent-coral text-night"
                       : on && kind === "ah"
                         ? "border-accent-coral/50 bg-accent-coral/28 text-on-navy"
-                        : "border-accent-teal/8 bg-on-navy/5 text-on-navy/35",
+                        : "border-accent-teal/8 bg-on-navy/5 text-on-navy/35 landing-light:text-on-navy/55",
                   )}
                 >
                   {l}

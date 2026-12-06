@@ -144,4 +144,45 @@ describe("Landing", () => {
     await user.click(screen.getByRole("button", { name: "Sign in" }))
     expect(onSignIn).toHaveBeenCalledTimes(2)
   }, 10_000)
+
+  describe("light or navy", () => {
+    afterEach(() => {
+      localStorage.clear()
+      document.documentElement.dataset.theme = "light"
+    })
+    // the landing's root: the element around its header
+    const root = () => screen.getByRole("banner").parentElement!
+
+    it("stays navy until the visitor switches, then turns light and saves the choice for the app", async () => {
+      const { user } = renderLanding()
+      const toggle = screen.getByRole("button", { name: "Dark mode" })
+      expect(toggle).toHaveAttribute("aria-pressed", "true")
+      expect(root()).not.toHaveClass("landing-light")
+
+      await user.click(toggle)
+      expect(root()).toHaveClass("landing-light")
+      expect(document.documentElement).toHaveClass("landing-light-page")
+      expect(toggle).toHaveAttribute("aria-pressed", "false")
+      expect(localStorage.getItem("precursor-theme")).toBe("light")
+
+      await user.click(toggle)
+      expect(root()).not.toHaveClass("landing-light")
+      expect(document.documentElement).not.toHaveClass("landing-light-page")
+      expect(localStorage.getItem("precursor-theme")).toBe("dark")
+      expect(document.documentElement.dataset.theme).toBe("dark")
+    })
+
+    it("opens light for a visitor who chose light before", () => {
+      localStorage.setItem("precursor-theme", "light")
+      renderLanding()
+      expect(root()).toHaveClass("landing-light")
+      expect(screen.getByRole("button", { name: "Dark mode" })).toHaveAttribute("aria-pressed", "false")
+    })
+
+    it("keeps the risk map's band navy in the light version", () => {
+      localStorage.setItem("precursor-theme", "light")
+      renderLanding()
+      expect(screen.getByRole("region", { name: "Where risk sits, state by state." })).toHaveClass("landing-dark")
+    })
+  })
 })
