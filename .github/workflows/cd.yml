@@ -210,3 +210,19 @@ jobs:
             fi
             echo "\`$dst\` = \`$want\`" >> "$GITHUB_STEP_SUMMARY"
           done
+
+  # dev's merges go live by themselves through deploy-api.yml: a revision with no traffic, its smoke test, then the
+  # traffic. Only while the repository variable API_AUTO_DEPLOY is 'true': `gh variable set API_AUTO_DEPLOY --body
+  # false` freezes deploys without a PR (e.g. before a demo), and they're then deployed by hand. main and a dispatch of
+  # CD never deploy here.
+  deploy-api:
+    name: deploy the API (dev)
+    needs: push-images
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && vars.API_AUTO_DEPLOY == 'true'
+    permissions:
+      contents: read
+      actions: read
+      id-token: write # a called workflow gets no more than its caller grants
+    uses: ./.github/workflows/deploy-api.yml
+    with:
+      sha: ${{ github.sha }}
