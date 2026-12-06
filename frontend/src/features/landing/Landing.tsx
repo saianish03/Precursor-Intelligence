@@ -6,7 +6,7 @@ import { LogoMark } from "@/app/Wordmark"
 import { HoloMap, type StateValue } from "@/components/HoloMap"
 import { CountUp, Gap } from "@/components/ui"
 import { cn, fmtInt, fmtMonth } from "@/lib/format"
-import { setTheme, THEME_KEY } from "@/lib/theme"
+import { setTheme } from "@/lib/theme"
 import { Intro } from "./Intro"
 import { prefersReducedMotion, useSeen } from "./motion"
 import { Street } from "./Street"
@@ -48,17 +48,28 @@ const shortMonth = (iso: string) =>
     year: "numeric",
   })
 
-/** Light only for a visitor who chose it: the app defaults to light, but the landing's own look is navy. */
+/** The landing's own look, kept apart from the app's theme: the app's switch never turns the landing light. */
+const LOOK_KEY = "precursor-landing"
+
 function savedLight() {
   try {
-    return localStorage.getItem(THEME_KEY) === "light"
+    return localStorage.getItem(LOOK_KEY) === "light"
   } catch {
     return false // storage blocked: navy
   }
 }
 
+function saveLight(light: boolean) {
+  try {
+    if (light) localStorage.setItem(LOOK_KEY, "light")
+    else localStorage.removeItem(LOOK_KEY)
+  } catch {
+    // storage blocked: the look holds until the page closes
+  }
+}
+
 /**
- * The signed-out landing, navy unless the visitor chose light (its switch saves the choice, which the app follows): the opening animation, then the parts in order (the hero and its four
+ * The signed-out landing, navy unless the visitor chose light on it (the app then opens light too): the opening animation, then the parts in order (the hero and its four
  * figures, the risk map, how it works, what we predict, inside the app, the close), with an auto-tour. Every figure is
  * from the open public summary, totals only: no facility, chain or CCN. Without the summary the page still pitches
  * and signs in. `onSignIn` is every "Sign in" and "Request access"; `intro` plays the opening (left out under reduced
@@ -94,8 +105,10 @@ export function Landing({
     document.documentElement.classList.toggle("landing-light-page", light)
     return () => document.documentElement.classList.remove("landing-light-page")
   }, [light])
+  // light carries into the app; navy is the landing's own look and leaves the app's theme as it was
   const switchLook = () => {
-    setTheme(light ? "dark" : "light")
+    saveLight(!light)
+    if (!light) setTheme("light")
     setLight(!light)
   }
 
@@ -113,7 +126,7 @@ export function Landing({
             <LogoMark accent />
             <span className="whitespace-nowrap">
               <span className="font-extrabold">Precursor</span>
-              <span className="max-[359px]:hidden"> Intelligence</span>
+              <span className="max-[389px]:hidden"> Intelligence</span>
             </span>
           </a>
           <nav aria-label="Website" className="flex items-center gap-3 text-[0.90625rem] sm:gap-6">
