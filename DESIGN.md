@@ -181,7 +181,7 @@ components:
 The signed-in app is a bright white desk: white panels on a warm off-white ground, crisp colour in thin lines, pills,
 badges and the numbers that matter, and gentle motion when a page opens. What an agent wrote sits apart in an
 electric-blue panel, so the reader always knows which words are the AI's and which are the records'. The signed-out
-pages (landing and sign-in) are navy from top to bottom. A switch in the top bar turns the app neutral charcoal.
+pages (landing and sign-in) are navy from top to bottom. A switch in the top bar turns the app navy.
 The landing has its own switch: a visitor who picks light gets the landing on the app's ground and paper, in navy
 type with the app's text-safe accents, and the risk map's band stays navy; the choice is saved and the app follows
 it. With nothing saved the landing is navy (`.landing-light` and `.landing-dark`, `styles/index.css`).
@@ -259,18 +259,20 @@ cards, the landing's figures. Nothing moves when the data arrives.
 
 ## Dark mode
 
-`<html data-theme="dark">` switches every token to neutral charcoal: ground `#0f1113`, paper `#171a1e`, ink
-`#e8eaed`, muted `#a0a6ae`, the rail `#121417`. Teal, risk, lowers and attention move a step lighter so they still
+`<html data-theme="dark">` switches every token to navy: ground `#0a1424`, paper `#111e33`, ink `#e7ecf3`, muted
+`#a3afc0`, and the rail keeps the brand navy `#14284b`, as in light mode. Teal, risk, lowers and attention move a step lighter so they still
 read; the accents stay. The AI panel, brand and night do not change. The choice is saved in the browser under
 `precursor-theme` (`frontend/src/lib/theme.ts`), and an inline script in `index.html` applies it before the page
 draws. Dark mode is screen only: a page printed from it prints light. Tailwind's `dark:` prefix exists for the rare
 case a token can't cover.
 
-In dark mode navy is the rail's charcoal, `#121417`, one step from paper (1.06:1). So nothing that must be seen against
-the page uses navy: a bar, a dot or a selected pager button uses ink, and a floating box (a toast, a chart tooltip)
-uses night, which stays dark navy in both themes.
+In dark mode navy is close to the page and the panels (`#14284b` on paper `#111e33`). So nothing that must be seen
+against the page uses navy: a bar, a dot or a selected pager button uses ink, and a floating box (a toast, a chart
+tooltip) uses night with a faint on-navy ring, as the ring is what sets it apart from a navy page.
 
-An all-blue "Midnight" theme was tried and rejected: dark is charcoal, and blue stays the AI's colour.
+Dark mode was neutral charcoal until 2026-12-06, after an all-blue "Midnight" theme had been tried and rejected so
+blue would stay the AI's colour. It is navy now (the product owner's call before the demo). The AI panel stays apart
+by its own brighter blue gradient and glowing edge, not by the page being grey.
 
 ## Typography
 

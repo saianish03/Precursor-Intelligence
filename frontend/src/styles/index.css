@@ -7,7 +7,7 @@
 /*
  * A white app with crisp colour (DESIGN.md): teal, coral and amber live in lines, pills, badges and numbers, never in
  * glows or washes behind content. What an agent wrote sits in a blue panel (.ai-panel, components/AiPanel.tsx).
- * Dark mode is neutral charcoal, set by <html data-theme="dark"> (lib/theme.ts). Use the tokens as Tailwind classes,
+ * Dark mode is navy, set by <html data-theme="dark"> (lib/theme.ts). Use the tokens as Tailwind classes,
  * never a raw colour, and dark mode follows by itself.
  */
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
@@ -167,20 +167,20 @@
     accent-color: var(--color-link);
     scrollbar-color: var(--color-rule) transparent;
   }
-  /* Dark: neutral charcoal; the accents a step lighter where they carry text; brand, night and the AI panel unchanged.
+  /* Dark: navy; the accents a step lighter where they carry text; brand, night and the AI panel unchanged.
      Screen only: a page printed from dark mode prints light. */
   @media screen {
     html[data-theme="dark"] {
       color-scheme: dark;
-      --color-navy: #121417;
-      --color-navy-2: #1d2126;
-      --color-rail-text: #c4c9cf;
-      --color-ground: #0f1113;
-      --color-paper: #171a1e;
-      --color-ink: #e8eaed;
-      --color-muted: #a0a6ae;
-      --color-rule: #353a42;
-      --color-rule-soft: #262a30;
+      --color-navy: #14284b;
+      --color-navy-2: #1f3a68;
+      --color-rail-text: #d3dceb;
+      --color-ground: #0a1424;
+      --color-paper: #111e33;
+      --color-ink: #e7ecf3;
+      --color-muted: #a3afc0;
+      --color-rule: #2b3b56;
+      --color-rule-soft: #1c2b44;
       --color-link: #2dd4bf;
       --color-link-tint: rgb(45 212 191 / 0.14);
       --color-risk: #ff7a66;
@@ -190,15 +190,15 @@
       --color-attn-tint: rgb(240 180 90 / 0.14);
       --color-mark: #4a3d12;
       --color-mark-edge: #f6c453;
-      --color-sev-low: #2a2e34;
-      --color-survey: #8d939c;
+      --color-sev-low: #22324c;
+      --color-survey: #8b98ad;
       --color-sev-ij: #ff6b4a;
       --color-sev-harm: #bd3f35; /* told from sev-ij #ff6b4a: dE 16.3 normal vision, 15.5 colour-blind; 3:1 on paper */
       --color-sev-mid: #e0a050;
       --color-sev-min: #6f9fd8;
       --color-accent-teal: #2dd4bf;
       --color-accent-teal-2: #5eead4;
-    --color-on-accent: #0f1113;
+      --color-on-accent: #0a1424;
       --shadow-panel:
         inset 0 1px 0 rgb(255 255 255 / 0.03), 0 10px 28px rgb(0 0 0 / 0.35);
       --shadow-overlay: 0 6px 24px -6px rgb(0 0 0 / 0.6);

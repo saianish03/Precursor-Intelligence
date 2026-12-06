@@ -25,6 +25,17 @@ describe("the street picture", () => {
     expect(screen.getByText("48.0%")).toBeInTheDocument()
   })
 
+  it("centres the care center's sign on its building, under its badge", () => {
+    reduceMotion(true)
+    const { container } = render(<Street scoreMonth="2026-11-01" />)
+    const care = container.querySelector("[data-testid=care-sign]")!
+    expect(care).toHaveTextContent("CARECENTER")
+    // the roof's peak and the badge sit at x 210: the sign and its two lines do too
+    expect(care.querySelector("rect")).toHaveAttribute("x", "192")
+    expect(care.querySelector("rect")).toHaveAttribute("width", "36")
+    for (const t of care.querySelectorAll("text")) expect(t).toHaveAttribute("x", "210")
+  })
+
   it("names the months in words without a score month", () => {
     reduceMotion(true)
     render(<Street />)

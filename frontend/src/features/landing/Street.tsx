@@ -133,14 +133,25 @@ export function Street({ scoreMonth }: { scoreMonth?: string }) {
             <Win key={`${x}a`} x={x} y={214} w={18} h={18} />,
             <Win key={`${x}b`} x={x} y={252} w={18} h={18} />,
           ])}
-          <Door x={185} y={214} w={40} h={18} />
-          <text x="205" y="221.5" textAnchor="middle" className="fill-on-navy text-[6.4px] font-bold">
-            CARE
-          </text>
-          <text x="205" y="229" textAnchor="middle" className="fill-on-navy text-[6.4px] font-bold">
-            CENTER
-          </text>
-          <Door x={197} y={256} w={16} h={44} />
+          {/* the sign fills the gap between the window pairs (190 to 230), centred under the badge at x 210 */}
+          <g data-testid="care-sign">
+            <Door x={192} y={212} w={36} h={22} />
+            {[
+              ["CARE", 221.4],
+              ["CENTER", 230.2],
+            ].map(([word, y]) => (
+              <text
+                key={word}
+                x="210"
+                y={y}
+                textAnchor="middle"
+                className="fill-on-navy text-[7.2px] font-bold tracking-[0.04em] landing-light:fill-night"
+              >
+                {word}
+              </text>
+            ))}
+          </g>
+          <Door x={202} y={256} w={16} h={44} />
         </Home>
         <Home b={band(painted[2]!)}>
           <Wall x={300} y={245} w={95} h={55} />
