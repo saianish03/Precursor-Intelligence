@@ -154,7 +154,7 @@ function RailStatus() {
 function TopBar() {
   const session = useSession()
   return (
-    <header className="relative z-20 flex flex-wrap items-center gap-x-5 gap-y-2.5 bg-paper/82 px-4 py-2.5 text-sm text-muted backdrop-blur-md md:sticky md:top-0 md:px-7 print:static print:px-0">
+    <header className="relative z-20 flex flex-wrap items-center gap-x-5 gap-y-2.5 bg-paper/82 px-4 py-2.5 text-sm text-muted backdrop-blur-md md:px-7 print:static print:px-0">
       <Freshness />
       <span className="ml-auto flex w-full items-center gap-3 sm:w-auto print:hidden">
         <FacilitySearch />

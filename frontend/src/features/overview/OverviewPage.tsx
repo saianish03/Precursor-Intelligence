@@ -165,7 +165,11 @@ function RiskOverview({ states, s, loading }: { states: StateRow[]; s?: Schemas[
     .sort((a, b) => share(b) - share(a))
     .slice(0, 5)
   return (
-    <section aria-label="Risk overview" className="animate-rise overflow-hidden rounded-panel bg-night text-rail-text shadow-panel">
+    <section
+      aria-label="Risk overview"
+      // night is a step from the navy dark page, so a faint ring frames the panel there
+      className="animate-rise overflow-hidden rounded-panel bg-night text-rail-text shadow-panel dark:ring-1 dark:ring-on-navy/15"
+    >
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-on-navy/10 px-5 py-3.5">
         <h2 className="text-base font-bold text-on-navy">Risk overview</h2>
         {s && (

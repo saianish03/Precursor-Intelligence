@@ -120,15 +120,15 @@ opacity like `bg-risk/20`.
 
 | Token | Light | Dark | What it is for |
 |---|---|---|---|
-| `ground` | `#f7f7f5` | `#0f1113` | page background behind the panels |
-| `paper` | `#ffffff` | `#171a1e` | panels, cards, inputs, table backgrounds |
-| `ink` | `#14181f` | `#e8eaed` | body text, headings |
-| `muted` | `#59606b` | `#a0a6ae` | notes, captions, table heads, second lines |
-| `rule` | `#dcdcd8` | `#353a42` | control borders, panel borders |
-| `rule-soft` | `#ececea` | `#262a30` | row lines, bar tracks, skeletons |
-| `navy` | `#14284b` | `#121417` | the rail background |
-| `navy-2` | `#1f3a68` | `#1d2126` | rail item hover and active fill |
-| `rail-text` | `#d3dceb` | `#c4c9cf` | rail item text |
+| `ground` | `#f7f7f5` | `#0a1424` | page background behind the panels |
+| `paper` | `#ffffff` | `#111e33` | panels, cards, inputs, table backgrounds |
+| `ink` | `#14181f` | `#e7ecf3` | body text, headings |
+| `muted` | `#59606b` | `#a3afc0` | notes, captions, table heads, second lines |
+| `rule` | `#dcdcd8` | `#2b3b56` | control borders, panel borders |
+| `rule-soft` | `#ececea` | `#1c2b44` | row lines, bar tracks, skeletons |
+| `navy` | `#14284b` | `#14284b` | the rail background |
+| `navy-2` | `#1f3a68` | `#1f3a68` | rail item hover and active fill |
+| `rail-text` | `#d3dceb` | `#d3dceb` | rail item text |
 | `on-navy` | `#ffffff` | `#ffffff` | any text or icon on `navy`, `brand` or `night` (never use `text-paper` for this: paper turns dark in dark mode) |
 | `brand` | `#14284b` | `#14284b` | signed-out pages: masthead, sign-in panel |
 | `night`, `night-2` | `#08142a`, `#0d1f3d` | same | signed-out pages' dark sections, the Overview "Risk overview" panel |
@@ -139,8 +139,8 @@ opacity like `bg-risk/20`.
 | `lowers` | `#22a06b` | `#6fcf97` | bars for features that lower risk |
 | `attn`, `attn-tint` | `#965700`, `#fbefd6` | `#f0b45a`, amber at 14% | warning pills: "Gold data not verified", "Differs from the training data" |
 | `mark`, `mark-edge` | `#fff4c2`, `#c99a00` | `#4a3d12`, `#f6c453` | a marked record (the evidence chips' highlight) |
-| `sev-low` | `#e9e9e6` | `#2a2e34` | A to F severity badge background |
-| `survey` | `#6b717b` | `#8d939c` | grey marks that must stay visible (3:1) |
+| `sev-low` | `#e9e9e6` | `#22324c` | A to F severity badge background |
+| `survey` | `#6b717b` | `#8b98ad` | grey marks that must stay visible (3:1) |
 | `sev-ij` | `#e2412b` | `#ff6b4a` | citation dots and keys: immediate jeopardy, J to L |
 | `sev-harm` | `#8e2a1e` | `#d4554a` | actual harm, G to I |
 | `sev-mid` | `#c07a1e` | `#e0a050` | D to F |
@@ -150,7 +150,7 @@ opacity like `bg-risk/20`.
 | `accent-amber` | `#f5a524` | same | rank badge 3, KPI 3's line, the "watch" pill |
 | `accent-rose` | `#ff5d7a` | same | KPI 4's line |
 | `accent-green` | `#22a06b` | same | the "low" pill |
-| `on-accent` | `#ffffff` | `#0f1113` | text on a filled accent (the primary button) or on `risk` (a G to L badge) |
+| `on-accent` | `#ffffff` | `#0a1424` | text on a filled accent (the primary button) or on `risk` (a G to L badge) |
 | `ai-from`, `ai-via`, `ai-to` | `#0b2152`, `#0e2d6a`, `#123b85` | same | the AI panel's gradient (you never need these: use `AiPanel`) |
 | `ai-ink`, `ai-muted`, `ai-chip`, `ai-accent` | `#eaf3ff`, `#a8c2e8`, `#8fe4ff`, `#5cd6ff` | same | text, notes, chips and the pulsing dot on the AI panel |
 | `ai-edge`, `ai-line` | light blue at 42%, at 18% | same | the AI panel's border and inner lines |
@@ -305,7 +305,7 @@ values under `[data-theme="dark"]` (with `color-scheme: dark`), the `dark` varia
 `@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));`, `rounded-panel`, `shadow-panel` and the
 `rise`, `flow`, `ai-scan` and `ai-pulse` animations.
 Done when: `npm run dev:fixtures` still works; every existing page reads the same as before but in the new colours;
-setting `document.documentElement.dataset.theme = "dark"` in the browser console turns the page charcoal.
+setting `document.documentElement.dataset.theme = "dark"` in the browser console turns the page navy.
 
 **1.2 No glows.**
 Build: no coloured shadows, glows, blurred blobs or colour washes behind content anywhere in the stylesheet. The only
