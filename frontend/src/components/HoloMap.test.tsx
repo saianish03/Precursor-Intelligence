@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { HoloMap, stepZoom } from "./HoloMap"
+import { HoloMap, planeBox, stepZoom } from "./HoloMap"
 
 const states = [
   { state: "TX", value: 0.42, label: "120 of 1,180 homes in the riskiest tenth" },
@@ -37,6 +37,21 @@ describe("the risk map", () => {
     ])
     await userEvent.click(buttons[1]!)
     expect(onPickState).toHaveBeenCalledWith("TX")
+  })
+
+  it("fits the whole grid and its usual columns inside the box at the opening zoom, through the sway", () => {
+    // the landing's wide, short box, the Overview's panel at 1440 and 1280, a phone, a square
+    for (const [W, H] of [[1200, 340], [1136, 490], [760, 480], [360, 300], [600, 600]] as const) {
+      const b = planeBox(W, H)
+      expect(b.left).toBeGreaterThanOrEqual(0)
+      expect(b.right).toBeLessThanOrEqual(W)
+      expect(b.top).toBeGreaterThanOrEqual(0)
+      expect(b.bottom).toBeLessThanOrEqual(H)
+      // and it uses the box: it touches the margin on one side or the other
+      expect(Math.min(b.left, W - b.right, b.top, H - b.bottom)).toBeLessThan(20)
+    }
+    // beside the zoom buttons (30px wide, 14px in from the right), the grid keeps clear of them
+    expect(planeBox(760, 480, 58).right).toBeLessThanOrEqual(760 - 44)
   })
 
   it("opens at 120%", () => {

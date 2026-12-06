@@ -141,15 +141,19 @@ const rgba = ([r, g, b]: Rgb, a: number) => `rgba(${r},${g},${b},${a})`
 
 // ----------------------------------------------------------------------------- the view
 
-const SCALE = 0.82 // the prototype's Overview map
-const FIT = 0.6 // at most this share of the height, so the states and their columns fit a wide, short box
-const CY = 0.6 // where the plane's centre sits, as a share of the height
 const PITCH = 0.98
 const YAW = -0.14
+const SWAY = 0.2 // the auto-sway's reach either side of YAW, at the most
+const PLANE_U = 1.15 // the grid's half-width and half-depth on the plane
+const PLANE_V = 0.72
+const PAD = 16 // the fitted view's margin inside the box, in px
+const CONTROLS = 58 // the side margin that keeps the grid clear of the zoom buttons (14px in, 30px wide, a gap)
 
 type View = {
   W: number
   H: number
+  fit: number // the scale at which the plane fills the box at the opening zoom (fitView)
+  cy: number // where the plane's centre sits, in px from the top
   dpr: number
   yaw: number
   off: number
@@ -159,24 +163,55 @@ type View = {
   panY: number
 }
 
-const scaleOf = (v: View) => Math.min(v.W * 0.42 * SCALE, v.H * FIT) * v.zoom
+const scaleOf = (v: View) => (v.fit * v.zoom) / HOME_ZOOM
+
+/** A point's offset from the plane's centre on screen at scale 1 (down is positive), and its perspective factor. The
+ * camera's distance grows with the scale, so the factor doesn't change with it and an offset is just scaled. */
+function unitOffset(yaw: number, pitch: number, u: number, w: number, y: number): [number, number, number] {
+  const x = u * Math.cos(yaw) - w * Math.sin(yaw)
+  const z = u * Math.sin(yaw) + w * Math.cos(yaw)
+  const yy = y * Math.cos(pitch) + z * Math.sin(pitch)
+  const zz = z * Math.cos(pitch) - y * Math.sin(pitch)
+  const k = 3.2 / (3.2 + zz)
+  return [x * k, -yy * k, k]
+}
 
 function project(v: View, u: number, w: number, y: number): [number, number, number] {
   const sc = scaleOf(v)
-  const X = u * sc
-  const Z = w * sc
-  const Y = y * sc
-  const cy = Math.cos(v.yaw)
-  const sy = Math.sin(v.yaw)
-  const x = X * cy - Z * sy
-  const z = X * sy + Z * cy
-  const cp = Math.cos(v.pitch)
-  const sp = Math.sin(v.pitch)
-  const yy = Y * cp + z * sp
-  const zz = z * cp - Y * sp
-  const D = sc * 3.2
-  const k = D / (D + zz)
-  return [v.W / 2 + v.panX + x * k, v.H * CY + v.panY - yy * k, k]
+  const [ox, oy, k] = unitOffset(v.yaw, v.pitch, u, w, y)
+  return [v.W / 2 + v.panX + ox * sc, v.cy + v.panY + oy * sc, k]
+}
+
+// What must stay in the box: the grid's corners, and columns of a usual height (0.6) over the middle of the U.S. The
+// rare taller one may reach into the top margin, where its tip fades out anyway.
+const REACH: [number, number, number][] = [
+  [-PLANE_U, -PLANE_V, 0],
+  [PLANE_U, -PLANE_V, 0],
+  [PLANE_U, PLANE_V, 0],
+  [-PLANE_U, PLANE_V, 0],
+  ...[-1, 1].flatMap((u) => [-0.3, 0.3].map((w): [number, number, number] => [u, w, 0.6])),
+]
+
+/** The scale and centre at which the whole grid and its columns fit the box, through the sway, at the opening zoom;
+ * `side` is the margin left and right (wider beside the zoom buttons). */
+export function fitView(W: number, H: number, side = PAD) {
+  let [l, r, t, b] = [0, 0, 0, 0]
+  for (const yaw of [YAW - SWAY, YAW, YAW + SWAY]) {
+    for (const [u, w, y] of REACH) {
+      const [ox, oy] = unitOffset(yaw, PITCH, u, w, y)
+      ;[l, r, t, b] = [Math.min(l, ox), Math.max(r, ox), Math.min(t, oy), Math.max(b, oy)]
+    }
+  }
+  const fit = Math.max(1, Math.min((W / 2 - side) / Math.max(-l, r), (H - 2 * PAD) / (b - t)))
+  // centred up and down: the room left over is shared above and below
+  const cy = PAD + -t * fit + Math.max(0, H - 2 * PAD - (b - t) * fit) / 2
+  return { fit, cy, box: { l, r, t, b } }
+}
+
+/** Where the fitted view puts the grid and its columns in a W by H box, in px (for the tests). */
+export function planeBox(W: number, H: number, side = PAD) {
+  const { fit, cy, box } = fitView(W, H, side)
+  return { left: W / 2 + box.l * fit, right: W / 2 + box.r * fit, top: cy + box.t * fit, bottom: cy + box.b * fit }
 }
 
 // The map opens at 120% and zooms from 70% to 200%; the buttons move 10% a click.
@@ -257,7 +292,7 @@ export function HoloMap({
     }
     motion?.addEventListener?.("change", onMotion)
 
-    const v: View = { W: 0, H: 0, dpr: 1, yaw: YAW, off: 0, pitch: PITCH, zoom: HOME_ZOOM, panX: 0, panY: 0 }
+    const v: View = { W: 0, H: 0, fit: 1, cy: 0, dpr: 1, yaw: YAW, off: 0, pitch: PITCH, zoom: HOME_ZOOM, panX: 0, panY: 0 }
     const t0 = performance.now()
     let hover: string | null = null // a state, from its column or its shape
     let screen = new Map<string, Pt[][]>() // each state's rings on screen, for the hover test
@@ -274,6 +309,7 @@ export function HoloMap({
       v.dpr = Math.min(2, window.devicePixelRatio || 1)
       v.W = r.width
       v.H = r.height
+      ;({ fit: v.fit, cy: v.cy } = fitView(v.W, v.H, live.current.decorative ? PAD : CONTROLS))
       cv.width = Math.round(r.width * v.dpr)
       cv.height = Math.round(r.height * v.dpr)
     }
@@ -302,8 +338,8 @@ export function HoloMap({
       g.setTransform(v.dpr, 0, 0, v.dpr, 0, 0)
       g.clearRect(0, 0, v.W, v.H)
       // the plane: a faint grid, its points, and a glowing frame with a brighter far edge
-      const U = 1.15
-      const V = 0.72
+      const U = PLANE_U
+      const V = PLANE_V
       g.lineWidth = 1
       g.strokeStyle = rgba(teal, 0.09)
       g.beginPath()
@@ -492,7 +528,7 @@ export function HoloMap({
         if (v.W < 10 || v.H < 10) return
       }
       if (!drag && !reduce && v.zoom <= HOME_ZOOM + 0.05) v.off *= 0.97 // eases back to its angle; under reduced motion it stays
-      const sway = live.current.autoSway && !reduce ? (0.2 / v.zoom) * Math.sin(((now - t0) / 1000) * 0.35) : 0
+      const sway = live.current.autoSway && !reduce ? (SWAY / v.zoom) * Math.sin(((now - t0) / 1000) * 0.35) : 0
       v.yaw = YAW + v.off + sway
       try {
         draw(now)
@@ -531,9 +567,9 @@ export function HoloMap({
       const k = z / v.zoom
       if (k === 1) return
       const cx = v.W / 2 + v.panX
-      const cy = v.H * CY + v.panY
+      const cy = v.cy + v.panY
       v.panX = p[0] - (p[0] - cx) * k - v.W / 2
-      v.panY = p[1] - (p[1] - cy) * k - v.H * CY
+      v.panY = p[1] - (p[1] - cy) * k - v.cy
       v.zoom = z
       if (v.zoom <= HOME_ZOOM + 0.001) {
         v.panX = 0
@@ -640,7 +676,7 @@ export function HoloMap({
     const zoomButtons = (e: Event) => {
       const z = (e.target as HTMLElement).closest("button")?.dataset.zoom
       if (!z) return
-      const c: Pt = [v.W / 2, v.H * CY]
+      const c: Pt = [v.W / 2, v.cy]
       if (z === "in") zoomAt(c, stepZoom(v.zoom, 1) / v.zoom)
       else if (z === "out") zoomAt(c, stepZoom(v.zoom, -1) / v.zoom)
       else {
