@@ -148,7 +148,7 @@ function Found({ a }: { a: Answer }) {
               {a.fallback ? (
                 <p className="text-sm text-muted">
                   <NotePill>Built from the search alone</NotePill> The closest passages, quoted whole, with no claims drawn
-                  from them. The AI's reading was held back because the checks couldn't match it to the passages.
+                  from them. The AI's reading wasn't used this time: it didn't pass the checks or didn't finish in time.
                 </p>
               ) : (
                 <ul className="grid gap-3">

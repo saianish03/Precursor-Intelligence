@@ -61,7 +61,7 @@ describe("the regulations page (evidence search)", () => {
     expect(router.state.location.search).toBe(`?q=${encodeURIComponent(EXAMPLES[0]!).replace(/%20/g, "+")}`)
     expect(within(a).getByText("Built from the search alone")).toBeInTheDocument()
     expect(
-      within(a).getByText(/The closest passages, quoted whole, with no claims drawn from them\. The AI's reading was held back because the checks couldn't match it to the passages\./),
+      within(a).getByText(/The closest passages, quoted whole, with no claims drawn from them\. The AI's reading wasn't used this time: it didn't pass the checks or didn't finish in time\./),
     ).toBeInTheDocument()
     expect(within(a).getByText(f689!.quotes[0]!.text)).toBeInTheDocument()
     expect(within(a).getByText("F0689, wording of January 2021")).toBeInTheDocument()

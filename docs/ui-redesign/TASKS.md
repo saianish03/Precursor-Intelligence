@@ -196,7 +196,7 @@ an agent wrote. Never for text the code builds from records (Case in brief, Exec
 | Export | Props | Looks like (prototype) |
 |---|---|---|
 | `Panel` | `{ title?: string; sub?: string; actions?: ReactNode; children; className?; id?; i?: number }` | white card, `rounded-panel`, `shadow-panel`, `border-rule-soft`; on hover the border turns into a teal, coral, amber gradient. Header: bold title, muted `sub` under it, `actions` on the right. `i` is its position on the page, for the rise-in stagger |
-| `Kpi` | `{ label: string; value: number; format: (n: number) => string; sub: string; tone: "teal" \| "coral" \| "amber" \| "rose" }` | Overview's four cards: a 3px gradient line on top in `tone`, the number counting up from 0 over 1 s, `coral` and `rose` numbers in `text-risk` |
+| `Kpi` | `{ label: string; value: number; format: (n: number) => string; sub: string; note?: ReactNode; tone: "teal" \| "coral" \| "amber" \| "rose" }` | Overview's four cards: a 3px gradient line on top in `tone`, the number counting up from 0 over 1 s, `coral` and `rose` numbers in `text-risk`; `note` under `sub` (the state card's data flag) |
 | `Pill` | `{ tone: "risk" \| "watch" \| "low" \| "attn" \| "neutral"; children }` | small rounded label |
 | `RankBadge` | `{ rank: number }` | 1 and 2 coral-to-red, 3 amber, others grey |
 | `RiskMeter` | `{ p: number }` | the thin bar under a probability, 0 to 100% |

@@ -82,8 +82,8 @@ export function TemplateNote() {
   return (
     <p className="mb-2.5 text-sm text-muted">
       <NotePill>Written by the fixed template</NotePill>{" "}
-      The records in fixed sentences, with nothing added. The AI's draft was held back because the checks couldn't
-      match it to the records.
+      The records in fixed sentences, with nothing added. The AI's answer wasn't used this time: it didn't pass the
+      checks or didn't finish in time.
     </p>
   )
 }
