@@ -1,9 +1,9 @@
-/** The logo on navy, in one colour (DESIGN.md, Brand): stacked in the 232px rail and sign-in column, side by side in
+/** The logo on navy, its short line in coral as on the brand sheet (DESIGN.md, Brand): stacked in the 232px rail and sign-in column, side by side in
  * the phone's top bar. The mark is 26px tall so each unit of its grid is a whole pixel. */
 export function Wordmark() {
   return (
     <div className="flex items-center gap-3 leading-tight md:flex-col md:items-start">
-      <LogoMark className="text-on-navy" />
+      <LogoMark className="text-on-navy" accent />
       <div>
         <div className="text-base text-on-navy">
           <span className="font-bold">Precursor</span> <span className="md:block">Intelligence</span>
@@ -16,7 +16,7 @@ export function Wordmark() {
 
 /**
  * The register mark alone, in the current colour (decorative: the name beside it is the text). `accent` draws its
- * short line in coral, as the signed-out pages show it.
+ * short line in coral, as the brand sheet's second colour on navy.
  */
 export function LogoMark({ className, accent }: { className?: string; accent?: boolean }) {
   return (

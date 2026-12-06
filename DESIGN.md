@@ -434,7 +434,7 @@ short line, like a page with one entry flagged. "Precursor" is bold and "Intelli
 - **Mark geometry:** a 45 by 26 unit grid: the rule 3 by 26, the lines 38 by 2 at 7-unit pitch, the second split 13,
   gap 3, then 22. It is drawn at 26px, so each unit is a whole pixel. At 16 to 48px (the favicon) it switches to a
   32-unit grid with heavier lines: rule 4 by 28, lines 20 by 4 at 8-unit pitch, the second split 8, gap 2, then 10.
-- **In the UI:** one colour, on-navy (`frontend/src/app/Wordmark.tsx`): stacked in the rail and the status screens,
+- **In the UI:** on-navy with the short line in coral (`frontend/src/app/Wordmark.tsx`), as on the signed-out pages: stacked in the rail and the status screens,
   side by side in the phone's top bar. The mark is decorative (`aria-hidden`); the name is the text.
 - **The opening animation** draws the mark line by line in white with the short line in coral, then the name.
 - **Outside the UI:** the favicon and app icons keep the short line in oxblood, as the brand sheet draws it.
