@@ -59,13 +59,13 @@ export function Intro({ onClose }: { onClose: () => void }) {
           <span className="font-extrabold">Precursor</span> Intelligence
         </p>
         <p
-          className="landing-fade-up font-mono text-xs tracking-[0.25em] text-on-navy/65 uppercase"
+          className="landing-fade-up font-mono text-xs tracking-[0.25em] text-on-navy/65 landing-light:text-on-navy/75 uppercase"
           style={{ animationDelay: "1.35s" }}
         >
           Nursing-home risk, monthly
         </p>
       </div>
-      <span className="absolute bottom-6 text-xs text-on-navy/65">Click to skip</span>
+      <span className="absolute bottom-6 text-xs text-on-navy/65 landing-light:text-on-navy/75">Click to skip</span>
     </div>
   )
 }

@@ -182,6 +182,9 @@ The signed-in app is a bright white desk: white panels on a warm off-white groun
 badges and the numbers that matter, and gentle motion when a page opens. What an agent wrote sits apart in an
 electric-blue panel, so the reader always knows which words are the AI's and which are the records'. The signed-out
 pages (landing and sign-in) are navy from top to bottom. A switch in the top bar turns the app neutral charcoal.
+The landing has its own switch: a visitor who picks light gets the landing on the app's ground and paper, in navy
+type with the app's text-safe accents, and the risk map's band stays navy; the choice is saved and the app follows
+it. With nothing saved the landing is navy (`.landing-light` and `.landing-dark`, `styles/index.css`).
 
 The approved look is the prototype at `docs/ui-redesign/prototype.html`; `docs/ui-redesign/TASKS.md` says who builds
 which part. Where this file and the prototype differ, this file is the rule and the prototype the picture.
@@ -434,7 +437,7 @@ short line, like a page with one entry flagged. "Precursor" is bold and "Intelli
 - **Mark geometry:** a 45 by 26 unit grid: the rule 3 by 26, the lines 38 by 2 at 7-unit pitch, the second split 13,
   gap 3, then 22. It is drawn at 26px, so each unit is a whole pixel. At 16 to 48px (the favicon) it switches to a
   32-unit grid with heavier lines: rule 4 by 28, lines 20 by 4 at 8-unit pitch, the second split 8, gap 2, then 10.
-- **In the UI:** one colour, on-navy (`frontend/src/app/Wordmark.tsx`): stacked in the rail and the status screens,
+- **In the UI:** on-navy with the short line in coral, the oxblood's on-navy form (`frontend/src/app/Wordmark.tsx`), as on the signed-out pages: stacked in the rail and the status screens,
   side by side in the phone's top bar. The mark is decorative (`aria-hidden`); the name is the text.
 - **The opening animation** draws the mark line by line in white with the short line in coral, then the name.
 - **Outside the UI:** the favicon and app icons keep the short line in oxblood, as the brand sheet draws it.

@@ -115,8 +115,8 @@ function Profile({ p }: { p: Schemas["FacilityProfile"] }) {
           </p>
           <div className="mt-2 flex items-center gap-2 text-sm md:justify-end">
             <DecileMeter decile={p.score.risk_decile} showLabel={false} />
-            <span>
-              {decileLabel(p.score.risk_decile)}, percentile {p.score.risk_percentile.toFixed(1)}
+            <span className="text-balance">
+              {decileLabel(p.score.risk_decile)} (decile{"\u00a0"}{p.score.risk_decile}), percentile {p.score.risk_percentile.toFixed(1)}
             </span>
           </div>
         </div>
@@ -149,7 +149,7 @@ function Profile({ p }: { p: Schemas["FacilityProfile"] }) {
               <dd>{month}</dd>
               <dt className="text-muted">Standing</dt>
               <dd>
-                {decileLabel(p.score.risk_decile)}, percentile {p.score.risk_percentile.toFixed(1)}
+                {decileLabel(p.score.risk_decile)} (decile{"\u00a0"}{p.score.risk_decile}), percentile {p.score.risk_percentile.toFixed(1)}
               </dd>
               <dt className="text-muted">Model</dt>
               <dd>Version {p.data_as_of.model_version}</dd>

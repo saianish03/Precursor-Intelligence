@@ -11,6 +11,8 @@
  * never a raw colour, and dark mode follows by itself.
  */
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+/* The landing's light version (features/landing/Landing.tsx), for a class that needs its own value there */
+@custom-variant landing-light (&:where(.landing-light, .landing-light *));
 
 @theme {
   --font-sans: "Public Sans Variable", "Public Sans", system-ui, sans-serif;
@@ -21,11 +23,11 @@
   --color-navy: #14284b;
   --color-navy-2: #1f3a68;
   --color-rail-text: #d3dceb;
-  --color-on-navy: #ffffff;
+  --color-on-navy: var(--base-on-navy);
   /* The signed-out pages and the Overview's map panel: navy in both themes */
-  --color-brand: #14284b;
-  --color-night: #08142a;
-  --color-night-2: #0d1f3d;
+  --color-brand: var(--base-brand);
+  --color-night: var(--base-night);
+  --color-night-2: var(--base-night-2);
 
   --color-ground: #f7f7f5;
   --color-paper: #ffffff;
@@ -52,11 +54,11 @@
   --color-sev-min: #3b6ea5; /* A to C */
 
   /* Bright accents for lines, bars, pills, badges and big numbers. Small text uses link, risk or attn instead. */
-  --color-accent-teal: #14b8a6;
+  --color-accent-teal: var(--base-accent-teal);
   --color-accent-teal-2: #0f766e;
-  --color-accent-coral: #ff6b4a;
+  --color-accent-coral: var(--base-accent-coral);
   --color-accent-red: #e2412b;
-  --color-accent-amber: #f5a524;
+  --color-accent-amber: var(--base-accent-amber);
   --color-accent-rose: #ff5d7a;
   --color-accent-green: #22a06b;
   /* Text on a filled accent (the primary button) or on risk (a G to L badge): white here, near-black in dark mode */
@@ -145,6 +147,18 @@
       box-shadow: 0 0 0 7px rgb(92 214 255 / 0);
     }
   }
+}
+
+/* The values of the tokens the landing's light version re-points (.landing-light), set once here so its navy map band
+   (.landing-dark) can point back at them */
+:root {
+  --base-on-navy: #ffffff;
+  --base-brand: #14284b;
+  --base-night: #08142a;
+  --base-night-2: #0d1f3d;
+  --base-accent-teal: #14b8a6;
+  --base-accent-coral: #ff6b4a;
+  --base-accent-amber: #f5a524;
 }
 
 @layer base {
@@ -425,14 +439,39 @@
 }
 
 /*
- * The signed-out landing (features/landing/Landing.tsx): navy in both themes, so it uses brand, night, night-2 and
- * on-navy. Its motion: the opening mark drawing in, the pipeline's sweep, the closing words rising in, and the page
+ * The signed-out landing (features/landing/Landing.tsx): navy unless the visitor chose light, so it uses brand, night,
+ * night-2, on-navy and the accents, and its light version re-points those on its root. Its motion: the opening mark drawing in, the pipeline's sweep, the closing words rising in, and the page
  * snapping part by part. Each stops under reduced motion.
  */
 @layer components {
   html.landing-on,
   html.landing-on body {
     background: var(--color-night);
+  }
+  html.landing-on.landing-light-page,
+  html.landing-on.landing-light-page body {
+    background: var(--color-ground);
+  }
+  /* The light version: on the landing's root, not <html>, because the map's canvas reads <html> (HoloMap.tsx) and
+     keeps the night palette. The accents become the app's text-safe ones (5.1:1 or more on paper). */
+  .landing-light {
+    --color-night: var(--color-ground);
+    --color-night-2: var(--color-paper);
+    --color-on-navy: var(--color-navy);
+    --color-brand: var(--color-paper);
+    --color-accent-teal: var(--color-link);
+    --color-accent-coral: var(--color-risk);
+    --color-accent-amber: var(--color-attn);
+  }
+  /* the risk map's band stays navy in the light version: the base values back */
+  .landing-light .landing-dark {
+    --color-night: var(--base-night);
+    --color-night-2: var(--base-night-2);
+    --color-on-navy: var(--base-on-navy);
+    --color-brand: var(--base-brand);
+    --color-accent-teal: var(--base-accent-teal);
+    --color-accent-coral: var(--base-accent-coral);
+    --color-accent-amber: var(--base-accent-amber);
   }
   /* part by part on a wide, tall screen; free scrolling on small screens and under reduced motion. Below 800px tall
      the first part (hero and figures) doesn't fit a screen and its foot was cut off. The same condition is in

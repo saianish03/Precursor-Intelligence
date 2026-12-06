@@ -108,7 +108,7 @@ export function Street({ scoreMonth }: { scoreMonth?: string }) {
             <stop offset="1" style={{ stopColor: "var(--color-accent-teal)", stopOpacity: 0 }} />
           </linearGradient>
         </defs>
-        <text x="14" y="116" className="fill-on-navy/55 font-mono text-[10.5px] tracking-[1.5px]">
+        <text x="14" y="116" className="fill-on-navy/55 landing-light:fill-on-navy/75 font-mono text-[10.5px] tracking-[1.5px]">
           SCORING
         </text>
         <text x="14" y="136" className="fill-on-navy text-[17px] font-bold">
@@ -322,7 +322,7 @@ function Tag({ x, y, v, dim }: { x: number; y: number; v: number; dim: boolean }
         className={cn(
           fade,
           "text-[12.5px] font-bold",
-          b === "hot" ? "fill-on-navy" : b === "mid" ? "fill-accent-amber" : "fill-accent-teal",
+          b === "hot" ? "fill-on-navy landing-light:fill-night" : b === "mid" ? "fill-accent-amber" : "fill-accent-teal",
         )}
       >
         {(v * 100).toFixed(1)}%
