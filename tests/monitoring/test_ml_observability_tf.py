@@ -78,3 +78,13 @@ def test_both_alerts_notify_the_team() -> None:
     assert {name for name, _ in policies} == {"ml_drift_flagged", "ml_retraining_triggered"}
     for name, body in policies:
         assert "notification_channels = var.alert_notification_channels" in body, name
+
+
+def test_every_query_names_the_resource_type_metrics_py_writes() -> None:
+    """A custom metric can be written against many resource types, so Cloud Monitoring refuses a PromQL alert on it
+    without a monitored_resource matcher (400 "must specify a label matcher on the 'monitored_resource' label")."""
+    written = metrics._series(metrics.Point("drift_flags", 0), "p", "t")["resource"]["type"]
+    assert _one(r'ml_resource\s*=\s*"monitored_resource=\\"(\w+)\\""') == written
+    uses = re.findall(r"\$\{local\.ml_promql\.\w+\}(\{[^}]*\})?", TF)
+    assert len(uses) == 5  # two alerts, three charts
+    assert all(u.startswith("{${local.ml_resource}") for u in uses), uses
