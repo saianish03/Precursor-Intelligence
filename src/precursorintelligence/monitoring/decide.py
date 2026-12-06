@@ -41,6 +41,7 @@ from ..training.data import (
     last_scored_v,
     read_json_object,
 )
+from . import metrics
 
 log = logging.getLogger(__name__)
 
@@ -231,5 +232,6 @@ def run_decide(
                 }
             ],
         )
+    metrics.write(metrics.decide_points(name))
     log.info("decide %s: %s (%s)", ml_run_id, name, reason)
     return decision

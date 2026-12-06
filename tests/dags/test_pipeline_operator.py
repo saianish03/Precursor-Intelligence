@@ -79,6 +79,7 @@ def test_docker_kwargs_from_environment(monkeypatch):
     monkeypatch.delenv("PI_BUCKET_URI", raising=False)
     monkeypatch.delenv("PI_PACKAGES_URI", raising=False)
     monkeypatch.delenv("PI_BIGQUERY_DATASET", raising=False)
+    monkeypatch.delenv("PI_ML_METRICS_PROJECT", raising=False)
     monkeypatch.delenv(
         "PI_GCP_CREDENTIALS_FILE", raising=False
     )  # set in a stack that runs against GCS
@@ -90,6 +91,7 @@ def test_docker_kwargs_from_environment(monkeypatch):
     assert "PI_BUCKET_URI" not in kw["environment"]  # unset, so prod.yaml's default bucket applies
     assert "PI_PACKAGES_URI" not in kw["environment"]  # likewise for the package store
     assert "PI_BIGQUERY_DATASET" not in kw["environment"]  # and BigQuery: unset, publish loads nothing
+    assert "PI_ML_METRICS_PROJECT" not in kw["environment"]  # and no Cloud Monitoring metrics
 
     assert kw["do_xcom_push"] is False and "mem_limit" not in kw
     assert (kw["log_opts_max_size"], kw["log_opts_max_file"]) == ("10m", "3")
@@ -100,10 +102,14 @@ def test_docker_kwargs_from_environment(monkeypatch):
     monkeypatch.setenv("PI_BUCKET_URI", "gs://bucket")
     monkeypatch.setenv("PI_PACKAGES_URI", "gs://mlflow/packages/ml-dev")
     monkeypatch.setenv("PI_BIGQUERY_DATASET", "precursorintelligence_scores")
+    monkeypatch.setenv("PI_ML_METRICS_PROJECT", "precursor-intel-mlops")
     kw = docker_kwargs()
     assert kw["mounts"] == [] and kw["environment"]["PI_BUCKET_URI"] == "gs://bucket"
     assert kw["environment"]["PI_PACKAGES_URI"] == "gs://mlflow/packages/ml-dev"
     assert kw["environment"]["PI_BIGQUERY_DATASET"] == "precursorintelligence_scores"
+    assert kw["environment"]["PI_ML_METRICS_PROJECT"] == "precursor-intel-mlops"
+    monkeypatch.setenv("PI_ML_METRICS_PROJECT", "")  # a trial prefix: set but empty, so off
+    assert "PI_ML_METRICS_PROJECT" not in docker_kwargs()["environment"]
 
     monkeypatch.setenv("PI_MLFLOW_TRACKING_URI", "http://mlflow:5000")
     assert docker_kwargs()["environment"]["MLFLOW_TRACKING_URI"] == "http://mlflow:5000"

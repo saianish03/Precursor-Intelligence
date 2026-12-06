@@ -122,7 +122,7 @@ Behaviour lives in `configs/ml.yaml`; the code is in
 | §7.1, §7.2 CI trains and validates on every code change | `.github/workflows/ci.yml`: the `toy_ml` DVC stage runs the whole chain on every PR | [section 12](#12-cicd-notifications-and-containers) |
 | §7.3 Bias detection blocks deployment | G7 holds the model; in CI a hold fails the check, so the PR cannot merge | [sections 11](#11-gates-promotion-and-rollback), [12](#12-cicd-notifications-and-containers) |
 | §7.4 Registry push after validation | `gate`: all gates pass → registered and promoted; otherwise `@challenger` | [section 11](#11-gates-promotion-and-rollback) |
-| §7.5 Notifications | every run emails its summary (`notify`); a failed run emails the failure | [section 12](#12-cicd-notifications-and-containers) |
+| §7.5 Notifications | every run emails its summary (`notify`); a failed run emails the failure; Cloud Monitoring alerts on drift and decay flags and on retraining | [section 12](#12-cicd-notifications-and-containers) |
 | §7.6 Rollback | G5 stops a worse model; `mode=promote` with an earlier version rolls back (audited) | [section 11](#11-gates-promotion-and-rollback) |
 | §8.1 Docker | every step runs in the `precursor-pipeline` image; MLflow has its own image | [section 12](#12-cicd-notifications-and-containers) |
 
@@ -434,6 +434,11 @@ difference excludes zero.
   first run; the CLI run sends none), e.g.
   `[cms_nh_ml] RETRAIN 2026-10` and `[cms_nh_ml] PROMOTE 2026-10: 3 flag(s); re-tune requested` (that re-tune request
   was a false alarm: section 15).
+- **Alerts and dashboard in Cloud Monitoring** (`monitoring/metrics.py`, `infra/terraform/envs/prod/ml_observability.tf`):
+  on the VM, `decide` and `monitor` also write gauges to Cloud Monitoring: the drift and decay flags by kind, a
+  retrain or re-tune (or a re-tune request), and the evaluated model's test PR-AUC. Two alert policies email the team
+  when a flag requests a re-tune and when retraining is triggered, and the "ML model" dashboard charts all three
+  (`infra/README.md`, "The ML model's metrics and alerts").
 - **Containers:** every step runs in `precursor-pipeline` (built from `uv.lock`, with the `ml` and `bias` extras); the
   same image runs in CI, in Airflow and by hand. MLflow has its own image (`docker/mlflow.Dockerfile`).
 - **Reproducibility:** fits are seeded and deterministic; a run is keyed on gold's `dataset_version` and the

@@ -258,6 +258,38 @@ gcloud logging write c4-test '{"event":"llm_call","agent":"c4-test","model":"c4-
   --payload-type=json "${res[@]}"
 ```
 
+## The ML model's metrics and alerts
+
+`envs/prod/ml_observability.tf` alerts on and charts the gauges each `cms_nh_ml` run on the VM writes to Cloud
+Monitoring (`src/precursorintelligence/monitoring/metrics.py`). The task containers log to local Docker files, not to
+Cloud Logging, so a run writes its points through the Monitoring API itself, as `sa-pipeline` (`pipeline_runtime`
+grants `roles/monitoring.metricWriter`). The metric descriptors are Terraform's, so the alerts exist before the first
+point does.
+
+| Metric (`custom.googleapis.com/precursor/ml/…`) | Written by | Labels | Value |
+|---|---|---|---|
+| `drift_flags` | `monitor` | `kind`: drift, skew, regime, stale_champion, score_drift, performance | the run's flags of that kind (0 for the kinds it didn't raise) |
+| `retrain_triggered` | `decide` (RETRAIN or RETUNE), `monitor` (a re-tune request) | `path`: RETRAIN, RETUNE, retune_requested | 1 |
+| `test_pr_auc` | `monitor`, on a run that trained and evaluated a model | none | that model's test PR-AUC |
+
+| Alert | Fires when |
+|---|---|
+| ML: drift or decay flagged | a run raised a `drift`, `score_drift` or `performance` flag: the flags that request a re-tune (skew, regime and stale-champion flags only go in the run's email, as before) |
+| ML: retraining triggered | a run chose RETRAIN or RETUNE, or monitor requested a re-tune |
+
+Both email the team (`alert_notification_channels`, as above), on top of the run's own email (`notify`). The "ML
+model" dashboard shows the flags by kind, retraining by path and each evaluated model's test PR-AUC, one point per run.
+
+**When metrics are written.** Only with `PI_ML_METRICS_PROJECT` set, which `docker-compose.vm.yaml` does for the VM's
+stack. A laptop stack and the tests write nothing, and a trial prefix's env file sets it empty (`infra/vm/pi-deploy`,
+like `PI_BIGQUERY_DATASET`), so a smoke test never alerts the team. A failed write is one warning in the task's log,
+never a failed run. The switch is an environment variable, not a `configs/ml.yaml` setting, because that file is part
+of the recipe hash: changing it would make the next run retrain.
+
+**Checking that the alerts fire.** A `mode=retune` run fires "ML: retraining triggered" through `decide` (a re-tune
+runs no `monitor`); a `mode=retrain` run also writes the flags and the PR-AUC. Both email the whole team, so say so
+first.
+
 ## The agents' calls in BigQuery (L5)
 
 `envs/prod/agents_logs.tf` exports every `llm_call` line (one per model call, C2) from `precursor-api` to BigQuery, so

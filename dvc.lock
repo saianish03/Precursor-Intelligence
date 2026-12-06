@@ -245,9 +245,9 @@ stages:
       nfiles: 19
     - path: src/precursorintelligence/monitoring
       hash: md5
-      md5: 33962f3bcad8f0ab7e5f5c9a014b4e9b.dir
-      size: 26351
-      nfiles: 4
+      md5: e7b38e03b5602a4ab3906d90e949eda4.dir
+      size: 31689
+      nfiles: 5
     - path: src/precursorintelligence/serving
       hash: md5
       md5: 2bbd53b25b8a1b0010e625b967e67efa.dir
@@ -342,9 +342,9 @@ stages:
       nfiles: 19
     - path: src/precursorintelligence/monitoring
       hash: md5
-      md5: 33962f3bcad8f0ab7e5f5c9a014b4e9b.dir
-      size: 26351
-      nfiles: 4
+      md5: e7b38e03b5602a4ab3906d90e949eda4.dir
+      size: 31689
+      nfiles: 5
     - path: src/precursorintelligence/serving
       hash: md5
       md5: 2bbd53b25b8a1b0010e625b967e67efa.dir
