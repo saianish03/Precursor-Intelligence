@@ -314,3 +314,18 @@ def test_skew_without_key_features_says_it_is_partial(trained):
 def test_skew_with_key_features_is_full(trained):
     with_key_features(trained, ["sev_points_12m"])
     assert monitor(trained).status["skew_scope"] == "full"
+
+
+def test_monitor_sends_its_retune_request_and_test_pr_auc_to_the_metrics(evaluated, monkeypatch):
+    from precursorintelligence.monitoring import metrics
+
+    sent = []
+    monkeypatch.setattr(metrics, "write", sent.extend)
+    [this] = this_run_months(evaluated)
+    a, b = months_before(this["month"], 2)
+    earlier_run(evaluated, "old-1", {a: this["pr_auc_lift"] * 2, b: this["pr_auc_lift"] * 2})
+    out = monitor(evaluated)
+    assert out.status["retune_requested"] is True
+    got = {(p.metric, tuple(p.labels.items())): p.value for p in sent}
+    assert got[("retrain_triggered", (("path", "retune_requested"),))] == 1
+    assert got[("test_pr_auc", ())] == out.headline["pr_auc"]["estimate"]

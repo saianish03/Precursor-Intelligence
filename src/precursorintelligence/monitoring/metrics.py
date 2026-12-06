@@ -87,9 +87,8 @@ def write(points: Sequence[Point], *, session: Callable[[], Any] | None = None) 
                 answer.status_code,
                 answer.text[:300],
             )
-    except (
-        Exception
-    ) as exc:  # observability must never fail the run: no credentials, no network, a timeout
+    except Exception as exc:
+        # observability must never fail the run: no credentials, no network, a timeout
         log.warning("ML metrics weren't written to Cloud Monitoring: %r", exc)
 
 
