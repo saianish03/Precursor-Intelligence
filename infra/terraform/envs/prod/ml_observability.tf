@@ -20,6 +20,10 @@ locals {
     pr_auc  = "custom_googleapis_com:precursor_ml_test_pr_auc"
   }
 
+  # metrics.py writes every point against the "global" resource. A custom metric could be written against any
+  # resource type, so Cloud Monitoring refuses a PromQL alert on it without this matcher (a 400 on create).
+  ml_resource = "monitored_resource=\"global\""
+
   # The flags that request a re-tune (monitoring/status.py RETUNE_FLAGS). Skew, regime and stale-champion flags
   # only go in the run's email, as before.
   ml_retune_kinds = "drift|score_drift|performance"
@@ -73,7 +77,7 @@ resource "google_monitoring_alert_policy" "ml_drift_flagged" {
   conditions {
     display_name = "A drift, score-drift or performance flag in the last hour"
     condition_prometheus_query_language {
-      query               = "max(max_over_time(${local.ml_promql.flags}{kind=~\"${local.ml_retune_kinds}\"}[1h])) > 0"
+      query               = "max(max_over_time(${local.ml_promql.flags}{${local.ml_resource},kind=~\"${local.ml_retune_kinds}\"}[1h])) > 0"
       duration            = "0s"
       evaluation_interval = "60s"
     }
@@ -109,7 +113,7 @@ resource "google_monitoring_alert_policy" "ml_retraining_triggered" {
   conditions {
     display_name = "A retrain, a re-tune or a re-tune request in the last hour"
     condition_prometheus_query_language {
-      query               = "max(max_over_time(${local.ml_promql.retrain}[1h])) > 0"
+      query               = "max(max_over_time(${local.ml_promql.retrain}{${local.ml_resource}}[1h])) > 0"
       duration            = "0s"
       evaluation_interval = "60s"
     }
@@ -140,19 +144,19 @@ locals {
   ml_charts = [
     {
       title = "Drift and decay flags, by kind"
-      query = "max by (kind) (max_over_time(${local.ml_promql.flags}[1d]))"
+      query = "max by (kind) (max_over_time(${local.ml_promql.flags}{${local.ml_resource}}[1d]))"
       plot  = "STACKED_BAR"
       label = "flags"
     },
     {
       title = "Retraining triggered, by path"
-      query = "max by (path) (max_over_time(${local.ml_promql.retrain}[1d]))"
+      query = "max by (path) (max_over_time(${local.ml_promql.retrain}{${local.ml_resource}}[1d]))"
       plot  = "STACKED_BAR"
       label = "runs"
     },
     {
       title = "Test PR-AUC of each model a run evaluated"
-      query = "max(max_over_time(${local.ml_promql.pr_auc}[1d]))"
+      query = "max(max_over_time(${local.ml_promql.pr_auc}{${local.ml_resource}}[1d]))"
       plot  = "LINE"
       label = "PR-AUC"
     },
