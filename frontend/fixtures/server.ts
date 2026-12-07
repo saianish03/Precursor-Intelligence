@@ -101,6 +101,21 @@ async function watchlist(input: RequestInfo | URL): Promise<Response> {
   return json({ ccns: saved.ccns, saved_at: saved.saved_at, expires_at: expires ?? null })
 }
 
+// The team's access requests (backend/app/routers/admin.py): made-up requesters; an approval lasts until a reload.
+const accessRequests = [
+  { id: "20261207T011948Z-f201b9d3", email: "sam.lee@acmemutual.example", company: "Acme Mutual", received_at: "2026-12-07T01:19:48Z", approved: false },
+  { id: "20261206T153002Z-0a1b2c3d", email: "kim@harborbrokers.example", company: "Harbor Brokers", received_at: "2026-12-06T15:30:02Z", approved: true },
+]
+
+function adminAccessRequests(path: string): Response {
+  const approve = /^\/api\/v1\/admin\/access-requests\/([^/]+)\/approve$/.exec(path)
+  if (!approve) return json({ requests: accessRequests })
+  const item = accessRequests.find((r) => r.id === approve[1])
+  if (!item) return error(404, "not_found", "That access request doesn't exist, or the bucket deleted it.")
+  for (const r of accessRequests) if (r.email === item.email) r.approved = true
+  return json(item)
+}
+
 export async function fixtureFetch(input: RequestInfo | URL): Promise<Response> {
   const url = new URL(input instanceof Request ? input.url : String(input), "http://fixtures")
   const path = url.pathname
@@ -112,6 +127,7 @@ export async function fixtureFetch(input: RequestInfo | URL): Promise<Response> 
   if (path === "/api/v1/ops/report") return json(opsReport)
   if (path === "/api/v1/facilities") return json(listFacilities(url.searchParams))
   if (path === "/api/v1/watchlist") return watchlist(input)
+  if (path.startsWith("/api/v1/admin/access-requests")) return adminAccessRequests(path)
   if (path === "/api/v1/evidence/search" && input instanceof Request && input.method === "POST") {
     // only the example questions' answers are recorded (SEARCHES in scripts/record_ui_fixtures.py)
     const question = String(JSON.parse(await input.text()).question ?? "").trim()

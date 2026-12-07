@@ -69,6 +69,10 @@ class MemoryBlobs:
             self._objects[name] = data
         return 1
 
+    def list(self, prefix: str) -> list[str]:
+        with self._lock:
+            return sorted(n for n in self._objects if n.startswith(prefix))
+
 
 def default_blobs() -> Any:
     """The agents bucket when the cache is on GCS (Cloud Run), else a ``MemoryBlobs``."""

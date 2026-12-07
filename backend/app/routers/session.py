@@ -56,13 +56,21 @@ def create_session(request: Request, response: Response, body: SessionCreate) ->
         httponly=True,
         samesite="lax",
     )
-    return SessionInfo(email=session.email, expires_at=session.expires_at)
+    return SessionInfo(
+        email=session.email,
+        expires_at=session.expires_at,
+        team=session.email in request.app.state.allowed_emails,
+    )
 
 
 @router.get("/session", summary="Who is signed in: the session the cookie names")
 def read_session(request: Request) -> SessionInfo:
     user = session_user(request)
-    return SessionInfo(email=user.email, expires_at=request.state.session.expires_at)
+    return SessionInfo(
+        email=user.email,
+        expires_at=request.state.session.expires_at,
+        team=user.email in request.app.state.allowed_emails,
+    )
 
 
 @router.delete(

@@ -198,6 +198,12 @@ class FakeBlobs:
                 raise GenerationMismatch(name)  # it landed, but the retry of it was refused
             return generation
 
+    def list(self, prefix: str) -> list[str]:
+        if self.down:
+            raise BlobUnavailable("gs://fake: unreachable")
+        with self._lock:
+            return sorted(n for n in self.objects if n.startswith(prefix))
+
 
 async def check_fallback(
     runtime: Any,

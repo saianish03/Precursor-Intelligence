@@ -619,6 +619,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/access-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The access requests, newest first (the team only)
+         * @description For emails on the allowlist (the team); 403 team_only for anyone else. The newest 100 requests, each with whether its email may already sign in. 503 when the requests can't be read.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AccessRequestList"];
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/access-requests/{request_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Let an access request's email sign in (the team only)
+         * @description Adds the request's email to the approved list in the agents bucket; it may sign in at once (within a minute on every instance). Approving again changes nothing. 403 team_only for anyone but the team, 404 for an unknown request, 503 when the list can't be saved.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    request_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Approved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AccessRequestItem"];
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1083,6 +1165,21 @@ export interface components {
             /** @constant */
             received: true;
         };
+        AccessRequestItem: {
+            /** @description the request's id, for approving it */
+            id: string;
+            /** @description the email it asked for, lower-case */
+            email: string;
+            company: string;
+            /** Format: date-time */
+            received_at: string;
+            /** @description whether the email may sign in: approved, or on the team's allowlist */
+            approved: boolean;
+        };
+        AccessRequestList: {
+            /** @description the newest requests first, at most 100; the bucket deletes each 45 days after it came in */
+            requests: components["schemas"]["AccessRequestItem"][];
+        };
         SessionCreate: {
             /** @description the Google ID token from Google sign-in */
             credential: string;
@@ -1095,6 +1192,11 @@ export interface components {
              * @description when the session ends and the user signs in again
              */
             expires_at: string;
+            /**
+             * @description whether the user is on the team's allowlist, so may approve access requests
+             * @default false
+             */
+            team: boolean;
         };
     };
     responses: {

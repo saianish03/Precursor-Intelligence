@@ -189,6 +189,27 @@ paths:
       responses:
         "204": {description: Signed out}
         default: {$ref: "#/components/responses/Error"}
+  /api/v1/admin/access-requests:
+    get:
+      summary: The access requests, newest first (the team only)
+      description: >
+        For emails on the allowlist (the team); 403 team_only for anyone else. The newest 100 requests, each with
+        whether its email may already sign in. 503 when the requests can't be read.
+      responses:
+        "200": {description: OK, content: {application/json: {schema: {$ref: "#/components/schemas/AccessRequestList"}}}}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/admin/access-requests/{request_id}/approve:
+    post:
+      summary: Let an access request's email sign in (the team only)
+      description: >
+        Adds the request's email to the approved list in the agents bucket; it may sign in at once (within a minute on
+        every instance). Approving again changes nothing. 403 team_only for anyone but the team, 404 for an unknown
+        request, 503 when the list can't be saved.
+      parameters:
+        - {name: request_id, in: path, required: true, schema: {type: string, pattern: '^\d{8}T\d{6}Z-[0-9a-f]{8}$'}}
+      responses:
+        "200": {description: Approved, content: {application/json: {schema: {$ref: "#/components/schemas/AccessRequestItem"}}}}
+        default: {$ref: "#/components/responses/Error"}
 components:
   responses:
     Error:
@@ -681,6 +702,23 @@ components:
       required: [received]
       properties:
         received: {type: boolean, const: true}
+    AccessRequestItem:
+      type: object
+      required: [id, email, company, received_at, approved]
+      properties:
+        id: {type: string, description: "the request's id, for approving it"}
+        email: {type: string, description: "the email it asked for, lower-case"}
+        company: {type: string}
+        received_at: {type: string, format: date-time}
+        approved: {type: boolean, description: "whether the email may sign in: approved, or on the team's allowlist"}
+    AccessRequestList:
+      type: object
+      required: [requests]
+      properties:
+        requests:
+          type: array
+          items: {$ref: "#/components/schemas/AccessRequestItem"}
+          description: the newest requests first, at most 100; the bucket deletes each 45 days after it came in
     SessionCreate:
       type: object
       additionalProperties: false
@@ -693,3 +731,4 @@ components:
       properties:
         email: {type: string, description: "the signed-in user's email, lower-case"}
         expires_at: {type: string, format: date-time, description: "when the session ends and the user signs in again"}
+        team: {type: boolean, default: false, description: "whether the user is on the team's allowlist, so may approve access requests"}
