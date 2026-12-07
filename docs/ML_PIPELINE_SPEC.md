@@ -111,7 +111,7 @@ There is no online model server: CMS publishes once a month and every score chan
 
 | Component | Where | Notes |
 |---|---|---|
-| Code | `src/precursorintelligence/{training,evaluation,serving,monitoring}` | roles as in `src/precursorintelligence/README.md`; modules per work package in §18.3 |
+| Code | `src/precursorintelligence/{training,evaluation,serving,monitoring}` | roles as in `src/precursorintelligence/README.md` |
 | CLI | `precursor-pipeline ml <command>` | a typer sub-app in `training/cli.py`, registered in `harmonize/cli.py` like `gold`, `bias-report`, `validate` |
 | Config | `configs/ml.yaml` → `MlConfig` / `load_ml_config` in `common/config.py` | the existing loader pattern |
 | Run state | `precursor_meta.ml_runs` (one row per decision, promotion, hold or rollback) | `common/io/schemas.py`; tasks reach Postgres only as `pi_meta` (L11 rule) |
@@ -859,4 +859,4 @@ The settings live in `configs/ml.yaml` (W0, #54), one commented file, validated 
 | §7.5 Notifications | §12.3, §15.5 | 1 |
 | §7.6 Rollback | §9.4 | 1 |
 | §8.1 Docker | §0.4, §16 | 1 |
-| §8.2–8.7 Code for loading, training, validation, bias, selection after bias, registry push | §18.3 W0–W3 | 1 |
+| §8.2–8.7 Code for loading, training, validation, bias, selection after bias, registry push | `src/precursorintelligence/{training,evaluation}`; `ML_PIPELINE.md` §3 maps each item to its module | 1 |
