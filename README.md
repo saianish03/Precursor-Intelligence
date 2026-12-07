@@ -450,6 +450,8 @@ uv run python --version
 > release, about 2.5 GB downloaded and 18 GB extracted, 20+ minutes. Select zips with `--zip-dates` or `--entry-ids`
 > (`uv run precursor-ingest step1 --help`); in Airflow, always pass `entry_ids`.
 
+> **Deploying to GCP** (setup, CI/CD, verification, rollback): [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md). This section runs it locally.
+
 ### 10.1 Run the pipeline from the CLI
 
 Local disk under `./data` (git-ignored), process logs under `./logs/`; each step is one DAG task:
