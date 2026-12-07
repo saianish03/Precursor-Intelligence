@@ -45,6 +45,14 @@ variable "alert_notification_channels" {
   ]
 }
 
+variable "access_request_notification_channels" {
+  description = "Extra notification channel IDs for the access-request alert only, on top of alert_notification_channels: the project's shared email (channel \"Precursor team\", made by hand in the console), where the team reads access requests."
+  type        = list(string)
+  default = [
+    "projects/precursor-intel-mlops/notificationChannels/3643481276660988373",
+  ]
+}
+
 locals {
   agents_service = "precursor-api"
 
@@ -435,7 +443,7 @@ resource "google_monitoring_alert_policy" "api_access_request" {
   display_name          = "API: access request received"
   combiner              = "OR"
   severity              = "WARNING"
-  notification_channels = var.alert_notification_channels
+  notification_channels = concat(var.alert_notification_channels, var.access_request_notification_channels)
 
   conditions {
     display_name = "An access request in the last 5 minutes"

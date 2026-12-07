@@ -87,6 +87,25 @@ def test_alerts_reach_the_teams_email_channels() -> None:
     assert len(channels) == len(set(channels)) == 5
 
 
+def test_access_requests_also_reach_the_project_email() -> None:
+    # Access requests are read from the project's shared inbox, so that alert also emails the "Precursor team" channel,
+    # which the other alerts don't.
+    block = re.search(r'variable "access_request_notification_channels" {(.*?)\n}', TF, re.S)
+    assert block
+    extra = re.findall(
+        r'"(projects/precursor-intel-mlops/notificationChannels/\d+)"', block.group(1)
+    )
+    assert extra == ["projects/precursor-intel-mlops/notificationChannels/3643481276660988373"]
+    alert = re.search(
+        r'resource "google_monitoring_alert_policy" "api_access_request" {(.*?)\n}', TF, re.S
+    )
+    assert alert
+    assert (
+        "notification_channels = concat(var.alert_notification_channels, "
+        "var.access_request_notification_channels)" in alert.group(1)
+    )
+
+
 def test_a_call_line_is_warning_exactly_when_it_has_an_error() -> None:
     # The errors metric counts WARNING llm_call lines, so call_line itself must set WARNING iff there is an error.
     base = dict(
