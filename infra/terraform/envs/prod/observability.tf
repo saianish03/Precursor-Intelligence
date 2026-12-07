@@ -210,6 +210,8 @@ resource "google_monitoring_alert_policy" "agents_fallback_rate" {
   }
 
   documentation {
+    # The default subject ends "on <resource>", which a query that aggregates its series can't fill ("__missing__").
+    subject   = "[Precursor Agents] Fallback rate over ${local.text.fallback_pct} in the last hour"
     mime_type = "text/markdown"
     content   = <<-EOT
       More than ${local.text.fallback_pct} of the last hour's agent runs (at least ${var.fallback_alert_min_runs}
@@ -246,6 +248,7 @@ resource "google_monitoring_alert_policy" "agents_daily_spend" {
   }
 
   documentation {
+    subject   = "[Precursor Agents] Spend over ${local.text.spend_pct} of the ${local.text.budget} daily budget"
     mime_type = "text/markdown"
     content   = <<-EOT
       The agents' estimated model spend over the last 24 hours is over ${local.text.spend_at}
@@ -281,6 +284,7 @@ resource "google_monitoring_alert_policy" "agents_failed_runs" {
   }
 
   documentation {
+    subject   = "[Precursor Agents] Runs that ended with no answer in the last hour"
     mime_type = "text/markdown"
     content   = <<-EOT
       At least one agent run in the last hour gave the user no answer (`agent_run` lines with `outcome="error"` on
@@ -316,6 +320,7 @@ resource "google_monitoring_alert_policy" "agents_capped_runs" {
   }
 
   documentation {
+    subject   = "[Precursor Agents] Users refused by the daily cap in the last hour"
     mime_type = "text/markdown"
     content   = <<-EOT
       Users are getting 429s: D3 reached the daily run cap or the daily spend stop (`cost_control` in
@@ -451,6 +456,7 @@ resource "google_monitoring_alert_policy" "api_access_request" {
   }
 
   documentation {
+    subject   = "[Precursor API] Access request received"
     mime_type = "text/markdown"
     content   = <<-EOT
       Someone asked for access on the sign-in screen. Read the request (email, company) in the agents bucket under

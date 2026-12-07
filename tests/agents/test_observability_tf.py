@@ -95,3 +95,17 @@ def test_a_call_line_is_warning_exactly_when_it_has_an_error() -> None:
     )  # fmt: skip
     assert call_line(CallLog(**base, error=None)).severity == "INFO"
     assert call_line(CallLog(**base, error="ModelCallFailed: timeout")).severity == "WARNING"
+
+
+def test_every_alert_email_has_its_own_subject_line() -> None:
+    """Cloud Monitoring's default subject ends "on <resource>", which these aggregated PromQL queries can't fill: the
+    emails read "... on __missing__" without a subject of their own."""
+    policies = re.findall(
+        r'resource "google_monitoring_alert_policy" "(\w+)" \{(.*?)\n\}', TF, re.S
+    )
+    assert len(policies) == 5
+    for name, body in policies:
+        subject = re.search(r'subject\s*=\s*"([^"]+)"', body)
+        assert subject, name
+        assert subject.group(1).startswith(("[Precursor Agents] ", "[Precursor API] ")), name
+        assert len(subject.group(1).encode()) <= 255, name
