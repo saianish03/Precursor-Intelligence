@@ -1,5 +1,6 @@
 import { createBrowserRouter, isRouteErrorResponse, Link, useRouteError } from "react-router"
 import { Empty } from "@/components/states"
+import { AccessRequestsPage } from "@/features/admin/AccessRequestsPage"
 import { button } from "@/components/ui"
 import { FacilitiesPage } from "@/features/facilities/FacilitiesPage"
 import { AgentsPage } from "@/features/agents/AgentsPage"
@@ -27,6 +28,7 @@ export const routes = [
       { path: "/watchlist", element: <WatchlistPage /> },
       { path: "/agents", element: <AgentsPage /> },
       { path: "/method", element: <MethodPage /> },
+      { path: "/admin/access-requests", element: <AccessRequestsPage /> },
       { path: "*", element: <NotFound /> },
     ],
   },

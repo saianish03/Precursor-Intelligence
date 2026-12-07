@@ -47,3 +47,20 @@ class AccessRequest(BaseModel):
 
 class AccessRequestReceived(BaseModel):
     received: Literal[True] = True
+
+
+class AccessRequestItem(BaseModel):
+    id: str = Field(description="the request's id, for approving it")
+    email: str = Field(description="the email it asked for, lower-case")
+    company: str
+    received_at: datetime
+    approved: bool = Field(
+        description="whether the email may sign in: approved, or on the team's allowlist"
+    )
+
+
+class AccessRequestList(BaseModel):
+    requests: list[AccessRequestItem] = Field(
+        description=f"the newest requests first, at most 100; the bucket deletes each {KEEP_DAYS} days after it"
+        " came in"
+    )

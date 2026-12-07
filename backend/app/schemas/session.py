@@ -18,3 +18,7 @@ class SessionCreate(BaseModel):
 class SessionInfo(BaseModel):
     email: str = Field(description="the signed-in user's email, lower-case")
     expires_at: datetime = Field(description="when the session ends and the user signs in again")
+    team: bool = Field(
+        default=False,
+        description="whether the user is on the team's allowlist, so may approve access requests",
+    )

@@ -293,11 +293,26 @@ stay in Cloud Logging (30 days by default).
 | `PERMISSION_DENIED` in the workflow | the login isn't from `deploy-api.yml` on `dev` or `main`, or a grant is missing | `infra/README.md`, "Which workflow can act as which account"; the grants on `sa-api-deployer` in `infra/terraform/envs/prod/main.tf` |
 | Vertex errors (403, 404, 429) in `llm_call` lines | see `vertex-l4.md`, "Troubleshooting" | |
 
-## 8. Read the access requests
+## 8. Read and approve the access requests
 
 Each "Request access" on the sign-in screen (`POST /api/v1/access-requests`) is one object in the agents bucket, kept
 45 days like everything there. The alert "API: access request received" fires on each one (its `access_request_received`
-log line has the object's name, never the email).
+log line has the object's name, never the email) and emails the team and the project's shared inbox.
+
+**Approve from the app.** The alert's email links to `https://precursor.site/admin/access-requests`. Signed in as
+anyone on the allowlist (the team), the page lists the newest requests; **Approve** lets that email sign in at once,
+with no new secret version and no deploy. Approvals live in the bucket as `access/approved.json`
+(`backend/app/approvals.py`); another instance sees one within a minute. An approved user may sign in but can't open
+this page. Then reply to them.
+
+While the OAuth consent screen is in testing, Google also refuses anyone who isn't one of its test users, so add them
+there too (APIs & Services, OAuth consent screen, Audience, Test users), or publish the app once: it asks Google only
+for the email and profile, so no verification is needed, and our allowlist and approvals still decide who gets in.
+
+To remove an approval, delete the email from `access/approved.json` (download it, edit, upload); instances drop it
+within a minute.
+
+**Read them from the shell** if the page can't be reached:
 
 ```bash
 B=gs://precursor-intel-mlops-agents-cache/access_requests
@@ -305,9 +320,9 @@ gcloud storage ls -l "$B/" | sort -k2 | tail          # the newest requests
 gcloud storage cat "$B/<name>.json"                   # email, company, received_at
 ```
 
-To give someone access, add their email to the allowlist secret `api-email-allowlist` (gcp-bootstrap.md, "The API's
-allowlist": a new version, then deploy the running sha again so an instance reads it) and, while the OAuth consent
-screen is in testing, to its test users; then reply to them.
+To add someone to the team itself (who may approve others), add their email to the allowlist secret
+`api-email-allowlist` (gcp-bootstrap.md, "The API's allowlist": a new version, then deploy the running sha again so an
+instance reads it).
 
 ## 9. Sign-in sessions
 

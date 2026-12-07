@@ -164,10 +164,16 @@ def verified_user(request: Request, token: str) -> User:
 
 
 def allowed_user(request: Request, email: str) -> User:
-    """``email`` as the signed-in user if it is on the allowlist, else a 403."""
+    """``email`` as the signed-in user if it is on the allowlist (the team) or the team approved it
+    (``approvals.py``), else a 403. The approved list is read only for an email that isn't the team's."""
     allowed: frozenset[str] = request.app.state.allowed_emails
     if email.lower() not in allowed:
-        raise _forbidden()
+        try:
+            approved = request.app.state.approved.contains(email)
+        except BlobUnavailable as exc:
+            raise _unavailable() from exc
+        if not approved:
+            raise _forbidden()
     user = User(email=email.lower())
     request.state.user = user
     return user
@@ -203,6 +209,13 @@ def require_user(
     if credentials is not None and credentials.credentials:
         return verified_user(request, credentials.credentials)
     return session_user(request)
+
+
+def require_team(request: Request, user: Annotated[User, Depends(require_user)]) -> User:
+    """The signed-in user if they are on the allowlist (the team, who approve access requests), else a 403."""
+    if user.email not in request.app.state.allowed_emails:
+        raise ApiError(403, "team_only", "Only the Precursor team can open this page.")
+    return user
 
 
 def _forbidden() -> ApiError:

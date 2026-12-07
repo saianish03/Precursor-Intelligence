@@ -467,9 +467,12 @@ resource "google_monitoring_alert_policy" "api_access_request" {
     subject   = "[Precursor API] Access request received"
     mime_type = "text/markdown"
     content   = <<-EOT
-      Someone asked for access on the sign-in screen. Read the request (email, company) in the agents bucket under
-      `access_requests/`, and give access as docs/runbooks/agents.md section 8 says. The log line on Cloud Run service
-      `${local.agents_service}` names the object (`jsonPayload.object`).
+      Someone asked for access on the sign-in screen.
+
+      **Review and approve it: https://${var.api_domains[0]}/admin/access-requests** (sign in as a member of the team).
+
+      Approve lets that email sign in at once. docs/runbooks/agents.md section 8 has the details. The log line on
+      Cloud Run service `${local.agents_service}` names the stored request (`jsonPayload.object`).
     EOT
   }
 

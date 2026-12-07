@@ -157,6 +157,16 @@ class GcsBlobs:
             raise BlobUnavailable(f"gs://{self._bucket_name}/{name}: {exc}") from exc
         return int(blob.generation)
 
+    def list(self, prefix: str) -> list[str]:
+        """The names of the objects under ``prefix`` (the API's access requests, backend/app/routers/admin.py)."""
+        try:
+            blobs = self._get_bucket().list_blobs(
+                prefix=prefix, timeout=self._timeout_s, retry=self._retry()
+            )
+            return [b.name for b in blobs]
+        except Exception as exc:  # any GCS or transport error
+            raise BlobUnavailable(f"gs://{self._bucket_name}/{prefix}: {exc}") from exc
+
 
 # ----------------------------------------------------------------------------- D1: the answer cache
 

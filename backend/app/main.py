@@ -26,13 +26,14 @@ from typing import Any
 from fastapi import APIRouter, Depends, FastAPI
 from fastapi.openapi.utils import get_openapi
 
+from .approvals import ApprovedEmails
 from .auth import GoogleVerifier, TokenVerifier, require_user
 from .errors import ErrorBody, install_error_handlers
 from .evidence import EvidenceFactory, evidence_factory, install_evidence
 from .frontend import install_frontend
 from .llm import RuntimeFactory, build_runtime, install_runtime
 from .request_id import RequestIdMiddleware
-from .routers import accounts, brief, data, evidence, health, ops_report, public, session
+from .routers import accounts, admin, brief, data, evidence, health, ops_report, public, session
 from .services.evidence import CorpusFactory, install_corpus, load_current_corpus
 from .sessions import SessionStore
 from .settings import ApiSettings
@@ -126,6 +127,10 @@ def create_app(
     app.state.sessions = SessionStore(
         lambda: accounts.blobs_of(app), lambda: app.state.account_now()
     )
+    # the emails the team approved from the access requests, also in that bucket (approvals.py)
+    app.state.approved = ApprovedEmails(
+        lambda: accounts.blobs_of(app), lambda: app.state.account_now()
+    )
     app.add_middleware(RequestIdMiddleware)
 
     app.include_router(health.router, prefix=API_PREFIX, responses={500: SIGNED_IN_RESPONSES[500]})
@@ -172,6 +177,21 @@ def create_app(
             **SIGNED_IN_RESPONSES,
             503: _error(
                 "Sign-in can't be checked, or the watchlist can't be read or saved, right now"
+            ),
+        },
+    )
+    # the team's page for access requests: require_team on each endpoint
+    app.include_router(
+        admin.router,
+        prefix=API_PREFIX,
+        responses={
+            **SIGNED_IN_RESPONSES,
+            403: _error(
+                "Not signed in as a member of the team, or the request came from another site"
+            ),
+            404: _error("No such access request, or the bucket deleted it"),
+            503: _error(
+                "Sign-in can't be checked, or the access requests can't be reached, right now"
             ),
         },
     )
