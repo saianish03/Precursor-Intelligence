@@ -80,8 +80,9 @@ tools:
 
 # Shared across Cloud Run instances (D3). Nested runs count; a cache hit and a fallback answer do not count as a run.
 cost_control:
-  # Sized for about 100 users a day, each asking a few questions the cache doesn't hold; at about $0.04 a run (D4), 300
-  # runs come to about $12, so the spend stop is what binds on a heavy day.
+  # Sized for about 100 users at once (the instances, infra/terraform/envs/prod/main.tf), counted over the day: each asks
+  # a few questions the cache doesn't hold. At about $0.04 a run (D4), 300 runs come to about $12, so the spend stop is
+  # what binds on a heavy day.
   daily_run_cap: 300
   daily_spend_stop_usd: 10.0       # can overshoot by the runs already in flight
 
