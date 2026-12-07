@@ -14,8 +14,8 @@ Project `precursor-intel-mlops`, region `us-central1`, app at **https://precurso
 | Model registry | MLflow on the VM, artifacts in `gs://precursor-intel-mlops-mlflow` | `precursor_y_g12`, alias `champion` serves, `challenger` waits for the gates |
 | Data and scores | `gs://precursor-intel-mlops-data` (medallion layers, scores), BigQuery `precursorintelligence_scores` | Monthly scores, reasons and chain scores, one partition per `score_month` |
 | Agents' model | Vertex AI, `openai/gpt-oss-120b-maas` | The agents' answers, cached in `gs://precursor-intel-mlops-agents-cache` |
-| Monitoring | Cloud Monitoring: the ML runs' custom metrics, 7 alert policies, the "ML model" and "Agents" dashboards; the ML DAG's own emails | Alerts to the team's five email channels |
-| CI/CD | GitHub Actions | CI on every PR; on a merge into `dev`, CD builds the images and deploys the API, Terraform applies; the VM deploy is one command |
+| Monitoring | Cloud Monitoring: the ML runs' custom metrics, 7 alert policies, the "ML model" and "Agents" dashboards; the ML DAG's own emails | Alerts to the team's five email channels; access requests also to the shared team inbox |
+| CI/CD | GitHub Actions | CI on every PR; on a merge into `dev`, CD builds the images and deploys the API (while `API_AUTO_DEPLOY` is `true`), Terraform applies; the VM deploy is one command |
 | Infrastructure | Terraform, `infra/terraform/envs/prod`, applied only by CI | Everything above except the one-time bootstrap |
 
 **Why batch scoring, not an online endpoint:** CMS publishes its nursing-home data once a month, so every score can be
@@ -64,7 +64,8 @@ Done once, by hand, before Terraform and CI can manage the project. The exact co
     name as a JavaScript origin on the OAuth client ([infra/README.md](../infra/README.md), "The app's domain").
 11. **Alert emails:** one Cloud Monitoring email channel per teammate, made by hand in the console (addresses stay out
     of the repository); their IDs go in the Terraform variable `alert_notification_channels`
-    ([infra/README.md](../infra/README.md), "Where alerts go").
+    ([infra/README.md](../infra/README.md), "Where alerts go"). The shared team inbox's channel goes in
+    `access_request_notification_channels`: the access-request alert emails it too.
 12. **Automatic API deploys:** set the repository variable `API_AUTO_DEPLOY` to `true` (section 4).
 
 ## 4. Deploying a change
@@ -74,8 +75,9 @@ Done once, by hand, before Terraform and CI can manage the project. The exact co
 ```
 branch from dev → PR into dev → CI (ci-ok) + one approval → squash and merge
    → CD: builds and tests the pipeline, airflow, mlflow and api images, pushes them tagged with the commit sha
-   → API: CD's next job calls deploy-api.yml: a revision with no traffic → smoke test → 100% of the traffic
-   → Terraform: applies when the merge changed infra/, infra/vm/ or configs/bigquery/
+   → API (while API_AUTO_DEPLOY is true): CD's next job calls deploy-api.yml: a revision with no traffic → smoke test
+     → 100% of the traffic
+   → Terraform: applies when the merge changed infra/terraform/, infra/vm/ or configs/bigquery/
    → VM: one command (deploy.yml) points pi-airflow at the commit; pi-deploy applies it between runs
 ```
 
@@ -152,7 +154,7 @@ First-time unpause order and manual runs: [vm.md](runbooks/vm.md) §4, §13 and 
 | Sign-in | browser: https://precursor.site, "Sign in" with an allowlisted Google account | the Overview page with the month's scores |
 | The champion | VM: MLflow UI through the tunnel ([vm.md](runbooks/vm.md) §1), model `precursor_y_g12` | alias `champion` on the version the summary names |
 | The scores in BigQuery | laptop: the latest-partition query in [vm.md](runbooks/vm.md) §12 | the score month as `YYYYMM` |
-| The DAG runs | VM: Airflow UI through the tunnel, or `af dags list-runs cms_nh_ml` | the last runs green |
+| The DAG runs | VM: Airflow UI through the tunnel, or `af dags list-runs cms_nh_ml` (`af` after [vm.md](runbooks/vm.md) §1's two lines) | the last runs green |
 | The API deploy | GitHub: the merge commit's CD run | "build, test and push images" and "deploy the API (dev)" green (skipped while the switch is off) |
 | The last ML runs | laptop: the query below | one row per step of each run, newest first |
 | Alerts | laptop: `gcloud monitoring policies list --project precursor-intel-mlops --format='value(displayName,enabled)'` | seven policies, all `True`: four "Agents:", one "API:", two "ML:" |
@@ -182,7 +184,8 @@ On 2026-12-06 the summary showed score month 2026-11, model version 3, 14,681 ho
   - a stale champion: more than 3 months old.
   A drift or performance flag requests a re-tune, which an automatic run starts as a follow-up run.
 - **Force one by hand, on the VM:** `af dags trigger cms_nh_ml --conf '{"mode": "retune"}'` (or `retrain`,
-  `score_only`, `promote` with `version` and `reason`). [vm.md](runbooks/vm.md) §14.
+  `score_only`, `promote` with `version` and `reason`). `af` is a shell function: first paste the `dc` and `af` lines
+  from [vm.md](runbooks/vm.md) §1, else it's "command not found". [vm.md](runbooks/vm.md) §14.
 - **The ML signals in Cloud Monitoring.** On the VM, `decide` and `monitor` write custom metrics
   (`custom.googleapis.com/precursor/ml/…`) as `sa-pipeline`: the drift and decay flags by kind, a retrain or re-tune,
   and the evaluated model's test PR-AUC. Two alert policies email the team:
@@ -192,8 +195,9 @@ On 2026-12-06 the summary showed score month 2026-11, model version 3, 14,681 ho
   the VM's stack sets it, and a laptop, the tests and a trial prefix don't
   ([infra/README.md](../infra/README.md), "The ML model's metrics and alerts").
 - **Where alerts go:** every Cloud Monitoring alert (ML, agents, API) emails the team's five channels with its own
-  subject, `[Precursor ML] …`, `[Precursor Agents] …` or `[Precursor API] …`. The ML DAG also emails every decision
-  and every failure itself (`[cms_nh_ml] …`). What each email means: [vm.md](runbooks/vm.md) §8.
+  subject, `[Precursor ML] …`, `[Precursor Agents] …` or `[Precursor API] …`; "API: access request received" also
+  emails the shared team inbox. The ML DAG also emails every decision and every failure itself (`[cms_nh_ml] …`).
+  What each email means: [vm.md](runbooks/vm.md) §8.
 - **What it has done so far:**
   - **2026-12-03, automatic:** CMS's November release started the pipeline; its `cms_nh_ml` run decided RETRAIN on
     the new gold, passed the gates, promoted **v3** and scored 14,681 homes, with no one involved.
@@ -222,8 +226,9 @@ On 2026-12-06 the summary showed score month 2026-11, model version 3, 14,681 ho
 - **A queued deploy can be cancelled** by a newer queued Terraform apply (they share one queue, so they never run at
   once). Re-run the cancelled job, or deploy the commit by hand.
 - **Always pass `--project precursor-intel-mlops`;** gcloud's default may point at another project.
-- **Sign-in works only on origins listed on the OAuth client:** `precursor.site` and `www`, not the hash-style
-  `*.run.app` URL.
+- **Sign-in works only on origins listed on the OAuth client:** `precursor.site`, `www.precursor.site` and the
+  numbered `https://precursor-api-852874974077.us-central1.run.app` (the fallback if the domain fails), not the
+  hash-style `*.run.app` URL.
 - **A new user** needs a new version of `api-email-allowlist` and then a redeploy of the running sha
   ([agents.md](runbooks/agents.md) §3).
 - **`Closes #n` auto-closes issues only on `main`** (the default branch); close them by hand after a merge into `dev`.
