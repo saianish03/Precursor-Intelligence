@@ -1,4 +1,4 @@
-"""Read-only report of what bronze holds, for checking a real run against the spec's numbers (§3.1, STEP2_HANDOFF §0)."""
+"""Read-only report of what bronze holds, for checking a real run against the spec's numbers (§3.1)."""
 
 from __future__ import annotations
 

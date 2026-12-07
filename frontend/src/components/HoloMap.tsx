@@ -243,7 +243,7 @@ export function wheelZoom(z: number, deltaY: number, ctrl: boolean) {
 }
 
 /**
- * The risk map (TASKS.md 5.1): the contiguous states on a tilted plane, each state with a value as a column of light
+ * The risk map: the contiguous states on a tilted plane, each state with a value as a column of light
  * (coral at 0.5 and over, teal under). Hover for the state and its label, click to pick it, drag to rotate (pan when
  * zoomed in, or with Shift), wheel or pinch to zoom. It draws nothing while it is off screen or hidden.
  */

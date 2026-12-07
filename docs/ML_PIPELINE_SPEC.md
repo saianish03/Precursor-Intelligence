@@ -147,7 +147,7 @@ There is no online model server: CMS publishes once a month and every score chan
 | `CLAUDE.md` (older copies): "star ratings are never features" | `staffing_rating`, `qm_rating` may be features (subject to the 2025-07 check, §1.4); `overall_rating`, `health_inspection_rating` never | ML-17: registry and data spec §8 decide; the wording is fixed (O6) |
 | Data spec §9.5: purge rows "are not used at all"; gold's purge is H | the refit trains on purge and test months; the ML evaluation gap is H + B | the refit is never evaluated on them (§3.3); the production lag is H + B (§3.1) |
 | Data spec §11.5: the dataset is frozen at Checkpoint 5 (`training_dataset_vN`) | every RETRAIN trains on the newest gold; the pinned input of each **registered** model version is kept and tagged as its `training_dataset` | monthly retraining (ML-2) needs each month's data; pinning gives the same reproducibility per version |
-| `GOLD_HANDOFF.md`, `AIRFLOW_PIPELINE.md`: ML must refuse `verified: false` | refused since the §11 gate exists (ML-9); one run can override it | gold built before 2026-12-02 is unverified |
+| `GOLD_DATASET_CONTRACT.md`, `AIRFLOW_PIPELINE.md`: ML must refuse `verified: false` | refused since the §11 gate exists (ML-9); one run can override it | gold built before 2026-12-02 is unverified |
 | Course: push to GCP Artifact Registry or a model registry | MLflow Model Registry (artifacts in GCS) | the brief allows "a model registry" |
 | PR #49: probability average, uncalibrated, window chosen on test | log-odds average (ML-16), calibrated (§5), windows fixed in config | exact SHAP; probabilities are the product; no selection on test |
 
@@ -677,9 +677,9 @@ Before the first promotion (and after any change to the gates or mitigation), a 
 
 ---
 
-## 18. Work plan (5 people, all using Claude Code)
+## 18. How it was built
 
-### 18.0 Before you start (everyone, once)
+### 18.0 The starting point and the setup every package used
 **What exists already (P0, W0 #54 and W5 #55 merged):**
 - `configs/splits.yaml` starts the spine at 2022-01 (#53, merged).
 - **The Phase 1 gold** is `gs://precursor-intel-mlops-data/ml-dev/gold/`. The bucket root's `gold/` is an old 16-month test build: never use it.
@@ -727,43 +727,6 @@ Before the first promotion (and after any change to the gates or mitigation), a 
 | **2. Production** | Nov 16 → Dec 1 and later | VM deployment (MLflow on the VM, secret, backups, T19–T26 counting `cms_nh_ml`), BigQuery publish, CD for the mlflow image, the §11 verified gate (W5 part 2), realized and early-read performance, Evidently, rolling-origin folds, Checkpoint ML-A repeated on 2025-03 (the CMS release due 2026-12-02) |
 
 **Cut line for Phase 1.** If a package runs late, these stay, because the course brief needs them (Appendix D): training with selection, hold-out validation, bias slices and the G7 gate, bias mitigation (reweighting and its OOF trade-off table, §7), SHAP (global and per facility), tuning with its sensitivity, MLflow tracking and registry, the CI smoke run, alerts and rollback. These may move to Phase 2: the chain roll-up, per-state empirical-Bayes shrinkage, the Benjamini–Hochberg correction, and score-drift and regime-coverage monitoring (the performance-trend signal also moved, as an agreed exception, §12.1). The slowest package never holds up Friday's integration.
-
-### 18.2 Phase 1 order
-```
- Tue        Wed                 Thu             Fri              Sat               Sun
- P0 data ── spine 2022 + full backfill to ml-dev/ ──► gold ready ───────────────────────────►
- W0 ───────►(interfaces merged by Wed noon)
- W4 ──────── MLflow service, bucket, image extras, CI smoke ──►
-            W1 training ────────────────────────────►
-            W2 evaluation, bias, gates ─────────────►
-            W3 explain, score, roll-up ─────────────►
-                                     W6 DAG, decide, monitor, notify ──► integration ─► acceptance
-                                                                         on real gold   + ML-A
-```
-| Lane | Packages | Notes |
-|---|---|---|
-| 1 | W0 → W6 | the lead: interfaces first, then the DAG and integration |
-| 2 | W1 | |
-| 3 | W2 | |
-| 4 | W3 | |
-| 5 | P0 → W4 | P0 is mostly machine time once started |
-
-**Rules:** W0 is thin and merges first (stubs for every command, the frames, the run-folder JSON contracts) so W1–W4 code against it in parallel with the synthetic fixture; every package merges as soon as its tests pass; the first end-to-end run on real gold happens by Friday, not Sunday.
-
-### 18.3 Packages
-| WP | Phase | Scope | Modules / files | Depends on | Done when |
-|---|---|---|---|---|---|
-| **P0 Data** ✅ done 2026-11-11 (§18.0) | 1 | `spine_start: "2022-01"` (data spec §14 #10, recorded); full `cms_nh_pipeline` backfill on a laptop stack into `ml-dev/`, including the 2026-10-28 release | `configs/splits.yaml` | — | `ml-dev/gold/` current, spine 2022-01, V = 2026-10 |
-| **W0 Foundation** ✅ done (#54) | 1 | `configs/ml.yaml` + `MlConfig`/`load_ml_config`; the `ml` typer sub-app with stubs (exit 3 "not built"); `training/data.py` (pin, checks, `to_model_frame`, windows, frames, folds); `ml_runs` in `common/io/schemas.py`; run-folder JSON contracts; `configs/reason_labels.yaml` skeleton; the synthetic fixture `tests/ml/make_ml_gold.py` | `common/config.py`, `training/{cli,data}.py`, `harmonize/cli.py` | — | window, fold and pin tests (incl. leakage tests 2, 4, 5, 12) pass on the fixture |
-| **W1 Training** ✅ done (#60, #78) | 1 | LR pipeline, LightGBM member, log-odds ensemble, OOF + Platt, selection, `PrecursorModel` pyfunc, MLflow logging helper, `ml train`; `ml tune` with the proposal and plots; the PR #49 reproduction check; the PSI check of the two sub-ratings (§1.4); the `d12_turnover_total` decision (§1.4, O9) | `training/{members,ensemble,calibration,select,train,tune,mlflow_log}.py` | W0 | model tests pass; a real eval fit and refit are logged |
-| **W2 Evaluation, bias, gates** ✅ done (#62, #66, #77, #79) | 1 | metrics, paired bootstrap, baselines, sanity checks, Fairlearn slices + per-state EB, reweighting (with the `fit_rows` parameter), plots, `model_card.md`, `gates.py`, `ml evaluate`, `ml gate` (registration, aliases, `ml_runs`), `ml promote` | `evaluation/{metrics,bootstrap,baselines,sanity,slices,gates,report}.py`, `bias/mitigation.py` | W0, W1's fit interface | gate tests pass; a real model card exists |
-| **W3 Explain and score** ✅ done (#63, #80) | 1 | `serving/explain.py` (§8.1), reason codes and all model-feature labels, global SHAP helpers for W2, `ml score`, roll-up, the scores layout and manifest, `ml publish` (Phase 1: verify + asset) | `serving/{explain,score,rollup,publish}.py`, `configs/reason_labels.yaml` | W0, W1's pyfunc | additivity tests pass; real scores and reasons written |
-| **W4 Platform** ✅ done (#57, #61) | 1 | §16.1 service + Dockerfile + `postgres-setup` + `pg_hba` line; MLflow bucket (Terraform PR); extras split + image; `docker_kwargs` (`MLFLOW_TRACKING_URI`, `PI_PIPELINE_IMAGE`); pool `heavy` in `airflow-init` + `build_gold`; CI smoke stage `toy_ml` and image jobs; runbook | `docker/`, `infra/terraform/`, `.github/workflows/ci.yml`, `dags/utils/pipeline_operator.py`, `dvc.yaml`, docs | W0 (names) | a task container on the laptop stack logs a run (`curl` from the tasks network to `mlflow:5000` returns 200); CI green |
-| **W6 DAG + monitor** ✅ done (#65; built 2026-11-15; score drift moved to Phase 2, and the performance trend as an agreed exception) | 1 | `dags/cms_nh_ml.py`, `ml decide`, branches, params, `notify`; `ml monitor` (PSI signals, re-tune request, status file) | `dags/`, `training/cli.py`, `monitoring/{drift,status}.py` | W1–W4; PR #48 | DAG tests pass; the acceptance list (§17.2) is ticked on the laptop stack |
-| W5 Quality family (quality ✅ #55, gold rebuilt 2026-11-12) | 2 | port `quality.py` with `configs/qm_measures.yaml` into gold (data spec Checkpoint 4), registry entries, labels, tests; then the §11 verified gate | `gold/features/quality.py`, `configs/` | — | gold carries the quality features; later `verified: true` |
-| W7 Production | 2 | VM (§16.5), BigQuery (§11, §16.3), CD + AR rule, realized and early-read performance, Evidently | | Phase 1, VM plan | acceptance repeated on the VM |
-
----
 
 ## 19. Decisions
 

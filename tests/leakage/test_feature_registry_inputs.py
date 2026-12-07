@@ -1,4 +1,4 @@
-"""The feature registry names only allowed inputs and no label (spec §8, §11.3; GOLD_HANDOFF open item 5)."""
+"""The feature registry names only allowed inputs and no label (spec §8, §11.3)."""
 
 import csv
 

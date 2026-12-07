@@ -6,8 +6,7 @@ restore its databases, and what to do when something goes wrong. The reference d
 the VM's build, its cost) and `airflow-local.md` §5 (the stack's settings on the VM). The timings come from the
 smoke test and the first full backfill on the VM (T23, T25: `airflow-local.md` §8.4, §8.5).
 
-MLflow runs on the VM since ML Phase 2's item 2 (section 11), and `cms_nh_ml` since item 3 (section 14,
-`docs/ML_PHASE2_HANDOFF.md` §5.2).
+MLflow runs on the VM (section 11), and so does `cms_nh_ml` (section 14).
 
 ## 0. At a glance
 | | |
@@ -201,7 +200,7 @@ Emails go to the `alert-email-to` secret's recipients, from the Gmail account in
 | `[cms_nh_pipeline] run failed: see the run`, body `Reason: timed_out` | the run hit its 8 h limit | the run lock stays held: free it (below) or let the next run take it over after 12 h |
 | `[cms_nh_pipeline] release_lock failed (the run may still show success)` | `release_lock`'s callback | free the lock (below) |
 | `[cms_nh_pipeline] mirror_metadata failed (the run may still show success)`, also `[cms_nh_ml] …` | `mirror_metadata`'s callback | only BigQuery's copy of `precursor_meta` is behind: the tables the log names as failed keep their last copy, the others were replaced (section 12); the next run mirrors again. Exit 1 was BigQuery (retried once); exit 2 means BigQuery holds other rows than the store, or a row holds a value JSON can't encode: read the log |
-| `[cms_nh_pipeline] N new error anomalies` / `new CMS columns in N silver partitions` | the run, which goes on | read the listed lines (`ALERTS_HANDOFF.md` §6) |
+| `[cms_nh_pipeline] N new error anomalies` / `new CMS columns in N silver partitions` | the run, which goes on | read the listed lines (`airflow-local.md` §3.1) |
 | `[cms_nh_ml] <DECISION> <V>`, e.g. `SKIP 2026-10`, `PROMOTE 2026-10: 2 flag(s)` | `notify`, after every ML run that doesn't fail | read it; a `held (…)`, `re-tune requested`, or a flag other than the two known skew flags (section 14) needs a look |
 | `[cms_nh_ml] run failed: <tasks>` | the DAG's failure callback | open the log links; a REFUSE is exit 2 and isn't retried (section 14) |
 | `[cms_nh_release_check] …` | the release check | a CMS release partial for days, or proceeds that start no run (`airflow-local.md` §5) |
@@ -259,8 +258,8 @@ cases: `infra/README.md`, "Cost of the VM". The budget alerts never stop spendin
   `hello.txt` is listed. Delete the `vm-smoke` experiment in the UI afterwards.
 - **The first deploy with MLflow** (once). The merge's Terraform apply puts the new VM scripts in the instance
   metadata, but the VM installs them only at boot, and CD pushes the three images:
-  1. Before it, check that Postgres's first `pg_hba.conf` lines are `pi_meta`, `mlflow`, reject
-     (`docs/ML_PHASE2_HANDOFF.md`, "`pg_hba` (item 2)"); `pi-deploy` fails the deploy otherwise.
+  1. Before it, check that Postgres's first `pg_hba.conf` lines are `pi_meta`, `mlflow`, reject;
+     `pi-deploy` fails the deploy otherwise.
   2. **With the VM stopped,** run the Deploy workflow (section 3), then start the VM: the startup script installs the
      new scripts before `pi-deploy` deploys. If the VM is running, first install them by hand while no deploy runs
      (`sudo pi-deploy status`), so the old `pi-deploy` doesn't deploy it and the old `pi-pg-backup` doesn't leave

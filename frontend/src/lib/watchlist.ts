@@ -38,7 +38,7 @@ function save(client: QueryClient, ccns: string[], done: string) {
     })
 }
 
-/** The signed-in reader's watchlist (TASKS.md, Shared names): watched CCNs, newest first, at most 100. */
+/** The signed-in reader's watchlist: watched CCNs, newest first, at most 100. */
 export function useWatchlist() {
   const client = useQueryClient()
   const { data, status, error } = useQuery({ queryKey: KEY, queryFn: load, staleTime: Infinity, retry: false })

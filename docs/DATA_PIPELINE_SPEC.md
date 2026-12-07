@@ -5,12 +5,12 @@
 > **It replaces `../dataset/Dataset_build_guide_v1.md` for implementation.** It keeps the guide's data logic, corrects the rules the archive analysis proved wrong, and organises every step under one of the **five DAG nodes**: `check_release → ingestion → bronze → silver → gold` (§0.7).
 >
 > **Precedence when sources disagree:**
-> 1. **measured facts only** (counts, domains, timelines) in `docs/STEP2_HANDOFF.md`, the Step 1 inventory and `../sample_run_log.md`;
+> 1. **measured facts only** (counts, domains, timelines) in the Step 2 profiling (`docs/data/step2_reference/`; its write-up, `docs/STEP2_HANDOFF.md`, is in the repository's history), the Step 1 inventory and `../sample_run_log.md`;
 > 2. the rules and decisions in this file (§14), and D1–D11 in `docs/STEP1_DATA_INGESTION_PIPELINE.md` §0;
 > 3. the team documents (`PI_Tech_Stack.docx`, `Precursor_Intelligence_Data_Pipeline_Plan.docx`), the team's CMS domain notes (e.g. `cms-data-domain`), and guide v1, as background only.
 >    - Known skill conflicts, where this spec wins: dates are ISO only (not M/D/YYYY); severity B–L occurs; the later zip wins for a duplicate month (not "prefer the complete zip"); the dataset IDs live in `configs/ingestion/sources.yaml`.
 >
-> Where a **recommendation** in STEP2_HANDOFF or STEP1_DATA_INGESTION_PIPELINE differs from this file, this file wins. Examples: the `fine_id` event key, per-table stale flags, a `superseded` bronze status, and separate asset-scheduled DAGs.
+> Where a **recommendation** in STEP1_DATA_INGESTION_PIPELINE (or in the Step 2 write-up, `STEP2_HANDOFF.md`, in the history) differs from this file, this file wins. Examples: the `fine_id` event key, per-table stale flags, a `superseded` bronze status, and separate asset-scheduled DAGs.
 >
 > **Working rules:**
 > - Follow the steps in order. At each 🛑 **CHECKPOINT**, write the report and wait for human approval.
@@ -871,7 +871,7 @@ The dataset counts as **frozen** only after a human approves this checkpoint. Th
 
 ---
 
-## 14. Decided and open decisions
+## 14. Decisions
 
 **Decided by the user on 2026-10-15** (the team documents will be updated by the user):
 
@@ -918,7 +918,7 @@ The dataset counts as **frozen** only after a human approves this checkpoint. Th
 | 7 | Region | **Built:** `us-central1` for every resource, buckets and BigQuery datasets included (PR #6) | `infra/terraform/envs/prod/variables.tf: region` |
 | 8 | Metadata write pattern | **Superseded by #13** (amended 2026-10-16): no BigQuery adapter, so append-only + latest views (D5) is moot. `precursor_meta` on Postgres is the store, and the BigQuery dataset is a read-only mirror | §0.6, §15.3 |
 
-**Still open (team):**
+**Defaults that could be revisited** (each is what the code does today):
 
 | # | Topic | Default in this spec | Recommendation |
 |---|---|---|---|
@@ -1022,7 +1022,7 @@ cms_nh_pipeline (on cms_nh_release, or manual):
 | 1 | error | Airflow retries (2 × 5 min); `lock_release` still runs |
 | 2 | data or validation failure (missing or renamed header, reconciliation, gate) | **Fail without retry** (decision §14 #21): every task uses `PipelineDockerOperator`, a thin `DockerOperator` subclass that raises `AirflowFailException` on exit 2 or 3. Alert. After the fix is deployed, the next release check resumes (RESUME), or trigger `cms_nh_pipeline` by hand. |
 | 3 | config | Fail without retry (same subclass); fix the config |
-| 137 | killed (SIGKILL), usually out of memory (`PI_TASK_MEM_LIMIT`) | Fail without retry (same subclass, `NO_RETRY_EXIT_CODES = (2, 3, 137)` since PR #24): a retry rarely helps. The failure alert names the code (`AIRFLOW_PIPELINE.md` §4, `ALERTS_HANDOFF.md`). |
+| 137 | killed (SIGKILL), usually out of memory (`PI_TASK_MEM_LIMIT`) | Fail without retry (same subclass, `NO_RETRY_EXIT_CODES = (2, 3, 137)` since PR #24): a retry rarely helps. The failure alert names the code (`AIRFLOW_PIPELINE.md` §4, `runbooks/airflow-local.md` §3.1). |
 
 ### 15.5 Reference DAG (sketch; same pattern as the parse-checked `ingest_vintage` in `STEP1_DATA_INGESTION_PIPELINE.md` §12.6)
 > The built DAGs, `dags/cms_nh_release_check.py` and `dags/cms_nh_pipeline.py`, are the source of truth; this sketch predates them (e.g. `release_lock` is now a teardown, §15.1).
@@ -1104,7 +1104,7 @@ def cms_nh_pipeline():
 cms_nh_release_check()
 cms_nh_pipeline()
 ```
-Before deploying it: the `precursor-pipeline` image, the local Airflow compose, `tests/dags`, and porting `../sample_pipeline/nodes/{check_release,bronze,silver,gold}.py` into `src/precursorintelligence/` behind CLI commands, all as listed in `STEP2_HANDOFF.md` §14.4.
+Before deploying it: the `precursor-pipeline` image, the local Airflow compose, `tests/dags`, and porting `../sample_pipeline/nodes/{check_release,bronze,silver,gold}.py` into `src/precursorintelligence/` behind CLI commands. All of it is built (`AIRFLOW_PIPELINE.md`).
 
 ### 15.6 Verified on the sample (details: `../sample_run_log.md`)
 | Property | Result |
