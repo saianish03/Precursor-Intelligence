@@ -13,6 +13,19 @@ type List = Schemas["AccessRequestList"]
 
 const KEY = ["admin", "access-requests"]
 
+/** A ready-made "you're approved" email to ``email``, sent from the approver's own mail app (the app sends no mail). */
+export function approvedEmail(email: string, site = window.location.origin): string {
+  const subject = "Your access to Precursor Intelligence is approved"
+  const body = `Hi,
+
+Your request for access to Precursor Intelligence is approved. Sign in at ${site} with this Google account (${email}).
+
+The Precursor Intelligence team`
+  // the request form lets ?, & or # into the address, which would add headers (a bcc) to the email
+  const to = encodeURIComponent(email).replace("%40", "@")
+  return `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+}
+
 /** The team's page for access requests (GET /api/v1/admin/access-requests); the alert email links here. */
 export function AccessRequestsPage() {
   const list = useQuery({
@@ -92,7 +105,12 @@ function Row({ item }: { item: Item }) {
       <td className={td}>{fmtTimestamp(item.received_at)}</td>
       <td className={td}>
         {item.approved ? (
-          <Pill tone="low">Approved</Pill>
+          <div className="flex items-center gap-3">
+            <Pill tone="low">Approved</Pill>
+            <a href={approvedEmail(item.email)} className={button("text")}>
+              Email them
+            </a>
+          </div>
         ) : (
           <div className="grid gap-1">
             <button

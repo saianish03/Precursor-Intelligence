@@ -303,7 +303,8 @@ log line has the object's name, never the email) and emails the team and the pro
 anyone on the allowlist (the team), the page lists the newest requests; **Approve** lets that email sign in at once,
 with no new secret version and no deploy. Approvals live in the bucket as `access/approved.json`
 (`backend/app/approvals.py`); another instance sees one within a minute. An approved user may sign in but can't open
-this page. Then reply to them.
+this page. The app sends no mail itself: each approved row has an **Email them** link that opens a ready-made
+"you're approved" email to them, with the sign-in link, in the approver's own mail app. Send it.
 
 While the OAuth consent screen is in testing, Google also refuses anyone who isn't one of its test users, so add them
 there too (APIs & Services, OAuth consent screen, Audience, Test users), or publish the app once: it asks Google only
