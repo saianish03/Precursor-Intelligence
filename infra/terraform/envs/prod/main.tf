@@ -670,11 +670,12 @@ resource "google_cloud_run_v2_service" "api" {
     timeout                          = "120s"
     max_instance_request_concurrency = 10
 
-    # 0 to 2 (§1). The 2 instances share the answer cache and the daily counter in the cache bucket (D1, D3;
-    # PI_AGENTS_CACHE_BACKEND=gcs below).
+    # 1 to 6, sized for about 100 people at once: 6 x 10 = 60 requests in flight, and one instance always up, so nobody
+    # waits on a cold start (about $0.45 a day idle, AGENTS_PLAN.md §7). The instances share the answer cache and the
+    # daily counter in the cache bucket (D1, D3; PI_AGENTS_CACHE_BACKEND=gcs below).
     scaling {
-      min_instance_count = 0
-      max_instance_count = 2
+      min_instance_count = 1
+      max_instance_count = 6
     }
 
     containers {
