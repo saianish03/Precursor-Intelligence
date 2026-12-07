@@ -21,7 +21,9 @@ export function approvedEmail(email: string, site = window.location.origin): str
 Your request for access to Precursor Intelligence is approved. Sign in at ${site} with this Google account (${email}).
 
 The Precursor Intelligence team`
-  return `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+  // the request form lets ?, & or # into the address, which would add headers (a bcc) to the email
+  const to = encodeURIComponent(email).replace("%40", "@")
+  return `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
 }
 
 /** The team's page for access requests (GET /api/v1/admin/access-requests); the alert email links here. */
@@ -94,7 +96,6 @@ function Row({ item }: { item: Item }) {
           requests: old.requests.map((r) => (r.email === approved.email ? { ...r, approved: true } : r)),
         },
       )
-      window.open(approvedEmail(approved.email), "_self")
     },
   })
   return (
