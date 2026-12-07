@@ -111,13 +111,13 @@ statistics. Here the statistics are plain JSON reports and `dq_results` rows nex
   `cms_nh_gold` asset is emitted by this task, so the ML DAGs that wait on it start only when gold is published and valid.
 
 Exits 2 and 3 are not retried, as for the other nodes. A schema violation fails the task and the run, and the run-failure
-email (docs/ALERTS_HANDOFF.md) names the task, `exit 2 (data or validation failure)` and the log link; the log lists the
+email (docs/runbooks/airflow-local.md §3.1) names the task, `exit 2 (data or validation failure)` and the log link; the log lists the
 first 20 anomalies. Drift warnings do not fail anything and are not emailed: they are in `anomalies.json` and `dq_results`.
 
 Limit: `build_gold` publishes before `validate_gold` runs, so a gold that fails validation fails the run and holds back
 `cms_nh_gold`, but is already in `gold/`. Validating `gold/_staging/` before the publish is the first follow-up below.
 
-## Follow-ups
+## Known limitations
 
 - `facility_month_dataset`: its contract exists (`configs/contracts/facility_month_dataset.yaml`,
   `docs/GOLD_DATASET_CONTRACT.md`: columns, dtypes, `days_since_* >= 0`, counts `>= 0`, footnotes, labels and

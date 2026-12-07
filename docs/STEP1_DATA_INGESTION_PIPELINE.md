@@ -49,7 +49,7 @@ These decisions replace the earlier "any cloud / any database" framing in this d
 | D6 | **BigQuery writes use batch load jobs** | Load jobs are free and the rows can be changed immediately. Streaming inserts cost money and block updates/deletes for up to ~90 minutes, so they are not used. |
 | D7 | **Read once, write once per task** | Each task reads the metadata tables it needs into memory once (they are small) and writes its rows in one batch at the end. BigQuery queries take about 1–2 s and are billed at a 10 MB minimum, so per-zip queries would be slow. |
 | D8 | **One pipeline run at a time (run lock)** | BigQuery has no practical cross-statement transactions. A lock object in GCS, created with an "only if absent" precondition, stops a second run; locally, a Postgres advisory lock does the same. Code never relies on transactions. **Implemented 2026-10-13 differently:** the lock is a row in the metadata store's `run_lock` table (primary-key insert = atomic acquire), because a lock must span many DAG task processes (a Postgres advisory lock lives only as long as one connection) and the retention-locked landing bucket cannot delete a lock object. Revisit with the BigQuery adapter (BigQuery does not enforce primary keys). See §12.6. |
-| D9 | **Bronze keeps every column, as text** | Bronze is a lossless Parquet copy of each selected CSV. Renaming, pruning and typing happen in silver (Step 2b–2e). Lineage columns that we generate are stored with real types. Details in `STEP2_HANDOFF.md`. |
+| D9 | **Bronze keeps every column, as text** | Bronze is a lossless Parquet copy of each selected CSV. Renaming, pruning and typing happen in silver (Step 2b–2e). Lineage columns that we generate are stored with real types. Details in `BRONZE_CONTRACT.md`. |
 | D10 | **Republished data rebuilds downstream partitions** | If the selected file for a (table, month) changes fingerprint, Step 2 reloads that bronze partition and marks the matching silver/gold partitions for rebuild. Landing keeps both raw zips, so old bronze versions need not be kept. |
 | D11 | **Per-run JSON manifest as the audit record** | Each layer writes `metadata/<layer>/run_date=YYYY-MM-DD/<layer>_run_<run_id>_<timestamp>.json` with run ID, git commit, config hash, inputs and outputs (keys and fingerprints), counts and anomalies. The metadata store remains the source of truth the pipeline acts on. **Ingestion: done 2026-10-16** (`report.write_manifest`, §6.7). |
 
@@ -65,7 +65,7 @@ These decisions replace the earlier "any cloud / any database" framing in this d
 
 The BigQuery datasets and the GCS bucket must be in the **same region**, so loads from GCS work directly with no cross-region charges.
 
-### 0.2 Open decisions
+### 0.2 Decisions settled after the plan
 
 | # | Question | Recommendation |
 |---|---|---|
@@ -73,7 +73,7 @@ The BigQuery datasets and the GCS bucket must be in the **same region**, so load
 | O2 | Catalog / inventory updates: append-only plus a "latest" view, or `MERGE` statements | Append-only (D5): faster on BigQuery, within quotas, and gives full status history. **Superseded** (spec §14 #8, #13): there is no BigQuery adapter; Postgres `precursor_meta` is the store and BigQuery holds a read-only mirror. The code upserts and deletes, which works on Postgres. Metadata column names and types are the downstream contract: any change needs a migration on `precursor_meta` (`create_all` never alters an existing table). |
 | O3 | Per-run JSON manifests (D11) | Decided (spec §14 #13); ingestion writes one. |
 
-### 0.3 Changes to the current code that these decisions require
+### 0.3 Code changes these decisions called for
 
 | Area | Change |
 |---|---|
@@ -86,7 +86,6 @@ The BigQuery datasets and the GCS bucket must be in the **same region**, so load
 | `ingestion/report.py` and every later layer | Write the per-run JSON manifest (D11). **Ingestion done (2026-10-16).** |
 | Packaging | Done: repo-wide `pyproject.toml` + `uv.lock` (extras per image; ingestion uses `pipeline`), strict mypy, console command `precursor-ingest`. |
 
-The remaining Step 1 backlog, and what the spec changed about each item, is in [`STEP1_TODO.md`](STEP1_TODO.md).
 
 ### 0.4 Alignment with the team documents
 
@@ -99,7 +98,7 @@ The remaining Step 1 backlog, and what the spec changed about each item, is in [
 | Duplicate data month | The team `cms-data-domain` skill: "prefer the complete zip" | The later zip wins; archive beats current on the same date | **Decided (spec §14 #2).** |
 | Monthly download method | Per-table CSVs from the metastore `downloadURL` | One monthly zip from the archive/current JSON endpoints | Both work. The zip gives all tables of a release at once and uses the same code for history and new months. |
 | Backfill source | Annual zips uploaded to GCS manually (the archive page was thought to need JavaScript) | All monthly zips downloaded automatically through the archive JSON endpoint (§3.2) | Manual upload is no longer needed. |
-| Stale refresh check | Hash each table ignoring the date column; flag `stale_refresh` | Not implemented in Step 1 | **Confirmed in the data:** in vintage 2025-09, health citations, penalties, survey dates and claims QMs are identical to 2025-07; only Provider Info and MDS QMs changed. Added to the Step 2 checks (`STEP2_HANDOFF.md` §7.6). |
+| Stale refresh check | Hash each table ignoring the date column; flag `stale_refresh` | Not implemented in Step 1 | **Confirmed in the data:** in vintage 2025-09, health citations, penalties, survey dates and claims QMs are identical to 2025-07; only Provider Info and MDS QMs changed. Added to the Step 2 checks (`DATA_PIPELINE_SPEC.md`, the `stale_refresh` rule). |
 | Python tooling | Python 3.11+, `uv` | `uv` (`uv.lock`), Python 3.12; CI tests 3.12 | Aligned. |
 
 ---
@@ -770,7 +769,7 @@ The CLI is the task interface: every task runs the `precursor-pipeline` image wi
 Every task runs the `precursor-pipeline` image with the `precursor-ingest` CLI; no logic lives here.
 All tasks of one DAG run pass the same --run-id, so they share one run lock, one run_log id and one
 reports/step1/run=<id>/ folder. Exit codes: 1 = error (retry may help), 2 = data/validation problem,
-3 = config. Replace the @daily schedule with the release sensor (STEP1_TODO T1) when it exists.
+3 = config. The @daily schedule gave way to the release sensor, now `cms_nh_release_check` (DATA_PIPELINE_SPEC.md §2.0).
 """
 
 from __future__ import annotations
@@ -967,7 +966,7 @@ There were **no** failed, quarantined, rejected or re-published downloads, and n
 
 ---
 
-## 16. Known limitations and hand-off to Step 2
+## 16. Known limitations and what Step 2 consumes
 
 **Limitations:**
 - **Archive coverage** is whatever CMS kept. Seven data months are permanently missing (§4.2). L1 zips (before 2020-08) have no `Processing Date` and are outside scope.
@@ -983,4 +982,3 @@ There were **no** failed, quarantined, rejected or re-published downloads, and n
 - **Files to load:** `inventory` rows with `status = 'selected'` give exactly one extracted CSV per `(table, vintage_month)`, with `extracted_key`, `processing_date` (the guide's `cutoff_date`), `header_hash` and `row_count`. These row counts are the reconciliation targets for the bronze load.
 - **Column map:** the header-set table in the Checkpoint 1 report is the input for `configs/column_map.yaml`. Every `header_hash` must be mapped.
 - **Bronze output:** Step 2 writes through `ctx.table_sink.write_partition(table, {"vintage": vintage_month}, df)`. That gives `bronze/<table>/vintage=YYYY-MM/` on local disk or GCS.
-- **Full details:** `docs/STEP2_HANDOFF.md`.

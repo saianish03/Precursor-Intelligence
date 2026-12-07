@@ -186,8 +186,8 @@ The landing has its own switch: a visitor who picks light gets the landing on th
 type with the app's text-safe accents, and the risk map's band stays navy; the choice is saved and the app follows
 it. With nothing saved the landing is navy (`.landing-light` and `.landing-dark`, `styles/index.css`).
 
-The approved look is the prototype at `docs/ui-redesign/prototype.html`; `docs/ui-redesign/TASKS.md` says who builds
-which part. Where this file and the prototype differ, this file is the rule and the prototype the picture.
+The look came from an approved HTML prototype (in the repository's history under `docs/ui-redesign/`, removed once the
+app was built); this file and the app are the rule now.
 
 **What has not changed:** every number sits next to the record it came from, and those records can be opened (the
 citation rail). Probabilities are model estimates and every score shows its month and model version. Colour is never

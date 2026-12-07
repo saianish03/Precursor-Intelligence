@@ -1,4 +1,4 @@
-"""Pipeline alerts by email (docs/ALERTS_HANDOFF.md): a failed DAG run, a failed release_lock (which leaves
+"""Pipeline alerts by email (docs/runbooks/airflow-local.md §3.1): a failed DAG run, a failed release_lock (which leaves
 the run green), new error anomalies on a run, and new CMS columns that silver dropped. The Airflow callbacks
 that call this live in dags/utils/alerts.py.
 

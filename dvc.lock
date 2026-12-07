@@ -61,13 +61,13 @@ stages:
       nfiles: 18
     - path: src/precursorintelligence/harmonize
       hash: md5
-      md5: 5239255071da93b8ceea8396eacd0e13.dir
-      size: 116039
+      md5: 79f5f4ff9f5486772ea891a9ed408286.dir
+      size: 116020
       nfiles: 18
     - path: src/precursorintelligence/ingestion
       hash: md5
-      md5: e5e1a7039a920981f2edd7a9cde1f421.dir
-      size: 137024
+      md5: beafac35c11885c629fa39615cf44dc8.dir
+      size: 137034
       nfiles: 19
     - path: tests/gold/make_toy_silver.py
       hash: md5
@@ -235,13 +235,13 @@ stages:
       nfiles: 18
     - path: src/precursorintelligence/harmonize
       hash: md5
-      md5: 5239255071da93b8ceea8396eacd0e13.dir
-      size: 116039
+      md5: 79f5f4ff9f5486772ea891a9ed408286.dir
+      size: 116020
       nfiles: 18
     - path: src/precursorintelligence/ingestion
       hash: md5
-      md5: e5e1a7039a920981f2edd7a9cde1f421.dir
-      size: 137024
+      md5: beafac35c11885c629fa39615cf44dc8.dir
+      size: 137034
       nfiles: 19
     - path: src/precursorintelligence/monitoring
       hash: md5
@@ -332,13 +332,13 @@ stages:
       nfiles: 18
     - path: src/precursorintelligence/harmonize
       hash: md5
-      md5: 5239255071da93b8ceea8396eacd0e13.dir
-      size: 116039
+      md5: 79f5f4ff9f5486772ea891a9ed408286.dir
+      size: 116020
       nfiles: 18
     - path: src/precursorintelligence/ingestion
       hash: md5
-      md5: e5e1a7039a920981f2edd7a9cde1f421.dir
-      size: 137024
+      md5: beafac35c11885c629fa39615cf44dc8.dir
+      size: 137034
       nfiles: 19
     - path: src/precursorintelligence/monitoring
       hash: md5

@@ -1,4 +1,4 @@
-"""Which anomalies of a run are new: the input of the DAG's anomaly alert (docs/ALERTS_HANDOFF.md §2).
+"""Which anomalies of a run are new: the input of the DAG's anomaly alert (docs/runbooks/airflow-local.md §3.1).
 
 `resolve` recomputes the anomalies over the whole inventory on every run, so an old problem (a file with no
 vintage, a download that keeps failing) is recorded again by every run until it is fixed. An anomaly is new

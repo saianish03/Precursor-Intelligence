@@ -1,9 +1,8 @@
-# Silver contract and gold hand-off
+# Silver contract
 
-**For the gold team.** What the `silver` node guarantees, how to read it, what gold may and may not use, and
-what gold has to build. The rules come from `DATA_PIPELINE_SPEC.md` §3.2–§6 (silver) and §7–§11 (gold); this file
-describes what the code in `src/precursorintelligence/harmonize/` actually does. Bronze's equivalent is
-`BRONZE_CONTRACT.md`.
+What the `silver` node guarantees, how to read it, what gold may and may not use, and what gold builds from it. The
+rules come from `DATA_PIPELINE_SPEC.md` §3.2–§6 (silver) and §7–§11 (gold); this file describes what the code in
+`src/precursorintelligence/harmonize/` actually does. Bronze's equivalent is `BRONZE_CONTRACT.md`.
 
 ---
 
@@ -15,7 +14,7 @@ presence, the facility universe and a QM inventory. Every row of a `*_by_vintage
 `cutoff_date`. Silver never computes features or labels. It also writes `gold/dim_facility_latest` (display
 only; spec §6 puts it in the silver node).
 
-## 2. State at hand-off (full archive, run locally 2026-10-18)
+## 2. State on the full archive (run locally 2026-10-18)
 
 | Item | Value |
 |---|---|
@@ -108,7 +107,7 @@ Ledgers are rebuilt over all vintages every silver run; the stale vintage 2025-0
 Spec §8: the feature reader should **record every read and refuse anything else** (a reader that raises on a
 vintage > t is also the in-gate time-travel test, §11.3).
 
-## 7. What the gold team has to build (spec §7–§11)
+## 7. What gold builds from silver (spec §7–§11)
 
 Suggested home: the empty `src/precursorintelligence/features/` package (plus label/split/assembly modules) and
 `tests/features/`, `tests/leakage/`. A `gold` command next to `bronze` and `silver` in `harmonize/cli.py`.

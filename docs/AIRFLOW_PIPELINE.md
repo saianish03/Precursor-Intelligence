@@ -308,7 +308,7 @@ It would work on a demo day. The table lists what this implementation does inste
 | `tests/dags/` | DAG integrity and exit-code tests (run in the airflow image) |
 | `docs/runbooks/airflow-local.md` | how to build, run, inspect and clean up; laptop and GCP; verified results |
 
-## 9. Open follow-ups (infra review of the gold wiring, 2026-10-26)
+## 9. Known issues and measurements (infra review of the gold wiring, 2026-10-26)
 
 None of these blocks the DAG. They are outside the DAG wiring (gold code, Terraform, operator policy), so they are recorded here for whoever picks them up.
 
@@ -336,7 +336,6 @@ None of these blocks the DAG. They are outside the DAG wiring (gold code, Terraf
   1. In `_stage`, check each staged file right after writing it, instead of re-reading all of them at the end.
   2. Drop `silver` after the labels are built, and the feature frames after `assemble`.
   3. Write the merged file by streaming the staged partitions.
-- **Owner:** gold.
 
 ### 9.2 Every run rewrites gold, and nothing cleans up
 - **What:**
@@ -350,7 +349,6 @@ None of these blocks the DAG. They are outside the DAG wiring (gold code, Terraf
   1. ~~Lifecycle rules~~ **Done** (above): `gold/_staging/` after 30 days; old versions elsewhere are not expired (they cost cents and keep every overwrite recoverable).
   2. In gold, skip the publish when the staged sha256s equal those in `gold/_current.json`. A rerun with nothing new then writes nothing, as in bronze and silver.
   3. `check_release` (spec §2.0) stops most of these runs before they start.
-- **Owner:** gold + Terraform.
 
 ### 9.3 Commit recorded in the gold manifest
 - **Fixed in this branch:**
@@ -358,7 +356,6 @@ None of these blocks the DAG. They are outside the DAG wiring (gold code, Terraf
   - **No silent default:** `PI_GIT_SHA` has no default, and the build **fails** without it (`RUN test -n "$PI_GIT_SHA"`), so no manifest can record `"unknown"`.
   - **Full SHA everywhere:** every documented build passes the **full** SHA (`--build-arg PI_GIT_SHA=$(git rev-parse HEAD)`), so container and laptop runs record the same 40-character format. MLflow logs the full commit too.
   - **Dirty flag (P2-22 of #28):** the build arg `PI_GIT_DIRTY` (`true`/`false`) is baked into the image, and `git_state` reads it, so gold's manifest records `git_dirty` (the ingestion run manifest records `code_dirty`, MLflow the `git_dirty` tag). CI and CD build clean checkouts and pass `false`; local builds compute it from `git status --porcelain`. An image built without it still records `null` (unknown).
-- **Owner:** pipeline image + gold.
 
 ### 9.4 Operator and scheduling notes
 - **Out of memory is retried.** **Fixed (ticket 2):** exit 137 is no-retry, and the failure alert names it.

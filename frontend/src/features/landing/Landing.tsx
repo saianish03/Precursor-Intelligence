@@ -435,7 +435,7 @@ const LOADING_CAPTIONS = [
   "as likely to be cited in our riskiest 10% as the average home",
 ]
 
-/** The landing's four figures (TASKS.md, Where each number comes from). */
+/** The landing's four figures (frontend/README.md, "Where each number comes from"). */
 function figuresOf(s: Summary, pct: (n: number) => string) {
   const top = s.deciles.find((d) => d.risk_decile === 1)
   const r = s.evaluation.ranking

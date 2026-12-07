@@ -1,4 +1,4 @@
-# Bronze contract (hand-off to silver)
+# Bronze contract
 
 What the `bronze` node guarantees, and what silver may and may not assume. The rules come from
 `DATA_PIPELINE_SPEC.md` §3.1; this file describes what the code in `src/precursorintelligence/harmonize/`
