@@ -87,7 +87,8 @@ cost_control:
   daily_spend_stop_usd: 10.0       # can overshoot by the runs already in flight
 
 # The answer cache (D1) and the daily counter (D3). memory (the default: tests and local runs) keeps both in each
-# instance; gcs keeps them in the bucket, shared by every instance: answers/<key>.json and counter/<YYYY-MM-DD>.json.
+# instance; gcs keeps them in the bucket, shared by every instance: answers/<key>.json, and the counter as one object per
+# instance, counter/<YYYY-MM-DD>/<instance>.json, summed (agents/gcs.py).
 # Cloud Run sets PI_AGENTS_CACHE_BACKEND=gcs (L3). The bucket and its 45-day lifecycle are L2's.
 cache:
   backend: ${PI_AGENTS_CACHE_BACKEND:-memory}

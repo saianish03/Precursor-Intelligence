@@ -21,7 +21,7 @@ export PROJECT=precursor-intel-mlops REGION=us-central1 SERVICE=precursor-api
 | Scaling | 1 to 6 instances (one always up), 1 vCPU and 1 GiB each, 10 requests at a time per instance, 120 s request timeout (L3) |
 | Sign-in | Google ID token + the email allowlist (secret `api-email-allowlist`), traded for a 12-hour session cookie (section 9); open without it: `/api/v1/health`, `/api/v1/public/summary`, `POST /api/v1/access-requests` and `POST /api/v1/session` |
 | Model | Vertex AI `openai/gpt-oss-120b-maas`, `us-central1`, no fallback model (`configs/agents_runtime.yaml`) |
-| Cache and counter | `gs://precursor-intel-mlops-agents-cache`: `answers/<key>.json` (D1) and `counter/<YYYY-MM-DD>.json` (D3, UTC days); every object deleted after 45 days |
+| Cache and counter | `gs://precursor-intel-mlops-agents-cache`: `answers/<key>.json` (D1) and `counter/<YYYY-MM-DD>/<instance>.json` (D3, UTC days; one object per instance, summed); every object deleted after 45 days |
 | Limits | 300 runs and $10.00 of estimated model cost a day, shared by every instance; over either, 429 |
 | Who changes what | Terraform owns the service's settings; `deploy-api.yml` owns which image runs and where the traffic goes |
 
@@ -259,9 +259,12 @@ stay in Cloud Logging (30 days by default).
 ## 6. Check what it costs
 - **Today's counter**, the same numbers the cap uses (estimated cost from `prices` in `configs/agents_runtime.yaml`):
   ```bash
-  gcloud storage cat "gs://precursor-intel-mlops-agents-cache/counter/$(date -u +%F).json"   # {"day", "runs", "cost_usd", "ops"}
-  gcloud storage ls gs://precursor-intel-mlops-agents-cache/counter/                         # the last 45 days
+  # one object per instance that ran today, {"day", "instance", "runs", "cost_usd"}; the day is their sum
+  gcloud storage cat "gs://precursor-intel-mlops-agents-cache/counter/$(date -u +%F)/*.json"
+  gcloud storage ls gs://precursor-intel-mlops-agents-cache/counter/   # the last 45 days
   ```
+  Each instance writes only its own object, at most once a second, and reserves a run against the sum of them all
+  (`agents/gcs.py`). A day that began before this layout also has the old shared `counter/<day>.json`, which is still counted.
 - **From the logs**, the model cost of the last day (each model call's estimate; `$base` as in section 5). Every model
   call writes its own `llm_call` line, a nested Agent 2 run's included, so the sum counts each call once:
   ```bash
