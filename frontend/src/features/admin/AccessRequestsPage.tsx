@@ -106,11 +106,19 @@ function Row({ item }: { item: Item }) {
       <td className={td}>{fmtTimestamp(item.received_at)}</td>
       <td className={td}>
         {item.approved ? (
-          <div className="flex items-center gap-3">
-            <Pill tone="low">Approved</Pill>
-            <a href={approvedEmail(item.email)} className={button("text")}>
-              Email them
-            </a>
+          <div className="grid gap-1">
+            <div className="flex items-center gap-3">
+              <Pill tone="low">Approved</Pill>
+              <a href={approvedEmail(item.email)} className={button("text")}>
+                Email them
+              </a>
+            </div>
+            {approve.data?.welcome_sent === true && <p className="text-sm text-muted">Welcome email sent.</p>}
+            {approve.data?.welcome_sent === false && (
+              <p role="alert" className="text-sm text-attn">
+                The welcome email didn't go out. Use Email them.
+              </p>
+            )}
           </div>
         ) : (
           <div className="grid gap-1">

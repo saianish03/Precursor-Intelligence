@@ -58,7 +58,8 @@ def api(tmp_path) -> Api:
 
 def test_the_first_approval_emails_them_how_to_start(api):
     rid = api.ask("Sam@Insurer.com")
-    assert api.approve(rid).status_code == 200
+    r = api.approve(rid)
+    assert r.status_code == 200 and r.json()["welcome_sent"] is True
     (smtp,) = FakeSMTP.sent
     assert (smtp.host, smtp.port, smtp.tls, smtp.login_as) == ("smtp.gmail.com", 587, True, INBOX)
     (msg,) = smtp.messages
@@ -79,10 +80,32 @@ def test_the_first_approval_emails_them_how_to_start(api):
 
 
 def test_a_second_approval_or_a_team_email_sends_nothing(api):
-    api.approve(api.ask("sam@insurer.com"))
-    api.approve(api.ask("SAM@insurer.com"))  # a second request from the same person
-    api.approve(api.ask(TEAM["bo"]))  # already on the allowlist
+    first = api.ask("sam@insurer.com")
+    assert api.approve(first).json()["welcome_sent"] is True
+    assert api.approve(first).json()["welcome_sent"] is None  # Approve clicked twice
+    assert (
+        api.approve(api.ask("SAM@insurer.com")).json()["welcome_sent"] is None
+    )  # their second request
+    assert (
+        api.approve(api.ask(TEAM["bo"])).json()["welcome_sent"] is None
+    )  # already on the allowlist
     assert [m["To"] for s in FakeSMTP.sent for m in s.messages] == ["sam@insurer.com"]
+
+
+def test_two_instances_approving_at_once_send_one_email(tmp_path):
+    # both pages still show the request as not approved, and each instance's copy of the list is stale
+    one = Api(tmp_path)
+    two = Api(tmp_path, blobs=one.blobs)
+    for a in (one, two):
+        a.app.state.mail_account, a.app.state.smtp = INBOX, FakeSMTP
+    FakeSMTP.sent, FakeSMTP.fail = [], None
+    rid = one.ask("sam@insurer.com")
+    assert (
+        one.requests().status_code == two.requests().status_code == 200
+    )  # both cache "not approved"
+    sent = [one.approve(rid).json()["welcome_sent"], two.approve(rid).json()["welcome_sent"]]
+    assert sent == [True, None]
+    assert len(FakeSMTP.sent) == 1
 
 
 def test_a_failed_send_still_approves(api, caplog):
@@ -90,7 +113,9 @@ def test_a_failed_send_still_approves(api, caplog):
     rid = api.ask("sam@insurer.com")
     with caplog.at_level(logging.INFO):
         r = api.approve(rid)
-    assert r.status_code == 200 and r.json()["approved"] is True
+    assert (
+        r.status_code == 200 and r.json()["approved"] is True and r.json()["welcome_sent"] is False
+    )
     assert api.watchlist("sam").status_code == 200  # they can sign in
     assert FakeSMTP.sent == []
     assert (
@@ -102,7 +127,8 @@ def test_a_failed_send_still_approves(api, caplog):
 def test_no_mail_login_sends_nothing(api, caplog):
     api.app.state.mail_account = None
     with caplog.at_level(logging.INFO):
-        assert api.approve(api.ask("sam@insurer.com")).status_code == 200
+        r = api.approve(api.ask("sam@insurer.com"))
+    assert r.status_code == 200 and r.json()["welcome_sent"] is None
     assert FakeSMTP.sent == []
     assert "welcome email off" in caplog.text
 

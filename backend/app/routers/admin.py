@@ -22,7 +22,7 @@ from precursorintelligence.agents.gcs import BlobUnavailable, GenerationMismatch
 from ..approvals import ApprovedEmails
 from ..auth import User, require_team
 from ..errors import ApiError
-from ..schemas.accounts import AccessRequestItem, AccessRequestList
+from ..schemas.accounts import AccessRequestItem, AccessRequestList, ApprovedAccessRequest
 from ..welcome import send_welcome
 from .accounts import blobs_of
 
@@ -73,7 +73,7 @@ def _list(request: Request) -> AccessRequestList:
     return AccessRequestList(requests=items)
 
 
-def _approve(request: Request, request_id: str, by: str) -> AccessRequestItem:
+def _approve(request: Request, request_id: str, by: str) -> ApprovedAccessRequest:
     blob = blobs_of(request.app).read(f"{PREFIX}{request_id}.json")
     if blob is None:
         raise ApiError(
@@ -81,12 +81,12 @@ def _approve(request: Request, request_id: str, by: str) -> AccessRequestItem:
         )
     email = str(json.loads(blob.data)["email"]).lower()
     store: ApprovedEmails = request.app.state.approved
-    already = email in store.emails() or email in request.app.state.allowed_emails
-    store.approve(email, by=by, request=request_id)
+    _, added = store.approve(email, by=by, request=request_id)
     log.info("access approved for request %s", request_id)
-    if not already:
-        send_welcome(request.app, email, request_id)
-    return _item(request, request_id, blob.data, store.emails())
+    team = email in request.app.state.allowed_emails
+    sent = send_welcome(request.app, email, request_id) if added and not team else None
+    item = _item(request, request_id, blob.data, store.emails())
+    return ApprovedAccessRequest(**item.model_dump(), welcome_sent=sent)
 
 
 async def _run(fn: Any, *args: Any) -> Any:
@@ -112,6 +112,6 @@ async def approve_access_request(
     request: Request,
     request_id: Annotated[str, Path(pattern=REQUEST_ID)],
     team: Annotated[User, Depends(require_team)],
-) -> AccessRequestItem:
-    result: AccessRequestItem = await _run(_approve, request, request_id, team.email)
+) -> ApprovedAccessRequest:
+    result: ApprovedAccessRequest = await _run(_approve, request, request_id, team.email)
     return result

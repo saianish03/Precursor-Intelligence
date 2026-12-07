@@ -10,12 +10,17 @@ describe("access requests", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Access requests" })).toBeInTheDocument()
     const table = await screen.findByRole("table", { name: "Access requests" })
     const rows = within(table).getAllByRole("row").slice(1)
-    expect(rows).toHaveLength(2)
+    expect(rows).toHaveLength(3)
     expect(within(rows[0]!).getByText("sam.lee@acmemutual.example")).toBeInTheDocument()
-    expect(within(rows[1]!).getByText("Approved")).toBeInTheDocument()
+    expect(within(rows[2]!).getByText("Approved")).toBeInTheDocument()
     await user.click(within(rows[0]!).getByRole("button", { name: "Approve" }))
     expect(await within(rows[0]!).findByText("Approved")).toBeInTheDocument()
+    // the approver sees whether the welcome email went out, and when to use Email them instead
+    expect(within(rows[0]!).getByText("Welcome email sent.")).toBeInTheDocument()
+    await user.click(within(rows[1]!).getByRole("button", { name: "Approve" }))
+    expect(await within(rows[1]!).findByRole("alert")).toHaveTextContent("The welcome email didn't go out. Use Email them.")
     expect(within(table).queryByRole("button", { name: "Approve" })).not.toBeInTheDocument()
+    expect(within(rows[2]!).queryByText("Welcome email sent.")).not.toBeInTheDocument()
     // every approved row has a link to the ready-made "you're approved" email
     expect(within(rows[0]!).getByRole("link", { name: "Email them" })).toHaveAttribute(
       "href",

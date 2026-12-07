@@ -59,6 +59,13 @@ class AccessRequestItem(BaseModel):
     )
 
 
+class ApprovedAccessRequest(AccessRequestItem):
+    welcome_sent: bool | None = Field(
+        description="whether the welcome email went out: null if none was due (approved before, a team email, or the"
+        " app has no mail settings)"
+    )
+
+
 class AccessRequestList(BaseModel):
     requests: list[AccessRequestItem] = Field(
         description=f"the newest requests first, at most 100; the bucket deletes each {KEEP_DAYS} days after it"

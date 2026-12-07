@@ -61,15 +61,15 @@ def welcome_message(to: str, sender: str, site: str = SITE) -> EmailMessage:
     return msg
 
 
-def send_welcome(app: FastAPI, to: str, request_id: str) -> bool:
-    """Email ``to`` that they're approved; whether it was sent."""
+def send_welcome(app: FastAPI, to: str, request_id: str) -> bool | None:
+    """Email ``to`` that they're approved: whether it was sent, or None with no mail settings."""
     account: tuple[str, str] | None = app.state.mail_account
     if account is None:
         log.info(
             "welcome email off (no PI_API_MAIL_USER and PI_API_MAIL_PASSWORD): request %s",
             request_id,
         )
-        return False
+        return None
     sender, password = account
     try:
         with app.state.smtp(SMTP_HOST, SMTP_PORT, timeout=TIMEOUT) as smtp:

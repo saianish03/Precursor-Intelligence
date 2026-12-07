@@ -80,14 +80,15 @@ class ApprovedEmails:
     def contains(self, email: str) -> bool:
         return email.lower() in self.emails()
 
-    def approve(self, email: str, *, by: str, request: str) -> datetime:
-        """Add ``email``; when it was approved (the first time, if it already was)."""
+    def approve(self, email: str, *, by: str, request: str) -> tuple[datetime, bool]:
+        """Add ``email``: when it was approved (the first time, if it already was), and whether this call added it.
+        The write is conditional, so of two approvals racing on different instances exactly one adds it."""
         email = email.lower()
         for _ in range(WRITE_ATTEMPTS):
             stored, generation = self._load()
             if email in stored["emails"]:
                 self._remember(stored)
-                return datetime.fromisoformat(stored["emails"][email]["approved_at"])
+                return datetime.fromisoformat(stored["emails"][email]["approved_at"]), False
             approved_at = self._now()
             stored["emails"][email] = {
                 "approved_at": approved_at.isoformat(),
@@ -99,5 +100,5 @@ class ApprovedEmails:
             except GenerationMismatch:
                 continue  # another approval landed between the read and the write: read again
             self._remember(stored)
-            return approved_at
+            return approved_at, True
         raise GenerationMismatch(APPROVED)

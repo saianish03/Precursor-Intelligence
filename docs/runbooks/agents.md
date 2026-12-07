@@ -306,8 +306,9 @@ with no new secret version and no deploy. Approvals live in the bucket as `acces
 this page. The first approval of an email also sends them a welcome email (`backend/app/welcome.py`): that they're
 in, the sign-in link, and where to start in the app. It goes from the Gmail account the VM's alerts use (the secrets
 `alert-smtp-user` and `smtp-password`, read by the API as `PI_API_MAIL_USER` and `PI_API_MAIL_PASSWORD`). A send
-that fails never undoes the approval: the log line `the welcome email for request <id> wasn't sent` says so, and the
-row's **Email them** link opens a short version in the approver's own mail app to send by hand.
+that fails never undoes the approval: the page says "The welcome email didn't go out" (the log line is `the welcome
+email for request <id> wasn't sent`), and the row's **Email them** link opens a short version in the approver's own
+mail app to send by hand. Only the approval that adds the email sends; two approvals at once send one.
 
 While the OAuth consent screen is in testing, Google also refuses anyone who isn't one of its test users, so add them
 there too (APIs & Services, OAuth consent screen, Audience, Test users), or publish the app once: it asks Google only
