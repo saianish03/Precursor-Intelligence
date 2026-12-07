@@ -18,11 +18,11 @@ export PROJECT=precursor-intel-mlops REGION=us-central1 SERVICE=precursor-api
 | Service | Cloud Run `precursor-api`, `us-central1`; FastAPI, the agents and the React app in one image (`docker/backend.Dockerfile`) |
 | Image | `us-central1-docker.pkg.dev/precursor-intel-mlops/precursor/api:<sha>` (and `main-<sha>` for `main`'s releases), pushed by CD (`cd.yml`, L8) |
 | Runs as | `sa-api` (its grants: `infra/README.md`, "The API: first apply") |
-| Scaling | 0 to 2 instances, 1 vCPU and 1 GiB each, 10 requests at a time per instance, 120 s request timeout (L3) |
+| Scaling | 1 to 6 instances (one always up), 1 vCPU and 1 GiB each, 10 requests at a time per instance, 120 s request timeout (L3) |
 | Sign-in | Google ID token + the email allowlist (secret `api-email-allowlist`), traded for a 12-hour session cookie (section 9); open without it: `/api/v1/health`, `/api/v1/public/summary`, `POST /api/v1/access-requests` and `POST /api/v1/session` |
 | Model | Vertex AI `openai/gpt-oss-120b-maas`, `us-central1`, no fallback model (`configs/agents_runtime.yaml`) |
 | Cache and counter | `gs://precursor-intel-mlops-agents-cache`: `answers/<key>.json` (D1) and `counter/<YYYY-MM-DD>.json` (D3, UTC days); every object deleted after 45 days |
-| Limits | 100 runs and $2.00 of estimated model cost a day, shared by both instances; over either, 429 |
+| Limits | 300 runs and $10.00 of estimated model cost a day, shared by every instance; over either, 429 |
 | Who changes what | Terraform owns the service's settings; `deploy-api.yml` owns which image runs and where the traffic goes |
 
 What's running, from a laptop:
@@ -212,7 +212,7 @@ The cap is shared by every instance and counts per UTC day (D3): `cost_control` 
 are plain values, not `${VAR:-default}` placeholders, so there is no environment variable to set on the service: the
 change goes through a pull request and an image.
 1. Change the value in `configs/agents_runtime.yaml` and open a PR into `dev`. Keep the two in step: at about $0.04 a run
-   (D4's limits; up to $0.12 for an Agent 1 run with k = 2), 100 runs fit in $2.00 only for the cheaper agents. Raise the
+   (D4's limits; up to $0.12 for an Agent 1 run with k = 2), 300 runs come to about $12, so on a heavy day the $10.00 stop binds first. Raise the
    Vertex budget with it (`AGENTS_PLAN.md` §7, L6).
 2. After the merge, CD pushes `api:<sha>` (`configs/**` is one of its inputs). Deploy that sha (section 1).
 3. **Check:** the day's counter object (section 6) keeps counting past the old cap, and the API stops answering 429.
@@ -273,8 +273,8 @@ stay in Cloud Logging (30 days by default).
   Vertex-only budget (L6, once it's recorded there) only send emails; neither stops spending. The daily cap and spend
   stop (section 4) are what bound a day's model spend.
 - **What to expect** (`AGENTS_PLAN.md` §7): cents a day of Vertex AI at demo traffic (about $0.0003 to $0.04 a run,
-  $2 a day at most through the spend stop); Cloud Run bills only while a request runs (`cpu_idle`, min 0 instances),
-  so an idle service costs nothing; the cache bucket is a few MB.
+  $10 a day at most through the spend stop); Cloud Run bills CPU only while a request runs (`cpu_idle`), and the one
+  instance kept up (min 1, no cold start) costs about $0.45 a day idle; the cache bucket is a few MB.
 - **A day's estimate that looks wrong:** compare the counter's `cost_usd` with the summed `llm_call` lines. The counter
   adds a run's cost after the run, and a failed add is only logged ("a run's cost ... couldn't be added to the
   counter"), so the logs are the fuller record.

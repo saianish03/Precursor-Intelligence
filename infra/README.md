@@ -219,7 +219,7 @@ the users' daily cap. "Cost per day" is the API's spend, not the project's total
 | Alert | Fires when | Variables |
 |---|---|---|
 | Fallback rate | over 5% of the last hour's runs that reached the model (answered, fallback or error) fell back, **and** there were at least 20 such runs | `fallback_alert_rate`, `fallback_alert_min_runs` |
-| Daily spend | the last 24 hours' cost estimate is over 75% of the daily budget ($1.50 of $2) | `agents_daily_budget_usd`, `spend_alert_fraction` |
+| Daily spend | the last 24 hours' cost estimate is over 75% of the daily budget ($7.50 of $10) | `agents_daily_budget_usd`, `spend_alert_fraction` |
 | Runs with no answer | any run in the last hour ended with `outcome="error"` (a failed fallback, a data error, the counter's storage down, a bug); not part of the fallback rate | none |
 | Users refused | any run in the last hour was `capped` (a 429): the daily run cap or the spend stop was reached | none |
 
@@ -228,7 +228,7 @@ the users' daily cap. "Cost per day" is the API's spend, not the project's total
 before the rate can pass 5%.
 
 **Why 75% of the budget.** D3's spend stop (`cost_control.daily_spend_stop_usd` in `configs/agents_runtime.yaml`)
-already refuses runs at $2, so an alert at $2 would only report that the API is answering 429. At $1.50 someone hears
+already refuses runs at $10, so an alert at $10 would only report that the API is answering 429. At $7.50 someone hears
 first. `agents_daily_budget_usd` must equal the YAML value (`tests/agents/test_observability_tf.py` checks). The
 alert's 24 hours roll, while D3's counter resets at midnight UTC, so they don't line up exactly: spend split across two
 UTC days can fire the alert without either day reaching the stop.

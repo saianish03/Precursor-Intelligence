@@ -29,8 +29,8 @@ def test_repo_file_loads_with_the_plan_limits():
     assert s.limits.input_tokens_limit == 200_000
     assert s.limits.output_tokens_limit == 16_000  # #203
     assert s.limits.max_subagent_calls >= 1
-    assert s.cost_control.daily_run_cap == 100
-    assert s.cost_control.daily_spend_stop_usd == 2.0
+    assert s.cost_control.daily_run_cap == 300
+    assert s.cost_control.daily_spend_stop_usd == 10.0
     assert s.model.base_url.startswith("https://")
     for name in ("facility_investigation", "evidence_retriever", "model_ops", "portfolio_briefing"):
         assert s.agent(name).max_tokens > 0

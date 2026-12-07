@@ -12,7 +12,7 @@
 variable "agents_daily_budget_usd" {
   description = "The agents' daily spend stop: must equal cost_control.daily_spend_stop_usd in configs/agents_runtime.yaml (a test checks)."
   type        = number
-  default     = 2.0
+  default     = 10.0
 }
 
 variable "spend_alert_fraction" {
