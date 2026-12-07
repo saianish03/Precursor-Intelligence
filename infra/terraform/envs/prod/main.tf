@@ -637,6 +637,20 @@ resource "google_secret_manager_secret_iam_member" "api_reads_allowlist" {
   member    = "serviceAccount:${google_service_account.api.email}"
 }
 
+# The "you're approved" email (backend/app/welcome.py) goes out from the Gmail account the VM's alerts send with, so the
+# API reads those two VM secrets too (PI_API_MAIL_USER, PI_API_MAIL_PASSWORD), and nothing new is filled by hand.
+locals {
+  api_mail_secrets = { PI_API_MAIL_USER = "alert-smtp-user", PI_API_MAIL_PASSWORD = "smtp-password" }
+}
+
+resource "google_secret_manager_secret_iam_member" "api_reads_mail" {
+  for_each = toset(values(local.api_mail_secrets))
+
+  secret_id = google_secret_manager_secret.vm[each.key].secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.api.email}"
+}
+
 # The service (L3). Created only once var.api_image_tag is set: Cloud Run can't create a service without an image that
 # exists and, here, an allowlist secret that has a version (infra/README.md, "The API: first apply"). From then on
 # deploy-api.yml (L9) owns which image runs and where the traffic goes; Terraform owns everything else.
@@ -726,6 +740,18 @@ resource "google_cloud_run_v2_service" "api" {
           }
         }
       }
+      dynamic "env" {
+        for_each = local.api_mail_secrets
+        content {
+          name = env.key
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.vm[env.value].secret_id
+              version = "latest"
+            }
+          }
+        }
+      }
 
       # The one path open without sign-in. A revision whose app doesn't come up never serves.
       startup_probe {
@@ -748,6 +774,7 @@ resource "google_cloud_run_v2_service" "api" {
   depends_on = [
     google_project_iam_member.api_runtime,
     google_secret_manager_secret_iam_member.api_reads_allowlist,
+    google_secret_manager_secret_iam_member.api_reads_mail,
   ]
 
   lifecycle {

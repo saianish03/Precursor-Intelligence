@@ -13,6 +13,9 @@
   (``dev`` by default, like the pipeline's ``--env``). Agent 2's corpus (K4) is read from there on the first search.
   On Cloud Run (``K_SERVICE`` is set) ``dev`` is refused: its object store is a local ``./data`` the image doesn't
   have, so every search would fail. Cloud Run sets ``PI_API_ENV=prod`` (infra/terraform/envs/prod/main.tf).
+- ``PI_API_MAIL_USER`` and ``PI_API_MAIL_PASSWORD``: the project Gmail inbox's address and app password, for the
+  "you're approved" email (``welcome.py``). In prod they come from Secret Manager, the same two secrets the VM's
+  alerts send with (``alert-smtp-user``, ``smtp-password``). Optional: without both the app starts and sends no email.
 
 Both sign-in settings are required: without them the app doesn't start, rather than letting everyone in.
 """
@@ -22,7 +25,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from precursorintelligence.common.config import project_root
@@ -36,6 +39,8 @@ class ApiSettings(BaseSettings):
     frontend_dist: Path = Field(default_factory=lambda: project_root() / "frontend" / "dist")
     docs: bool = False
     env: str = "dev"
+    mail_user: str | None = None
+    mail_password: SecretStr | None = None
 
     @field_validator("oauth_client_id")
     @classmethod
@@ -64,6 +69,18 @@ class ApiSettings(BaseSettings):
     def allowed_emails(self) -> frozenset[str]:
         """The allowlist, lower-cased: emails are matched ignoring case."""
         return _emails(self.email_allowlist)
+
+    @property
+    def mail_account(self) -> tuple[str, str] | None:
+        """``(address, app password)``, or None unless both are set. Google shows an app password in groups of four;
+        the spaces aren't part of it."""
+        address = (self.mail_user or "").strip()
+        password = (
+            self.mail_password.get_secret_value().replace(" ", "").strip()
+            if self.mail_password
+            else ""
+        )
+        return (address, password) if "@" in address and password else None
 
 
 def _emails(raw: str) -> frozenset[str]:

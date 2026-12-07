@@ -670,7 +670,7 @@ export interface paths {
         put?: never;
         /**
          * Let an access request's email sign in (the team only)
-         * @description Adds the request's email to the approved list in the agents bucket; it may sign in at once (within a minute on every instance). Approving again changes nothing. 403 team_only for anyone but the team, 404 for an unknown request, 503 when the list can't be saved.
+         * @description Adds the request's email to the approved list in the agents bucket; it may sign in at once (within a minute on every instance), and the first approval of an email sends that person a welcome email (welcome_sent). Approving again changes nothing. 403 team_only for anyone but the team, 404 for an unknown request, 503 when the list can't be saved.
          */
         post: {
             parameters: {
@@ -689,7 +689,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["AccessRequestItem"];
+                        "application/json": components["schemas"]["ApprovedAccessRequest"];
                     };
                 };
                 default: components["responses"]["Error"];
@@ -1175,6 +1175,10 @@ export interface components {
             received_at: string;
             /** @description whether the email may sign in: approved, or on the team's allowlist */
             approved: boolean;
+        };
+        ApprovedAccessRequest: components["schemas"]["AccessRequestItem"] & {
+            /** @description whether the welcome email went out: null if none was due (approved before, a team email, or the app has no mail settings) */
+            welcome_sent: boolean | null;
         };
         AccessRequestList: {
             /** @description the newest requests first, at most 100; the bucket deletes each 45 days after it came in */

@@ -119,7 +119,7 @@ def test_approving_lets_the_email_sign_in_at_once(api):
     r = api.approve(rid)
     assert r.status_code == 200
     assert r.json()["approved"] is True and r.json()["email"] == "sam@insurer.com"
-    assert set(r.json()) == contract_fields("AccessRequestItem")
+    assert set(r.json()) == contract_fields("ApprovedAccessRequest")
     assert api.watchlist("sam").status_code == 200  # the email's case doesn't matter
     stored = json.loads(api.blobs.objects[APPROVED].data)
     assert stored["emails"]["sam@insurer.com"]["approved_by"] == "ana@example.com"
