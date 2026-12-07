@@ -1,7 +1,8 @@
 """The team's page for access requests (``approvals.py``): only for emails on the allowlist (``require_team``).
 
 - ``GET /api/v1/admin/access-requests``: the newest requests (``LIST_MAX``), each with whether its email may sign in.
-- ``POST /api/v1/admin/access-requests/{id}/approve``: let the request's email sign in, at once.
+- ``POST /api/v1/admin/access-requests/{id}/approve``: let the request's email sign in, at once, and email them that
+  they're in, the first time they're approved (``welcome.py``).
 
 The access-request alert's email links to the app's page for these (infra/terraform/envs/prod/observability.tf).
 """
@@ -22,6 +23,7 @@ from ..approvals import ApprovedEmails
 from ..auth import User, require_team
 from ..errors import ApiError
 from ..schemas.accounts import AccessRequestItem, AccessRequestList
+from ..welcome import send_welcome
 from .accounts import blobs_of
 
 PREFIX = "access_requests/"
@@ -79,8 +81,11 @@ def _approve(request: Request, request_id: str, by: str) -> AccessRequestItem:
         )
     email = str(json.loads(blob.data)["email"]).lower()
     store: ApprovedEmails = request.app.state.approved
+    already = email in store.emails() or email in request.app.state.allowed_emails
     store.approve(email, by=by, request=request_id)
     log.info("access approved for request %s", request_id)
+    if not already:
+        send_welcome(request.app, email, request_id)
     return _item(request, request_id, blob.data, store.emails())
 
 

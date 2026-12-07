@@ -303,8 +303,11 @@ log line has the object's name, never the email) and emails the team and the pro
 anyone on the allowlist (the team), the page lists the newest requests; **Approve** lets that email sign in at once,
 with no new secret version and no deploy. Approvals live in the bucket as `access/approved.json`
 (`backend/app/approvals.py`); another instance sees one within a minute. An approved user may sign in but can't open
-this page. The app sends no mail itself: each approved row has an **Email them** link that opens a ready-made
-"you're approved" email to them, with the sign-in link, in the approver's own mail app. Send it.
+this page. The first approval of an email also sends them a welcome email (`backend/app/welcome.py`): that they're
+in, the sign-in link, and where to start in the app. It goes from the Gmail account the VM's alerts use (the secrets
+`alert-smtp-user` and `smtp-password`, read by the API as `PI_API_MAIL_USER` and `PI_API_MAIL_PASSWORD`). A send
+that fails never undoes the approval: the log line `the welcome email for request <id> wasn't sent` says so, and the
+row's **Email them** link opens a short version in the approver's own mail app to send by hand.
 
 While the OAuth consent screen is in testing, Google also refuses anyone who isn't one of its test users, so add them
 there too (APIs & Services, OAuth consent screen, Audience, Test users), or publish the app once: it asks Google only

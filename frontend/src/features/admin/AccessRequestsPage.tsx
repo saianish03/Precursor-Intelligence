@@ -6,14 +6,15 @@ import { fmtTimestamp } from "@/lib/format"
 
 const TITLE = "Access requests"
 const SUB =
-  "Who asked for access from the sign-in screen, newest first. Approve lets that email sign in right away. Only the Precursor team can see this page."
+  "Who asked for access from the sign-in screen, newest first. Approve lets that email sign in right away and emails them a welcome. Only the Precursor team can see this page."
 
 type Item = Schemas["AccessRequestItem"]
 type List = Schemas["AccessRequestList"]
 
 const KEY = ["admin", "access-requests"]
 
-/** A ready-made "you're approved" email to ``email``, sent from the approver's own mail app (the app sends no mail). */
+/** A ready-made "you're approved" email to ``email``, from the approver's own mail app: the fallback when the
+ * welcome email the API sends on Approve didn't go (backend/app/welcome.py). */
 export function approvedEmail(email: string, site = window.location.origin): string {
   const subject = "Your access to Precursor Intelligence is approved"
   const body = `Hi,

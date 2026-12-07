@@ -256,7 +256,8 @@ add alert-email-to "<recipient emails, comma-separated, no spaces>"
 ```
 The last three come from the alert Gmail account: `smtp-password` (its app password, pasted without the spaces
 Google shows) is added by the person who owns it, `alert-smtp-user` is its address, and `alert-email-to` holds
-the team's recipient emails. The two addresses aren't secret, but email addresses stay out of this
+the team's recipient emails. `precursor-api` reads the first two as well, to send the "you're approved" welcome
+email (`backend/app/welcome.py`). The two addresses aren't secret, but email addresses stay out of this
 public repository, so they live here too. Check that each secret has one enabled version, without reading it:
 `gcloud secrets versions list <name> --format="table(name,state)"`.
 

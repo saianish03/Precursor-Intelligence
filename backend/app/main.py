@@ -17,6 +17,7 @@ of the two lists below. ``main`` adds the prefix, the sign-in and the documented
 
 from __future__ import annotations
 
+import smtplib
 from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -113,6 +114,9 @@ def create_app(
         verifier if verifier is not None else GoogleVerifier(settings.oauth_client_id)
     )
     app.state.allowed_emails = settings.allowed_emails
+    # the "you're approved" email (welcome.py); tests swap in a fake SMTP class
+    app.state.mail_account = settings.mail_account
+    app.state.smtp = smtplib.SMTP
     install_runtime(app, runtime_factory)
     install_evidence(app, evidence if evidence is not None else evidence_factory(settings.env))
     install_corpus(
