@@ -312,6 +312,10 @@ for the email and profile, so no verification is needed, and our allowlist and a
 To remove an approval, delete the email from `access/approved.json` (download it, edit, upload); instances drop it
 within a minute.
 
+The list is saved again (so the bucket's 45-day rule starts over) whenever it is read and over 7 days old: an
+approved user signing in, or the team opening the page. If neither happens for 45 days the bucket deletes it and every
+approval goes; approved users then get "doesn't have access" until they request access again and are approved.
+
 **Read them from the shell** if the page can't be reached:
 
 ```bash

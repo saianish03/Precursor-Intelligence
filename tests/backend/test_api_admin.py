@@ -19,6 +19,7 @@ from backend.app.main import create_app
 from backend.app.settings import ApiSettings
 from test_api_data import contract_fields, error_of  # noqa: E402
 
+from precursorintelligence.agents.gcs import BlobUnavailable
 from precursorintelligence.agents.testing import FakeBlobs
 
 TEAM = {"ana": "ana@example.com", "bo": "bo@example.com"}
@@ -214,3 +215,24 @@ def test_a_bucket_outage_is_a_503_for_others_but_not_for_the_team(api):
     # the team's sign-in never reads the bucket (their watchlist does, so a 503 here is the watchlist's)
     r = api.requests()
     assert r.status_code == 503 and error_of(r)["code"] == "storage_unavailable"
+
+
+def test_a_failed_re_save_keeps_the_user_signed_in():
+    # the read worked, so an outage on the weekly re-save mustn't turn an approved user away; the next read tries again
+    blobs = FakeBlobs()
+    clock = {"now": T0}
+    store = ApprovedEmails(lambda: blobs, lambda: clock["now"])
+    store.approve("sam@insurer.com", by="ana@example.com", request="r1")
+    generation = blobs.objects[APPROVED].generation
+
+    def refuse(*_args: object, **_kwargs: object) -> int:
+        raise BlobUnavailable("gs://fake: no write")
+
+    clock["now"] = T0 + REFRESH_AFTER + timedelta(minutes=1)
+    write, blobs.write = blobs.write, refuse  # type: ignore[method-assign]
+    assert store.contains("sam@insurer.com")
+    assert blobs.objects[APPROVED].generation == generation
+    blobs.write = write  # type: ignore[method-assign]
+    clock["now"] += CACHE_FOR
+    assert store.contains("sam@insurer.com")
+    assert blobs.objects[APPROVED].generation != generation
