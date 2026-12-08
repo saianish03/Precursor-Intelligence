@@ -139,6 +139,7 @@ def test_an_access_request_needs_no_sign_in_is_stored_and_logged_without_the_ema
         "email": "sam@insurer.com",
         "company": "Acme Mutual",
         "received_at": T0.isoformat(),
+        "site": "https://precursor.site",  # testserver isn't one of the app's hosts
     }
     # the line the alert counts: the object's name, never the email
     lines = [json.loads(x) for x in capsys.readouterr().out.splitlines() if x.startswith("{")]

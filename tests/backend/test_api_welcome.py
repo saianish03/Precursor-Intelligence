@@ -5,11 +5,13 @@ sends none; a failed send leaves the approval in place; the logs never hold the 
 from __future__ import annotations
 
 import logging
+import re
 import smtplib
 import sys
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).parent))
 from backend.app.settings import ApiSettings
@@ -56,18 +58,19 @@ def api(tmp_path) -> Api:
     return a
 
 
-def test_the_first_approval_emails_them_how_to_start(api):
-    rid = api.ask("Sam@Insurer.com")
+def test_the_first_approval_of_a_gmail_address_says_sign_in_with_google(api):
+    rid = api.ask("Sam@Gmail.com")
     r = api.approve(rid)
     assert r.status_code == 200 and r.json()["welcome_sent"] is True
     (smtp,) = FakeSMTP.sent
     assert (smtp.host, smtp.port, smtp.tls, smtp.login_as) == ("smtp.gmail.com", 587, True, INBOX)
     (msg,) = smtp.messages
-    assert msg["To"] == "sam@insurer.com"
+    assert msg["To"] == "sam@gmail.com"
     assert msg["From"] == "Precursor Intelligence <inbox@example.com>"
     assert msg["Subject"] == "You now have access to Precursor Intelligence"
     body = msg.get_content()
-    assert "Sign in at https://precursor.site with this Google account (sam@insurer.com)." in body
+    assert "Sign in at https://precursor.site with this Google account (sam@gmail.com)." in body
+    assert "#set=" not in body
     for page in (
         "Portfolio overview",
         "Facilities",
@@ -77,6 +80,22 @@ def test_the_first_approval_emails_them_how_to_start(api):
         "Methodology",
     ):
         assert page in body
+
+
+def test_any_other_address_gets_a_link_to_set_its_password_on_the_site_it_asked_from(api):
+    campus = TestClient(api.app, base_url="https://precursor-api-852874974077.us-central1.run.app")
+    r = campus.post("/api/v1/access-requests", json={"email": "Sam@Insurer.com", "company": "Acme"})
+    assert r.status_code == 202
+    rid = sorted(n for n in api.blobs.objects if n.startswith("access_requests/"))[-1]
+    rid = rid.removeprefix("access_requests/").removesuffix(".json")
+    assert api.approve(rid).json()["welcome_sent"] is True
+    (msg,) = FakeSMTP.sent[0].messages
+    body = msg.get_content()
+    assert "Sign in with this Google account" not in body and "Portfolio overview" in body
+    (link,) = re.findall(r"https://\S+#set=\S+", body)
+    assert link.startswith("https://precursor-api-852874974077.us-central1.run.app/#set=")
+    assert "works once, for 24 hours" in body
+    assert "sam@insurer.com" not in link  # the token names the account by a hash
 
 
 def test_a_second_approval_or_a_team_email_sends_nothing(api):

@@ -470,7 +470,12 @@ def test_cloud_run_refuses_the_dev_environment(monkeypatch):
     with pytest.raises(ValidationError, match="PI_API_ENV is dev on Cloud Run"):
         ApiSettings()  # type: ignore[call-arg]
     monkeypatch.setenv("PI_API_ENV", "prod")
+    # password accounts in one instance's memory would be lost
+    with pytest.raises(ValidationError, match="PI_API_ACCOUNTS_BUCKET is unset on Cloud Run"):
+        ApiSettings()  # type: ignore[call-arg]
+    monkeypatch.setenv("PI_API_ACCOUNTS_BUCKET", "accounts")
     assert ApiSettings().env == "prod"  # type: ignore[call-arg]
+    monkeypatch.delenv("PI_API_ACCOUNTS_BUCKET")
     monkeypatch.delenv("K_SERVICE")
     monkeypatch.delenv("PI_API_ENV")
     assert ApiSettings().env == "dev"  # type: ignore[call-arg]  # a laptop or CI keeps the default
@@ -504,6 +509,9 @@ def test_the_openapi_document_declares_sign_in_and_the_error_body_on_every_endpo
                 "/api/v1/public/summary",
                 "/api/v1/access-requests",
                 "/api/v1/session",
+                "/api/v1/session/password",
+                "/api/v1/password/forgot",
+                "/api/v1/password/set",
             ):
                 assert "security" not in op
                 continue

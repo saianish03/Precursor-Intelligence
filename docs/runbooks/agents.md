@@ -307,7 +307,9 @@ anyone on the allowlist (the team), the page lists the newest requests; **Approv
 with no new secret version and no deploy. Approvals live in the bucket as `access/approved.json`
 (`backend/app/approvals.py`); another instance sees one within a minute. An approved user may sign in but can't open
 this page. The first approval of an email also sends them a welcome email (`backend/app/welcome.py`): that they're
-in, the sign-in link, and where to start in the app. It goes from the Gmail account the VM's alerts use (the secrets
+in, how to sign in, and where to start in the app. A Gmail address is told to sign in with Google; any other address
+gets a link to set its password (24 hours, once; section 10). The link goes to the address they asked from
+(precursor.site or the run.app address). It goes from the Gmail account the VM's alerts use (the secrets
 `alert-smtp-user` and `smtp-password`, read by the API as `PI_API_MAIL_USER` and `PI_API_MAIL_PASSWORD`). A send
 that fails never undoes the approval: the page says "The welcome email didn't go out" (the log line is `the welcome
 email for request <id> wasn't sent`), and the row's **Email them** link opens a short version in the approver's own
@@ -363,3 +365,30 @@ Each instance keeps a session it has read for 30 s, so a change below reaches ev
 | 401 `session_ended` | the session passed its 12 hours, was signed out (on any device), or was deleted | sign in again |
 | 403 `cross_site` | a request that changes something came without `Sec-Fetch-Site: same-origin` or a matching `Origin`: another site, or a proxy that strips both | call from the app, or use a Bearer token from a script |
 | 503 `sign_in_unavailable` | the agents bucket can't be read (sessions live there); at sign-in, also Google's certificates can't be fetched | the `severity>=ERROR` logs (section 5) |
+
+## 10. Password sign-in
+
+Anyone who may sign in (the allowlist or an approval, section 8) can also have a password (ADR 0001 decision 3 as
+amended 2026-12-08). The accounts are `accounts/<sha256 of the email>.json` in `gs://precursor-intel-mlops-accounts`
+(`backend/app/passwords.py`): an scrypt hash, never the password, and the newest link's hash. Only `sa-api` reads that
+bucket's objects; nothing there expires.
+
+- **A user forgot their password, or never got the set link:** "Forgot password?" on the sign-in screen. The link
+  works once, for 1 hour. At most one link per 15 minutes and 5 a day per account (a flood can't fill their mailbox
+  or keep killing their link); a request past that sends nothing, with the same answer. The email comes from the same inbox as the
+  welcome email (section 8); a failed send logs `the password reset email for an account wasn't sent`.
+- **Locked:** 5 wrong passwords in a row lock the account for 15 minutes; it answers like a wrong password (so a lock
+  doesn't show the account exists), and the message says so. A reset unlocks it. Anyone who knows the email can lock
+  it; a reset is the way past.
+- **End someone's password access:** take their email off the allowlist or the approvals, as for Google sign-in; the
+  password then gets 403. Deleting their `accounts/` object removes the password (they can set one again while they
+  still have access).
+- **Signed out after closing the browser or the tab:** by design. The cookie ends with the browser, and a new tab asks
+  for sign-in; the browser's password manager fills it in.
+
+| Symptom | Cause | Do |
+|---|---|---|
+| 400 `link_expired` | the link is over its hour (a set link: 24 hours), was used, or a newer one replaced it | "Forgot password?" again |
+| 401 `wrong_password` with the right password | the account is locked after 5 wrong tries | wait 15 minutes, or reset |
+| 429 `too_many_requests` | 20 tries in 15 minutes from one address (5 reset requests an hour) | wait |
+| 503 `sign_in_unavailable` on password sign-in | the accounts bucket can't be reached | the `severity>=ERROR` logs (section 5) |

@@ -4,7 +4,8 @@
 with an allowlist, one origin, `/api/v1/health` the only open path). Proposed 2026-11-21 (Nishanth, frontend owner).
 Part M1 of `docs/AGENTS_PLAN.md`. Amended 2026-12-03: a second open path, `/api/v1/public/summary`, for the
 signed-out landing page (decision 2). Amended 2026-12-05: the open `/api/v1/access-requests` (decision 2), and a
-server session cookie in place of the token in memory (decision 3).
+server session cookie in place of the token in memory (decision 3). Amended 2026-12-08: email + password sign-in
+beside Google's, and a session that ends when the browser closes (decision 3).
 
 ## Context
 The React app (`frontend/`) and the API (`backend/`, FastAPI with the agents) both run on GCP. The agents plan
@@ -58,6 +59,24 @@ before the app could be built: where it is served, how users sign in, and where 
      - Not taken: the token in `localStorage` (any script on the page can read it, and it still lasts only an hour);
        a signed cookie with no store (it can't be ended before it expires, and its signing key is one more secret to
        keep and rotate).
+   - **Amended 2026-12-08 (Nishanth): email + password sign-in, and sign-in again after closing.** The Google app is in
+     testing while the run.app address (campus networks block precursor.site) is one of its domains, so Google refuses
+     anyone not on its test-user list, which holds 100. A password works on every address the app is served on.
+     - Who may sign in is unchanged: the allowlist and the team's approvals, checked on every request. A password only
+       proves who is signing in. Approving a Gmail address emails "sign in with Google"; any other address gets a link
+       to set its password (24 hours, once). "Forgot password?" emails a reset link (1 hour, once; a new one replaces
+       it) to any email that may sign in, and the same answer to one that may not.
+     - Our own build (`backend/app/passwords.py`): scrypt (N=2^15, r=8, p=3) from the standard library, one object per
+       account under a hash of the email in the bucket `precursor-intel-mlops-accounts`, which never deletes on its
+       own and which only `sa-api` may read (a whole-bucket IAM policy). Five wrong passwords lock the account for 15
+       minutes; a new password ends the account's other password sessions. The password is 8 to 128 characters with
+       3 of lower case, capitals, digits and symbols.
+     - The cookie has no `Max-Age`, so the browser forgets it when it closes (the session still ends after 12 hours),
+       and the app asks for sign-in again in a tab that wasn't signed in (a marker in `sessionStorage`). Google's
+       automatic sign-in is off, so a closed browser means signing in again with either method. The browser's own
+       password manager saves and fills the login.
+     - Not taken: Google Identity Platform (a second sign-in SDK and service to run for a few dozen accounts); "keep
+       me signed in" (the requirement is a sign-in after closing).
 4. **The contract comes first.** `frontend/src/api/openapi.yaml` proposes the read endpoints the app needs and the
    error body every endpoint returns. The app's types are generated from it (`npm run gen:api`); once FastAPI exists,
    the same command reads FastAPI's `/openapi.json` instead, and a contract test keeps the two equal. The proposed

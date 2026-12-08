@@ -90,9 +90,10 @@ def test_signing_in_sets_an_httponly_secure_samesite_cookie_and_stores_only_a_ha
         "Secure",
         "SameSite=lax",
         "Path=/",
-        f"Max-Age={int(SESSION_TTL.total_seconds())}",
     ):
         assert flag in cookie, flag
+    # a cookie for the browser's session only: closing the browser forgets it (the store still ends it at 12 hours)
+    assert "Max-Age" not in cookie and "expires" not in cookie.lower()
     assert "Domain" not in cookie  # __Host-: bound to this host
     session_id = api.client.cookies[SESSION_COOKIE]
     assert len(session_id) >= 43  # 256 random bits

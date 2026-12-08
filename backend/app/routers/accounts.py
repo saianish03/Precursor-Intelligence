@@ -43,6 +43,7 @@ from ..schemas.accounts import (
     Watchlist,
     WatchlistUpdate,
 )
+from ..welcome import site_of
 
 ACCESS_REQUESTS_PER_HOUR = 30
 ACCESS_REQUESTS_PER_IP = 3  # an hour, from one client address
@@ -206,8 +207,14 @@ async def request_access(request: Request, body: AccessRequest) -> AccessRequest
             )
     recent.append(now)
     by_ip.setdefault(ip, deque()).append(now)
+    # the address they asked from, so the approval email's link works where they are (welcome.site_of)
     data = json.dumps(
-        {"email": body.email, "company": body.company, "received_at": now.isoformat()}
+        {
+            "email": body.email,
+            "company": body.company,
+            "received_at": now.isoformat(),
+            "site": site_of(request),
+        }
     ).encode()
     name = f"access_requests/{now:%Y%m%dT%H%M%SZ}-{uuid4().hex[:8]}.json"
     await _call("Access requests", _blobs(request).write, name, data, if_generation_match=0)

@@ -6,7 +6,9 @@ an opaque, random session ID in an HttpOnly cookie that page scripts can't read,
 
 - **The cookie:** ``__Host-pi_session``. The prefix makes the browser insist on ``Secure``, ``Path=/`` and no
   ``Domain``, so the cookie can't be set or read by another host. ``HttpOnly`` and ``SameSite=Lax``: a cross-site
-  request carries it only on a top-level GET navigation.
+  request carries it only on a top-level GET navigation. No ``Max-Age``: the browser forgets it when it closes
+  (amendment of 2026-12-08; the app also asks for sign-in again in a tab it wasn't signed in to), and the session
+  itself still ends after ``SESSION_TTL``.
 - **The store:** each session is ``sessions/<sha256 of the ID>.json`` in the agents bucket, beside the answer cache
   and the watchlists. The bucket holds only the hash, so a read of it reveals no usable cookie. Sign-out overwrites
   the object with a revoked marker; the bucket's 45-day lifecycle deletes old ones. A session is a plain object, so
@@ -106,7 +108,11 @@ class SessionStore:
         """Ends the session: its object becomes a revoked marker, and this instance forgets it at once."""
         if not session_id or len(session_id) > _ID_MAX:
             return
-        key = self.name(session_id)
+        self.revoke_named(self.name(session_id))
+
+    def revoke_named(self, key: str) -> None:
+        """Ends the session stored under ``key`` (``name``), as ``revoke``: for ending a user's other sessions,
+        whose IDs the app never keeps."""
         with self._lock:
             self._cache.pop(key, None)
         marker = {"revoked": True, "revoked_at": self._now().isoformat()}
