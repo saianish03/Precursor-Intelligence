@@ -36,7 +36,9 @@ idle shutdown).
 - the VM `pi-airflow` (e2-highmem-4, 4 vCPU and 32 GB, Debian 12, Shielded VM, OS Login, no external IP, runs as `sa-pipeline`) and its
   Postgres data disk `pi-airflow-pgdata` (section "The VM");
 - the API (`docs/AGENTS_PLAN.md` L1-L3, section "The API: first apply"): `sa-api`; the cache bucket
-  `precursor-intel-mlops-agents-cache` (no versioning, every object deleted after 45 days); the empty secret
+  `precursor-intel-mlops-agents-cache` (no versioning, every object deleted after 45 days); the accounts bucket
+  `precursor-intel-mlops-accounts` (password sign-in; no lifecycle rule, no versioning, and a whole-bucket IAM policy:
+  only `sa-api` reads objects); the empty secret
   `api-email-allowlist`; and, once `api_image_tag` is set, the Cloud Run service `precursor-api`, open to `allUsers`
   because FastAPI checks sign-in (ADR 0001); `sa-api-deployer`, only the Deploy API workflow's runs on `dev` and `main`
   (`deploy-api.yml`, L9): `run.developer` on that one service, actAs `sa-api`, and read on the image repository;
