@@ -544,9 +544,14 @@ resource "google_storage_bucket_iam_member" "api_data_bucket_reader" {
   member = "serviceAccount:${google_service_account.api.email}"
 }
 
-# The answer cache (D1) and the shared daily counter (D3: one object per day, rewritten with a generation match) (L2).
-# Everything in it can be rebuilt, so no versioning: each counter rewrite would otherwise leave an old version behind.
-# Every object is deleted 45 days after it was written; the next request rebuilds a missing entry.
+# The answer cache (D1) and the shared daily counter (D3: one object per instance per day,
+# counter/<day>/<instance>.json, each written only by its own instance and summed on read; agents/gcs.py) (L2). Both can
+# be rebuilt, so no versioning: each counter write would otherwise leave an old version behind. The API also keeps its
+# users' data here, which can't be rebuilt: sessions/ (12 hours), watchlists/ (saved again on a daily visit),
+# access/approved.json (saved again when read after 7 days) and access_requests/ (never saved again, so each lasts 45
+# days); backend/app.
+# Every object is deleted 45 days after it was written; the next request rebuilds a missing answer, and a counter is
+# needed only on its own day.
 module "agents_cache_bucket" {
   source            = "../../modules/gcs"
   name              = "${var.project_id}-agents-cache"
