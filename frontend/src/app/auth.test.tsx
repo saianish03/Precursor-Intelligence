@@ -45,13 +45,19 @@ const noSession = (input: Request) =>
     : null
 const never = () => new Promise<Response>(() => {})
 
-/** This tab signed in before (sessionStorage outlives a reload, not the tab). */
-const signedInHere = () => sessionStorage.setItem("pi_signed_in_here", "1")
+/** Google's script tag, once SignIn's effect has added it (an effect can run just after the landing appears). */
+async function googleScript() {
+  const { waitFor } = await import("@testing-library/react")
+  return waitFor(() => {
+    const script = document.head.querySelector("script")
+    if (!script) throw new Error("no Google script yet")
+    return script
+  })
+}
 const session = (email = "pat@insurer.com") => json(200, { email, expires_at: "2026-12-06T21:00:00Z" })
 
 afterEach(() => {
   cleanup()
-  sessionStorage.clear()
   history.replaceState(null, "", "/")
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
@@ -127,7 +133,7 @@ describe("sign-in", () => {
     const { act } = await import("@testing-library/react")
     const payload = btoa(JSON.stringify({ email: "someone@example.com" }))
     await act(async () => {
-      document.head.querySelector("script")!.dispatchEvent(new Event("load"))
+      (await googleScript()).dispatchEvent(new Event("load"))
     })
     expect(renderButton).not.toHaveBeenCalled()
     // Google's own button, drawn on the sign-in screen when it opens
@@ -163,7 +169,7 @@ describe("sign-in", () => {
     const payload = btoa(JSON.stringify({ email: "someone@example.com" }))
     // One Tap signs a returning account in from the landing, without opening the screen
     await act(async () => {
-      document.head.querySelector("script")!.dispatchEvent(new Event("load"))
+      (await googleScript()).dispatchEvent(new Event("load"))
       signedIn({ credential: `h.${payload}.s` })
     })
     expect(await screen.findByRole("heading", { name: "Sign-in can't be checked right now" })).toBeInTheDocument()
@@ -178,7 +184,6 @@ describe("sign-in", () => {
   })
 
   it("keeps a signed-in user signed in through a reload: the session is a cookie the page never sees", async () => {
-    signedInHere() // a reload of a tab that signed in
     const fetch = vi.fn(async (input: Request) =>
       input.url.endsWith("/api/v1/session") ? json(200, { email: "pat@insurer.com", expires_at: "2026-12-06T21:00:00Z" }) : never(),
     )
@@ -193,7 +198,6 @@ describe("sign-in", () => {
   })
 
   it("on a reload, ends a session whose account lost its access and says why (403)", async () => {
-    signedInHere() // a reload of a tab that signed in
     const fetch = vi.fn(async (input: Request) => {
       if (!input.url.endsWith("/api/v1/session")) return never()
       if (input.method === "DELETE") return new Response(null, { status: 204 })
@@ -207,7 +211,6 @@ describe("sign-in", () => {
   })
 
   it("on a reload, says the session can't be checked when the API can't read it (503), and Try again checks again", async () => {
-    signedInHere() // a reload of a tab that signed in
     const answers = [
       problem(503, "sign_in_unavailable", "Sign-in can't be checked right now. Try again shortly.", "r3"),
       json(200, { email: "pat@insurer.com", expires_at: "2026-12-06T21:00:00Z" }),
@@ -225,7 +228,6 @@ describe("sign-in", () => {
   })
 
   it("on a reload with no connection, says the session can't be checked rather than signing out, and Try again checks again", async () => {
-    signedInHere() // a reload of a tab that signed in
     let online = false
     vi.stubGlobal(
       "fetch",
@@ -246,7 +248,6 @@ describe("sign-in", () => {
   })
 
   it("signs out: ends the session on the server, then shows the landing", async () => {
-    signedInHere() // a reload of a tab that signed in
     const fetch = vi.fn(async (input: Request) => {
       if (input.url.endsWith("/api/v1/session") && input.method === "GET")
         return json(200, { email: "pat@insurer.com", expires_at: "2026-12-06T21:00:00Z" })
@@ -265,7 +266,7 @@ describe("sign-in", () => {
   })
 })
 
-describe("password sign-in and closing the tab", () => {
+describe("password sign-in", () => {
   /** An API with password sign-in on: answers by path, never otherwise (so the landing's other calls just wait). */
   function passwordApi(routes: Record<string, (r: Request) => Response | Promise<Response>>) {
     return vi.fn(async (input: Request) => {
@@ -283,13 +284,10 @@ describe("password sign-in and closing the tab", () => {
     return user
   }
 
-  it("asks a new tab to sign in even while the cookie is valid, without asking the API", async () => {
-    const fetch = vi.fn(async (input: Request) => (input.url.endsWith("/api/v1/session") ? session() : never()))
-    vi.stubGlobal("fetch", fetch)
+  it("signs a new tab straight in while the browser's session lasts", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: Request) => (input.url.endsWith("/api/v1/session") ? session() : never())))
     const screen = await renderGate({})
-    expect(await screen.findByRole("button", { name: "Sign in" })).toBeInTheDocument()
-    expect(screen.queryByText("the app")).not.toBeInTheDocument()
-    expect(fetch.mock.calls.some(([r]) => r.url.endsWith("/api/v1/session"))).toBe(false)
+    expect(await screen.findByText("signed in as pat@insurer.com")).toBeInTheDocument()
   })
 
   it("shows no password form when the API doesn't serve it", async () => {
@@ -323,7 +321,6 @@ describe("password sign-in and closing the tab", () => {
     await user.type(password, "Harbour-light7")
     await user.click(screen.getByRole("button", { name: "Sign in" }))
     expect(await screen.findByText("signed in as pat@insurer.com")).toBeInTheDocument()
-    expect(sessionStorage.getItem("pi_signed_in_here")).toBe("1")
     const sent = fetch.mock.calls.map(([r]) => r).filter((r) => r.url.endsWith("/session/password"))
     expect(await sent[1]!.json()).toEqual({ email: "pat@insurer.com", password: "Harbour-light7" })
   })
@@ -396,7 +393,7 @@ describe("password sign-in and closing the tab", () => {
     expect(await screen.findByRole("heading", { name: "Reset your password" })).toBeInTheDocument()
   })
 
-  it("turns off Google's automatic sign-in, and signing out forgets the tab", async () => {
+  it("turns off Google's automatic sign-in, so a closed browser means signing in again", async () => {
     let options: { auto_select?: boolean } = {}
     let signedIn: (r: { credential: string }) => void = () => {}
     window.google = {
@@ -420,12 +417,9 @@ describe("password sign-in and closing the tab", () => {
     const screen = await renderGate({ VITE_GOOGLE_CLIENT_ID: "test-client" })
     await screen.findByRole("button", { name: "Sign in" })
     const { act } = await import("@testing-library/react")
-    await act(async () => document.head.querySelector("script")!.dispatchEvent(new Event("load")))
+    await act(async () => (await googleScript()).dispatchEvent(new Event("load")))
     expect(options.auto_select).toBe(false)
     await act(async () => signedIn({ credential: "h.e30.s" }))
     expect(await screen.findByText("the app")).toBeInTheDocument()
-    expect(sessionStorage.getItem("pi_signed_in_here")).toBe("1")
-    await act(async () => screen.getByRole("button", { name: "Sign out" }).click())
-    expect(sessionStorage.getItem("pi_signed_in_here")).toBeNull()
   })
 })

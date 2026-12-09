@@ -14,8 +14,10 @@ type Done = { onSignedIn: (email: string) => void; onRefused: (problem: ApiError
 
 /** The server's rule (backend/app/passwords.py rule_problem), checked here first so the answer is instant. */
 export function passwordProblem(password: string, email: string): string | null {
-  if (password.length < 8 || password.length > 128) return "Use 8 to 128 characters."
-  const kinds = [/[a-z]/, /[A-Z]/, /[0-9]/, /[^A-Za-z0-9]/].filter((k) => k.test(password)).length
+  // characters, not UTF-16 units, and Unicode letter classes, as Python's len, islower, isupper and isalnum count
+  const length = [...password].length
+  if (length < 8 || length > 128) return "Use 8 to 128 characters."
+  const kinds = [/\p{Ll}/u, /\p{Lu}/u, /[0-9]/, /[^\p{L}\p{N}]/u].filter((k) => k.test(password)).length
   if (kinds < 3) return "Use at least 3 of: lower-case letters, capital letters, digits and symbols."
   const address = email.trim().toLowerCase()
   const name = address.split("@")[0] ?? ""

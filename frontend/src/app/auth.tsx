@@ -18,9 +18,9 @@ import { LogoMark } from "./Wordmark"
  * again; a 403 means the account isn't on the allowlist. Sign-out ends the session (DELETE). Fixture mode skips sign-in.
  *
  * Email + password (passwords.tsx) signs in to the same session, when the API serves it (GET /api/v1/session/options).
- * Closing the tab signs out too (ADR 0001 as amended 2026-12-08): a tab signed in only with a marker in sessionStorage,
- * which the browser drops with the tab, so a new tab or window asks for sign-in again even while the cookie is valid.
- * Google's automatic sign-in is off for the same reason; the browser's password manager makes signing in one click.
+ * Closing the browser signs out (ADR 0001 as amended 2026-12-08): the cookie has no Max-Age, so the browser drops it,
+ * and Google's automatic sign-in is off, so it doesn't sign the user straight back in. New tabs share the session.
+ * The browser's password manager makes signing in again one click.
  */
 type GoogleId = {
   initialize(o: { client_id: string; callback: (r: { credential: string }) => void; auto_select?: boolean }): void
@@ -36,23 +36,6 @@ declare global {
 
 const FIXTURES = import.meta.env.VITE_FIXTURES === "true"
 const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined
-
-const TAB_KEY = "pi_signed_in_here"
-function tabSignedIn(): boolean {
-  try {
-    return sessionStorage.getItem(TAB_KEY) === "1"
-  } catch {
-    return false // storage blocked: sign in each time, never skip it
-  }
-}
-function markTab(signedIn: boolean) {
-  try {
-    if (signedIn) sessionStorage.setItem(TAB_KEY, "1")
-    else sessionStorage.removeItem(TAB_KEY)
-  } catch {
-    // storage blocked: this tab asks again on its next load
-  }
-}
 
 /** An emailed link's token (#set=<token>), taken out of the address at once so it isn't kept in history. */
 function takeSetToken(): string | null {
@@ -73,8 +56,6 @@ type Gate =
 
 /** On load, and on "Try again" after the session couldn't be read: is there a session already? */
 async function checkSession(): Promise<Gate> {
-  // a tab this browser didn't sign in (a new tab or window, or after closing the old one): sign in again
-  if (!tabSignedIn()) return { state: "out" }
   let answer
   try {
     answer = await api.GET("/api/v1/session")
@@ -98,13 +79,11 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [forgot, setForgot] = useState(false) // open sign-in at "Forgot password?" (an expired link's way on)
   const queryClient = useQueryClient()
   const signedIn = useCallback((email: string) => {
-    markTab(true)
     setSetToken(null)
     setGate({ state: "in", email })
   }, [])
   const refused = useCallback((problem: ApiError) => setGate({ state: "out", problem }), [])
   const signedOut = useCallback(() => {
-    markTab(false)
     setGate({ state: "out" })
     queryClient.clear()
   }, [queryClient])
@@ -268,7 +247,7 @@ function SignIn({ onToken, onSignedIn, onRefused, startAtForgot }: SignInProps) 
     script.onload = () => {
       const id = window.google?.accounts.id
       if (!id) return setFailed(true)
-      // no automatic sign-in: a closed tab or browser means signing in again, with one click on an offered account
+      // no automatic sign-in: a closed browser means signing in again, with one click on an offered account
       id.initialize({ client_id: CLIENT_ID, callback: (r) => onToken(r.credential), auto_select: false })
       id.prompt()
       setGoogle(id)
@@ -417,7 +396,7 @@ function SignInLayout({ children, onBack }: { children: ReactNode; onBack?: () =
   // the screen replaces the page: focus moves to its card, so a screen reader starts there
   useEffect(() => card.current?.focus(), [])
   return (
-    <main className="grid min-h-dvh bg-night text-on-navy lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
+    <main className="grid min-h-dvh grid-cols-[minmax(0,1fr)] bg-night text-on-navy lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
       <div className="flex flex-col px-6 pt-7 pb-7 sm:px-9">
         <p className="flex items-center gap-2.5 text-lg text-on-navy">
           <LogoMark accent />
