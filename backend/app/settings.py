@@ -16,6 +16,12 @@
 - ``PI_API_MAIL_USER`` and ``PI_API_MAIL_PASSWORD``: the project Gmail inbox's address and app password, for the
   "you're approved" email (``welcome.py``). In prod they come from Secret Manager, the same two secrets the VM's
   alerts send with (``alert-smtp-user``, ``smtp-password``). Optional: without both the app starts and sends no email.
+- ``PI_API_ACCOUNTS_BUCKET``: the bucket of password accounts (``passwords.py``; ``module.accounts_bucket`` in
+  infra/terraform/envs/prod/main.tf). Required on Cloud Run; unset elsewhere, the accounts live in memory and go with
+  the process.
+- ``PI_API_PASSWORD_SIGNIN``: ``true`` serves password sign-in and emails a non-Gmail approval a link to set its
+  password. Off by default, so a deploy before the app has the password screens changes nothing: every approval gets
+  the sign-in-with-Google email, as before.
 
 Both sign-in settings are required: without them the app doesn't start, rather than letting everyone in.
 """
@@ -41,6 +47,8 @@ class ApiSettings(BaseSettings):
     env: str = "dev"
     mail_user: str | None = None
     mail_password: SecretStr | None = None
+    accounts_bucket: str | None = None
+    password_signin: bool = False
 
     @field_validator("oauth_client_id")
     @classmethod
@@ -62,6 +70,11 @@ class ApiSettings(BaseSettings):
             raise ValueError(
                 "PI_API_ENV is dev on Cloud Run (K_SERVICE is set): dev's object store is a local ./data the "
                 "image doesn't have. Set PI_API_ENV=prod."
+            )
+        if not self.accounts_bucket and os.environ.get("K_SERVICE"):
+            raise ValueError(
+                "PI_API_ACCOUNTS_BUCKET is unset on Cloud Run (K_SERVICE is set): password accounts would live in "
+                "one instance's memory and be lost."
             )
         return self
 

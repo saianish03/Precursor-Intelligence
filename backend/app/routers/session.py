@@ -2,7 +2,8 @@
 
 - ``POST /api/v1/session``: trade a Google ID token for a session. The token is checked as for a Bearer request
   (signature, audience, issuer, expiry, a verified email on the allowlist), then the answer sets the HttpOnly
-  session cookie. Only from the app's own origin, so another site can't sign a visitor in to an account it chose.
+  session cookie, which the browser forgets when it closes. ``routers/passwords.py`` signs in with a password the
+  same way (``start_session``). Only from the app's own origin, so another site can't sign a visitor in to an account it chose.
 - ``GET /api/v1/session``: the session the cookie names, so the app knows who is signed in when a page loads.
 - ``DELETE /api/v1/session``: sign out. Ends the session in the store and clears the cookie.
 
@@ -21,7 +22,7 @@ from precursorintelligence.agents.gcs import BlobUnavailable
 from ..auth import session_user, verified_user
 from ..errors import ApiError
 from ..schemas.session import SessionCreate, SessionInfo
-from ..sessions import SESSION_COOKIE, SESSION_TTL, SessionStore, same_origin
+from ..sessions import SESSION_COOKIE, SessionStore, same_origin
 
 router = APIRouter(tags=["session"])
 log = logging.getLogger(__name__)
@@ -40,27 +41,33 @@ def _from_the_app(request: Request) -> None:
 def create_session(request: Request, response: Response, body: SessionCreate) -> SessionInfo:
     _from_the_app(request)
     user = verified_user(request, body.credential)
+    info, _ = start_session(request, response, user.email)
+    return info
+
+
+def start_session(request: Request, response: Response, email: str) -> tuple[SessionInfo, str]:
+    """A new session for ``email`` (already checked) in the answer's cookie: its info and its store name. The
+    session the request's cookie named, if any, ends: the cookie is replaced, so nothing could use it again."""
     store: SessionStore = request.app.state.sessions
     try:
-        session_id, session = store.create(user.email)
+        old = request.cookies.get(SESSION_COOKIE)
+        if old:
+            store.revoke(old)
+        session_id, session = store.create(email)
     except BlobUnavailable:
         raise ApiError(
             503, "sign_in_unavailable", "Sign-in can't be completed right now. Try again shortly."
         ) from None
+    # no max_age: the browser forgets the cookie when it closes (sessions.py)
     response.set_cookie(
-        SESSION_COOKIE,
-        session_id,
-        max_age=int(SESSION_TTL.total_seconds()),
-        path="/",
-        secure=True,
-        httponly=True,
-        samesite="lax",
+        SESSION_COOKIE, session_id, path="/", secure=True, httponly=True, samesite="lax"
     )
-    return SessionInfo(
+    info = SessionInfo(
         email=session.email,
         expires_at=session.expires_at,
         team=session.email in request.app.state.allowed_emails,
     )
+    return info, store.name(session_id)
 
 
 @router.get("/session", summary="Who is signed in: the session the cookie names")

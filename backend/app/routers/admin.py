@@ -2,7 +2,8 @@
 
 - ``GET /api/v1/admin/access-requests``: the newest requests (``LIST_MAX``), each with whether its email may sign in.
 - ``POST /api/v1/admin/access-requests/{id}/approve``: let the request's email sign in, at once, and email them that
-  they're in, the first time they're approved (``welcome.py``).
+  they're in, the first time they're approved (``welcome.py``): a Gmail address is told to sign in with Google, any
+  other gets a link to set its password.
 
 The access-request alert's email links to the app's page for these (infra/terraform/envs/prod/observability.tf).
 """
@@ -22,8 +23,9 @@ from precursorintelligence.agents.gcs import BlobUnavailable, GenerationMismatch
 from ..approvals import ApprovedEmails
 from ..auth import User, require_team
 from ..errors import ApiError
+from ..passwords import Accounts
 from ..schemas.accounts import AccessRequestItem, AccessRequestList, ApprovedAccessRequest
-from ..welcome import send_welcome
+from ..welcome import SITE, is_gmail, password_link, send_welcome
 from .accounts import blobs_of
 
 PREFIX = "access_requests/"
@@ -79,14 +81,38 @@ def _approve(request: Request, request_id: str, by: str) -> ApprovedAccessReques
         raise ApiError(
             404, "not_found", "That access request doesn't exist, or the bucket deleted it."
         )
-    email = str(json.loads(blob.data)["email"]).lower()
+    stored = json.loads(blob.data)
+    email = str(stored["email"]).lower()
     store: ApprovedEmails = request.app.state.approved
     _, added = store.approve(email, by=by, request=request_id)
     log.info("access approved for request %s", request_id)
     team = email in request.app.state.allowed_emails
-    sent = send_welcome(request.app, email, request_id) if added and not team else None
+    sent = (
+        _welcome(request, email, request_id, str(stored.get("site") or SITE))
+        if added and not team
+        else None
+    )
     item = _item(request, request_id, blob.data, store.emails())
     return ApprovedAccessRequest(**item.model_dump(), welcome_sent=sent)
+
+
+def _welcome(request: Request, email: str, request_id: str, site: str) -> bool | None:
+    """A Gmail address signs in with Google; with password sign-in on (``PI_API_PASSWORD_SIGNIN``), any other gets a
+    link to set its password (24 hours), and with it off, the Google email too. With no link
+    (the bucket couldn't be reached), no email: they can still use "Forgot password?"."""
+    if is_gmail(email) or not request.app.state.password_signin:
+        return send_welcome(request.app, email, request_id, site)
+    accounts: Accounts = request.app.state.passwords
+    try:
+        token = accounts.new_link(email, "set")
+    except (BlobUnavailable, GenerationMismatch):
+        log.warning(
+            "no set-password link for request %s: the accounts can't be reached", request_id
+        )
+        return False
+    if token is None:
+        return None  # a link went out in the last 15 minutes, or 5 today
+    return send_welcome(request.app, email, request_id, site, password_link(site, token))
 
 
 async def _run(fn: Any, *args: Any) -> Any:

@@ -564,7 +564,7 @@ export interface paths {
         put?: never;
         /**
          * Sign in: trade a Google ID token for a session cookie
-         * @description Checks the token as for a Bearer request (signature, audience, issuer, expiry, a verified email on the allowlist), then sets the HttpOnly, Secure, SameSite=Lax cookie __Host-pi_session. The session lasts 12 hours. Only from the app's own origin (403 cross_site otherwise). 401 for an invalid token, 403 for an account that isn't on the allowlist, 503 when sign-in can't be checked or the session can't be stored.
+         * @description Checks the token as for a Bearer request (signature, audience, issuer, expiry, a verified email on the allowlist), then sets the HttpOnly, Secure, SameSite=Lax cookie __Host-pi_session, which the browser forgets when it closes. The session lasts at most 12 hours. A session the request's old cookie named ends. Only from the app's own origin (403 cross_site otherwise). 401 for an invalid token, 403 for an account that isn't on the allowlist, 503 when sign-in can't be checked or the session can't be stored.
          */
         post: {
             parameters: {
@@ -614,6 +614,138 @@ export interface paths {
                 default: components["responses"]["Error"];
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/session/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign in with an email and a password
+         * @description Served only with PI_API_PASSWORD_SIGNIN on (404 otherwise), as are /password/forgot and /password/set. 503 sign_in_busy when too many sign-ins are hashing at once. The same session cookie as POST /api/v1/session. Only from the app's own origin (403 cross_site). 401 wrong_password for a wrong email or password, or an account locked for 15 minutes after 5 wrong passwords (one answer for all three), 429 too_many_requests for too many tries from one address (with retry_after_s), 403 forbidden when the email no longer has access, 503 when sign-in can't be checked.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PasswordSignIn"];
+                };
+            };
+            responses: {
+                /** @description Signed in */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SessionInfo"];
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/password/forgot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Email a password reset link, if the email may sign in
+         * @description Emails a link to the address the app is on, #set=<token>, that works once, for 1 hour; a new one replaces it. At most one per 15 minutes and 5 a day per account. The answer is the same, and takes the same 4 seconds, whether or not the email has access. Only from the app's own origin. 429 for too many requests from one address.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PasswordForgot"];
+                };
+            };
+            responses: {
+                /** @description Requested */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PasswordLinkRequested"];
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/password/set": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set a password from an emailed link, and sign in
+         * @description The token is the emailed link's #set= value (a set link on approval lasts 24 hours, a reset link 1 hour). Sets the password, ends the account's other password sessions and signs in with the session cookie. 400 link_expired for a link that's used, replaced or out of time; 400 wrong_email when the email isn't the one the link was sent to; 400 weak_password, with the reason as the message, for a password that breaks the rule. Only from the app's own origin.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PasswordSet"];
+                };
+            };
+            responses: {
+                /** @description Password set and signed in */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SessionInfo"];
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1201,6 +1333,27 @@ export interface components {
              * @default false
              */
             team: boolean;
+        };
+        PasswordSignIn: {
+            /** @description the account's email */
+            email: string;
+            password: string;
+        };
+        PasswordForgot: {
+            /** @description the account's email */
+            email: string;
+        };
+        PasswordLinkRequested: {
+            /** @constant */
+            requested: true;
+        };
+        PasswordSet: {
+            /** @description the email the link was sent to (so the browser saves the login with it) */
+            email: string;
+            /** @description the token from the emailed link (after #set=) */
+            token: string;
+            /** @description the new password: 8 to 128 characters, 3 of lower case, capitals, digits and symbols */
+            password: string;
         };
     };
     responses: {

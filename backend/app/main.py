@@ -21,11 +21,13 @@ import smtplib
 from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
 from datetime import datetime
-from functools import partial
+from functools import cache, partial
 from typing import Any
 
 from fastapi import APIRouter, Depends, FastAPI
 from fastapi.openapi.utils import get_openapi
+
+from precursorintelligence.agents.gcs import GcsBlobs
 
 from .approvals import ApprovedEmails
 from .auth import GoogleVerifier, TokenVerifier, require_user
@@ -33,8 +35,20 @@ from .errors import ErrorBody, install_error_handlers
 from .evidence import EvidenceFactory, evidence_factory, install_evidence
 from .frontend import install_frontend
 from .llm import RuntimeFactory, build_runtime, install_runtime
+from .passwords import Accounts
 from .request_id import RequestIdMiddleware
-from .routers import accounts, admin, brief, data, evidence, health, ops_report, public, session
+from .routers import (
+    accounts,
+    admin,
+    brief,
+    data,
+    evidence,
+    health,
+    ops_report,
+    passwords,
+    public,
+    session,
+)
 from .services.evidence import CorpusFactory, install_corpus, load_current_corpus
 from .sessions import SessionStore
 from .settings import ApiSettings
@@ -94,11 +108,12 @@ def create_app(
     now: Callable[[], datetime] | None = None,
     corpus_factory: CorpusFactory | None = None,
     account_blobs: accounts.BlobsFactory | None = None,
+    password_blobs: accounts.BlobsFactory | None = None,
 ) -> FastAPI:
     """The app. With no ``settings``, they come from the environment (``ApiSettings``), and a missing client ID
     or allowlist stops the app here. Tests pass a fake ``verifier``, a scripted ``runtime_factory``, a local
     ``evidence`` holder and their own routers, for Agent 2 (K4) a ``corpus_factory``, and for the watchlist and access
-    requests a bucket (``account_blobs``)."""
+    requests a bucket (``account_blobs``), and for password accounts another (``password_blobs``)."""
     settings = settings if settings is not None else ApiSettings()  # type: ignore[call-arg]
     app = FastAPI(
         title="Precursor Intelligence API",
@@ -135,6 +150,13 @@ def create_app(
     app.state.approved = ApprovedEmails(
         lambda: accounts.blobs_of(app), lambda: app.state.account_now()
     )
+    # password accounts, in their own bucket (passwords.py), built on first use
+    if password_blobs is None:
+        bucket = settings.accounts_bucket
+        password_blobs = (lambda: GcsBlobs(bucket)) if bucket else accounts.MemoryBlobs
+    app.state.passwords = Accounts(cache(password_blobs), lambda: app.state.account_now())
+    app.state.password_limits = {}
+    app.state.password_signin = settings.password_signin
     app.add_middleware(RequestIdMiddleware)
 
     app.include_router(health.router, prefix=API_PREFIX, responses={500: SIGNED_IN_RESPONSES[500]})
@@ -172,6 +194,25 @@ def create_app(
             503: _error("Sign-in can't be checked or completed right now"),
         },
     )
+    if settings.password_signin:
+        app.include_router(
+            passwords.router,
+            prefix=API_PREFIX,
+            responses={
+                400: _error(
+                    "The request failed its checks, a link that's expired or used, or a weak password"
+                ),
+                401: _error(
+                    "The email and password don't match, or the account is locked for 15 minutes"
+                ),
+                403: _error(
+                    "The account doesn't have access, or the request came from another site"
+                ),
+                429: _error("Too many tries from one address; see retry_after_s"),
+                500: SIGNED_IN_RESPONSES[500],
+                503: _error("Sign-in can't be checked or completed right now"),
+            },
+        )
     signed_in = [Depends(require_user)]
     app.include_router(
         accounts.watchlist_router,
