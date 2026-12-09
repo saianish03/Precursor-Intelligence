@@ -571,6 +571,43 @@ resource "google_storage_bucket_iam_member" "api_cache" {
   member = "serviceAccount:${google_service_account.api.email}"
 }
 
+# The users' password accounts and their one-time set and reset links (backend/app/passwords.py): scrypt hashes, never
+# a password; object names are unkeyed sha256s of the emails, so only who may list objects can test a guessed email
+# (Owners, Editors and sa-api; below). Unlike the agents cache, nothing here may expire on its own, so
+# there is no lifecycle rule. No versioning, so a changed password's old hash isn't kept as a version; the bucket's
+# default soft delete still keeps an overwritten or deleted object 7 days, restorable only by an Owner (an accident's
+# way back). A lost account is also recovered by the user's own "Forgot password?" link.
+module "accounts_bucket" {
+  source     = "../../modules/gcs"
+  name       = "${var.project_id}-accounts"
+  location   = var.region
+  versioning = false
+}
+
+# The whole policy, so GCS's default bindings for a new bucket (project Viewers may read every object) don't apply:
+# only sa-api reads and writes objects. Owners and Editors keep the bucket's management (sa-tf-apply's apply);
+# Viewers (sa-tf-plan's PR plan) get bucketViewer: the bucket's settings for a refresh, but not its object list (a
+# name is a hash of an email, so a list would show whether a guessed email has an account) and not an object.
+data "google_iam_policy" "accounts_bucket" {
+  binding {
+    role    = "roles/storage.objectUser"
+    members = ["serviceAccount:${google_service_account.api.email}"]
+  }
+  binding {
+    role    = "roles/storage.legacyBucketOwner"
+    members = ["projectOwner:${var.project_id}", "projectEditor:${var.project_id}"]
+  }
+  binding {
+    role    = "roles/storage.bucketViewer"
+    members = ["projectViewer:${var.project_id}"]
+  }
+}
+
+resource "google_storage_bucket_iam_policy" "accounts_bucket" {
+  bucket      = module.accounts_bucket.name
+  policy_data = data.google_iam_policy.accounts_bucket.policy_data
+}
+
 # L11's pre-build runs on the VM as sa-pipeline (decision 7, 2026-12-02: the VM rather than a Cloud Run job, to save
 # money): the cms_nh_agents DAG's prebuild_briefs task writes Agent 1's briefs into the same cache and calls Vertex
 # AI's gpt-oss endpoint (below). sa-pipeline is every VM task's identity, so its object rights are held to answers/
@@ -713,6 +750,11 @@ resource "google_cloud_run_v2_service" "api" {
         name  = "PI_AGENTS_CACHE_BUCKET"
         value = module.agents_cache_bucket.name
       }
+      # The password accounts (backend/app/settings.py).
+      env {
+        name  = "PI_API_ACCOUNTS_BUCKET"
+        value = module.accounts_bucket.name
+      }
       # The shared cache and daily counter in that bucket (D1, D3). The file's default, memory, resets on every cold
       # start, so the daily cap and the spend stop would not bound a day's spend (backend/README.md).
       env {
@@ -781,6 +823,7 @@ resource "google_cloud_run_v2_service" "api" {
     google_project_iam_member.api_runtime,
     google_secret_manager_secret_iam_member.api_reads_allowlist,
     google_secret_manager_secret_iam_member.api_reads_mail,
+    google_storage_bucket_iam_policy.accounts_bucket,
   ]
 
   lifecycle {
