@@ -32,6 +32,8 @@ Calls block (bucket reads and writes, scrypt): run them in a worker thread. Buck
 from __future__ import annotations
 
 import base64
+import contextlib
+import contextvars
 import hashlib
 import hmac
 import json
@@ -40,7 +42,7 @@ import re
 import secrets
 import string
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import datetime, timedelta
 from typing import Any, Literal
 
@@ -64,6 +66,7 @@ _MAXMEM = 64 * 1024 * 1024
 HASHES_AT_ONCE = 4
 HASH_WAIT_S = 5.0
 _hashing = threading.BoundedSemaphore(HASHES_AT_ONCE)
+_slot_held: contextvars.ContextVar[bool] = contextvars.ContextVar("slot_held", default=False)
 # hashed against when there's no password to check, so every answer takes as long
 _DUMMY = {"salt": "AAAAAAAAAAAAAAAAAAAAAA==", "hash": "", **SCRYPT}
 _KEY = re.compile(r"[0-9a-f]{64}")
@@ -96,13 +99,26 @@ class Busy(Exception):
     """Every hashing slot stayed taken for ``HASH_WAIT_S``: a burst of sign-ins, answered 503 rather than queued."""
 
 
-def _scrypt(password: str, salt: bytes, n: int, r: int, p: int) -> bytes:
+@contextlib.contextmanager
+def _hash_slot() -> Iterator[None]:
+    """One of the ``HASHES_AT_ONCE`` slots, or ``Busy`` after ``HASH_WAIT_S``. Held across a sign-in's whole check,
+    so a busy answer comes before the attempt is counted (a busy answer to the right password must not lock it)."""
+    if _slot_held.get():
+        yield  # this call already holds one: a second would wait on itself
+        return
     if not _hashing.acquire(timeout=HASH_WAIT_S):
         raise Busy
+    token = _slot_held.set(True)
     try:
-        return hashlib.scrypt(password.encode(), salt=salt, n=n, r=r, p=p, dklen=32, maxmem=_MAXMEM)
+        yield
     finally:
+        _slot_held.reset(token)
         _hashing.release()
+
+
+def _scrypt(password: str, salt: bytes, n: int, r: int, p: int) -> bytes:
+    with _hash_slot():
+        return hashlib.scrypt(password.encode(), salt=salt, n=n, r=r, p=p, dklen=32, maxmem=_MAXMEM)
 
 
 def hash_password(password: str) -> dict[str, Any]:
@@ -183,12 +199,13 @@ class Accounts:
                 return {**s, "failures": 0, "locked_until": (now + LOCK_FOR).isoformat()}
             return {**s, "failures": failures, "locked_until": None}
 
-        saved = self._update(key, reserve)
-        if not allowed or saved is None:
-            matches(password, _DUMMY)
-            return "wrong"
-        if not matches(password, saved["password"]):
-            return "wrong"
+        with _hash_slot():
+            saved = self._update(key, reserve)
+            if not allowed or saved is None:
+                matches(password, _DUMMY)
+                return "wrong"
+            if not matches(password, saved["password"]):
+                return "wrong"
         self._update(key, lambda s: s and {**s, "failures": 0, "locked_until": None})
         return "ok"
 
