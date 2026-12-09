@@ -1,0 +1,293 @@
+<svg width="1800" height="1000" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1800 1000" role="img" aria-labelledby="ov-title ov-desc" class="ml-arch-svg overall-arch-svg">
+<title id="ov-title">Precursor Intelligence: overall architecture</title><style>text{font-family:"Segoe UI",system-ui,sans-serif}      .ml-arch-svg .badge { fill: #202124; }
+      .ml-arch-svg .badge-t { font-size: 11px; font-weight: 700; fill: #ffffff; }
+      .ml-arch-svg .big { font-size: 34px; font-weight: 600; fill: #202124; }
+      .ml-arch-svg .cap { font-size: 12px; fill: #5f6368; }
+      .ml-arch-svg .capk { font-size: 12px; font-weight: 700; fill: #3c4043; }
+      .ml-arch-svg .frame { fill: none; stroke: #9aa0a6; stroke-width: 1; }
+      .ml-arch-svg .frame-solid { fill: #fafbfc; stroke: #c4c9cf; stroke-width: 1; }
+      .ml-arch-svg .gchip { fill: #e6f4ea; stroke: #188038; stroke-width: 1; }
+      .ml-arch-svg .gchip-t { font-size: 10.5px; font-weight: 700; fill: #188038; }
+      .ml-arch-svg .grp { font-size: 11px; font-weight: 700; letter-spacing: 1.2px; fill: #5f6368; }
+      .ml-arch-svg .ic { fill: none; stroke: #3c4043; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+      .ml-arch-svg .jn { fill: #5f6368; }
+      .ml-arch-svg .key-t { font-size: 12.5px; fill: #3c4043; }
+      .ml-arch-svg .lane { font-size: 10.5px; font-weight: 700; letter-spacing: 1px; fill: #5f6368; }
+      .ml-arch-svg .lbl { font-size: 14px; font-weight: 600; fill: #202124; }
+      .ml-arch-svg .nomark { marker-end: none; }
+      .ml-arch-svg .sub { font-size: 13px; fill: #5f6368; }
+      .ml-arch-svg .tile { fill: #ffffff; stroke: #c4c9cf; stroke-width: 1; }
+      .ml-arch-svg .ttl { font-size: 20px; font-weight: 600; fill: #202124; }
+      .ml-arch-svg .wire { fill: none; stroke: #5f6368; stroke-width: 1.5; marker-end: url(#ml-ah); }
+      .ml-arch-svg .wire-acc { fill: none; stroke: #1a73e8; stroke-width: 1.8; marker-end: url(#ml-aha); }
+      .ml-arch-svg .wire-dash { fill: none; stroke: #9aa0a6; stroke-width: 1.2; stroke-dasharray: 4 4; }
+      .ml-arch-svg .wire-skip { fill: none; stroke: #5f6368; stroke-width: 1.5; stroke-dasharray: 5 4; marker-end: url(#ml-ah); }
+.ml-arch-svg .ml-stage .cap { font-size: 13.5px; }
+.ml-arch-svg .ml-stage .lbl { font-size: 17px; }
+.ml-arch-svg .ml-stage .ml-stage-tile { transition: fill .15s, stroke .15s; }
+.ml-arch-svg .ml-stage { cursor: pointer; outline: none; }
+.ml-arch-svg .ml-stage.active .ml-stage-tile { stroke: #1a73e8; stroke-width: 2.5; fill: #e8f0fe; }
+.ml-arch-svg .ml-stage.active .more { fill: #1a73e8; stroke: #1a73e8; }
+.ml-arch-svg .ml-stage.active .more-plus { stroke: #ffffff; }
+.ml-arch-svg .ml-stage:focus-visible .ml-stage-tile { stroke: #1a73e8; stroke-width: 3; }
+.ml-arch-svg .ml-stage:hover .ml-stage-tile { stroke: #1a73e8; }
+  .overall-arch-svg .ov-h { font-size: 20px; }
+  .overall-arch-svg .ov-frame { fill: #fbfbfc; stroke: #c4c9cf; stroke-width: 1; }
+  .overall-arch-svg .ov-box { fill: #ffffff; stroke: #9aa0a6; stroke-width: 1; }
+  .overall-arch-svg .ov-src { fill: #e8f0fe; stroke: #1a73e8; }
+  .overall-arch-svg .ov-gate { fill: #e6f4ea; stroke: #188038; }
+  .overall-arch-svg .ov-reg { fill: #f3e8fd; stroke: #8430ce; }
+  .overall-arch-svg .ov-stat { fill: #fef7e0; stroke: #b06000; }
+  .overall-arch-svg .ov-muted { fill: #f1f3f4; stroke: #dadce0; }
+  .overall-arch-svg .ov-store { fill: #f8f9fa; stroke: #9aa0a6; }
+  .overall-arch-svg .ov-plat { fill: #f8f9fa; stroke: #c4c9cf; }
+  .overall-arch-svg .ov-arrow { stroke: #5f6368; stroke-width: 1.4; }
+  .overall-arch-svg .ov-hand { stroke: #1a73e8; stroke-width: 2.2; }
+  .overall-arch-svg .ov-hand-line { stroke: #1a73e8; stroke-width: 1.4; stroke-dasharray: 4 3; }
+  .overall-arch-svg .ov-head { fill: #5f6368; }
+  .overall-arch-svg .ov-asset { fill: #1a73e8; }
+  .overall-arch-svg .more { fill: #ffffff; stroke: #9aa0a6; stroke-width: 1; }
+  .overall-arch-svg .more-plus { stroke: #5f6368; stroke-width: 1.6; stroke-linecap: round; fill: none; }
+  .overall-arch-svg .ov-stage { cursor: pointer; outline: none; }
+  .overall-arch-svg .ov-stage .ov-stage-tile { transition: fill .15s, stroke .15s; }
+  .overall-arch-svg .ov-stage:hover .ov-stage-tile { stroke: #1a73e8; }
+  .overall-arch-svg .ov-stage:focus-visible .ov-stage-tile { stroke: #1a73e8; stroke-width: 3; }
+  .overall-arch-svg .ov-stage.active .ov-stage-tile { stroke: #1a73e8; stroke-width: 2.5; fill: #eef4fe; }
+  .overall-arch-svg .ov-stage.active .more { fill: #1a73e8; stroke: #1a73e8; }
+  .overall-arch-svg .ov-stage.active .more-plus { stroke: #ffffff; }
+  .overall-arch-svg .ov-flow-x { stroke-dasharray: 9 6;  }
+  .overall-arch-svg .ov-packet { fill: #ff6b4a; stroke: #ffffff; stroke-width: 1.5; }
+  @media (prefers-reduced-motion: reduce) { .overall-arch-svg .ov-flow-x { animation: none; stroke-dasharray: none; } .overall-arch-svg .ov-packet { display: none; } }
+  .overall-arch-svg .ov-asset-t { font-size: 11.5px; font-weight: 700; fill: #ffffff; font-family: ui-monospace, monospace; }
+</style>
+<desc id="ov-desc">An hourly release check triggers the data pipeline; verified gold triggers the ML pipeline; published scores trigger the agents; a FastAPI app on Cloud Run serves the dashboard. Shared stores and the platform run underneath.</desc>
+<defs><marker id="ov-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ov-head"/></marker><marker id="ov-head-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1a73e8"/></marker></defs>
+<text x="40" y="44" class="lbl ov-h">Precursor Intelligence · overall architecture</text>
+<text x="1760" y="44" class="sub" text-anchor="end">CMS open data → calibrated risk score + cited brief, every month · champion v3 · 14,681 homes scored (2026-11)</text>
+<g class="ov-stage" data-ov="trigger" tabindex="0" role="button" aria-label="Trigger: open the inner process">
+<rect x="30" y="70" width="240" height="600" rx="12" class="ov-frame ov-stage-tile"/>
+<text x="44" y="92" class="grp">1 · TRIGGER</text>
+<circle cx="254" cy="87" r="8" class="more"/><path d="M250,87 H258 M254,83 V91" class="more-plus"/>
+<rect x="50" y="105" width="200" height="70" rx="8" class="ov-box ov-src"/>
+<text x="150.0" y="125" class="lbl" text-anchor="middle">CMS Provider Data Catalog</text>
+<text x="150.0" y="143" class="cap" text-anchor="middle">monthly nursing-home release</text>
+<text x="150.0" y="158" class="cap" text-anchor="middle">7 core tables since 2021-01</text>
+<line x1="150" y1="175" x2="150" y2="215" class="ov-arrow ov-flow" marker-end="url(#ov-head)"/>
+<rect x="50" y="215" width="200" height="85" rx="8" class="ov-box"/>
+<text x="150.0" y="235" class="lbl" text-anchor="middle">cms_nh_release_check</text>
+<text x="150.0" y="253" class="cap" text-anchor="middle">DAG · @hourly (the only poll)</text>
+<text x="150.0" y="268" class="cap" text-anchor="middle">reads the catalog, read-only</text>
+<text x="150.0" y="283" class="cap" text-anchor="middle">READY / PARTIAL / NO_CHANGE</text>
+<rect x="50" y="320" width="200" height="110" rx="8" class="ov-box ov-muted"/>
+<text x="150.0" y="340" class="lbl" text-anchor="middle">Most hours</text>
+<text x="150.0" y="358" class="cap" text-anchor="middle">NO_CHANGE / BUSY / BLOCKED</text>
+<text x="150.0" y="373" class="cap" text-anchor="middle">→ stop quietly</text>
+<text x="150.0" y="388" class="cap" text-anchor="middle">PARTIAL → wait;</text>
+<text x="150.0" y="403" class="cap" text-anchor="middle">alert after 3 days</text>
+<text x="150.0" y="418" class="cap" text-anchor="middle">alert: 3 go-aheads, no run</text>
+</g>
+<g class="ov-stage" data-ov="data" tabindex="0" role="button" aria-label="Data pipeline: open the inner process">
+<rect x="300" y="70" width="330" height="600" rx="12" class="ov-frame ov-stage-tile"/>
+<text x="314" y="92" class="grp">2 · DATA PIPELINE · DAG cms_nh_pipeline</text>
+<circle cx="614" cy="87" r="8" class="more"/><path d="M610,87 H618 M614,83 V91" class="more-plus"/>
+<rect x="320" y="100" width="290" height="60" rx="8" class="ov-box"/>
+<text x="465.0" y="120" class="lbl" text-anchor="middle">Ingest</text>
+<text x="465.0" y="138" class="cap" text-anchor="middle">download zips · sha256 · quarantine bad</text>
+<line x1="465" y1="160" x2="465" y2="180" class="ov-arrow ov-flow" marker-end="url(#ov-head)"/>
+<rect x="320" y="180" width="290" height="60" rx="8" class="ov-box"/>
+<text x="465.0" y="200" class="lbl" text-anchor="middle">Bronze</text>
+<text x="465.0" y="218" class="cap" text-anchor="middle">every file as lossless Parquet · lineage</text>
+<line x1="465" y1="240" x2="465" y2="260" class="ov-arrow ov-flow" marker-end="url(#ov-head)"/>
+<rect x="320" y="260" width="290" height="75" rx="8" class="ov-box"/>
+<text x="465.0" y="280" class="lbl" text-anchor="middle">Silver</text>
+<text x="465.0" y="298" class="cap" text-anchor="middle">one name per column, every vintage</text>
+<text x="465.0" y="313" class="cap" text-anchor="middle">event ledgers: citations, surveys, penalties</text>
+<line x1="465" y1="335" x2="465" y2="355" class="ov-arrow ov-flow" marker-end="url(#ov-head)"/>
+<rect x="320" y="355" width="290" height="60" rx="8" class="ov-box"/>
+<text x="465.0" y="375" class="lbl" text-anchor="middle">Validate</text>
+<text x="465.0" y="393" class="cap" text-anchor="middle">Pandera contracts · drift checks</text>
+<line x1="465" y1="415" x2="465" y2="435" class="ov-arrow ov-flow" marker-end="url(#ov-head)"/>
+<rect x="320" y="435" width="290" height="75" rx="8" class="ov-box"/>
+<text x="465.0" y="455" class="lbl" text-anchor="middle">Gold</text>
+<text x="465.0" y="473" class="cap" text-anchor="middle">one row per home × month</text>
+<text x="465.0" y="488" class="cap" text-anchor="middle">features · y_g12 label · splits (point in time)</text>
+<line x1="465" y1="510" x2="465" y2="530" class="ov-arrow ov-flow" marker-end="url(#ov-head)"/>
+<rect x="320" y="530" width="290" height="75" rx="8" class="ov-box ov-gate"/>
+<text x="465.0" y="550" class="lbl" text-anchor="middle">Gold quality gate</text>
+<text x="465.0" y="568" class="cap" text-anchor="middle">structure · labels · leakage · coverage</text>
+<text x="465.0" y="583" class="cap" text-anchor="middle">pass → publish</text>
+</g>
+<g class="ov-stage" data-ov="ml" tabindex="0" role="button" aria-label="ML pipeline: open the inner process">
+<rect x="660" y="70" width="520" height="600" rx="12" class="ov-frame ov-stage-tile"/>
+<text x="674" y="92" class="grp">3 · ML PIPELINE · DAG cms_nh_ml</text>
+<circle cx="1164" cy="87" r="8" class="more"/><path d="M1160,87 H1168 M1164,83 V91" class="more-plus"/>
+<rect x="680" y="100" width="235" height="70" rx="8" class="ov-box"/>
+<text x="797.5" y="120" class="lbl" text-anchor="middle">Decide</text>
+<text x="797.5" y="138" class="cap" text-anchor="middle">RETRAIN · SCORE · SKIP · REFUSE</text>
+<text x="797.5" y="153" class="cap" text-anchor="middle">(+ RETUNE, PROMOTE)</text>
+<line x1="797" y1="170" x2="797" y2="182" class="ov-arrow ov-flow" marker-end="url(#ov-head)"/>
+<rect x="680" y="182" width="235" height="70" rx="8" class="ov-box"/>
+<text x="797.5" y="202" class="lbl" text-anchor="middle">Prepare</text>
+<text x="797.5" y="220" class="cap" text-anchor="middle">pin gold (sha256) · 119 features</text>
+<text x="797.5" y="235" class="cap" text-anchor="middle">11-mo windows · 20-mo gap · 5 folds</text>
+<line x1="797" y1="252" x2="797" y2="264" class="ov-arrow ov-flow" marker-end="url(#ov-head)"/>
+<rect x="680" y="264" width="235" height="70" rx="8" class="ov-box"/>
+<text x="797.5" y="284" class="lbl" text-anchor="middle">Train</text>
+<text x="797.5" y="302" class="cap" text-anchor="middle">LightGBM · logistic regression · ensemble</text>
+<text x="797.5" y="317" class="cap" text-anchor="middle">Platt calibration · OOF bias check · select</text>
+<line x1="797" y1="334" x2="797" y2="346" class="ov-arrow ov-flow" marker-end="url(#ov-head)"/>
+<rect x="680" y="346" width="235" height="70" rx="8" class="ov-box"/>
+<text x="797.5" y="366" class="lbl" text-anchor="middle">Evaluate</text>
+<text x="797.5" y="384" class="cap" text-anchor="middle">held-out 2025-02 + 2025-03</text>
+<text x="797.5" y="399" class="cap" text-anchor="middle">PR-AUC 0.470 · ECE 0.028</text>
+<line x1="797" y1="416" x2="797" y2="428" class="ov-arrow ov-flow" marker-end="url(#ov-head)"/>
+<rect x="680" y="428" width="235" height="70" rx="8" class="ov-box ov-gate"/>
+<text x="797.5" y="448" class="lbl" text-anchor="middle">Gate G1–G7</text>
+<text x="797.5" y="466" class="cap" text-anchor="middle">data · leakage · beats rule · calibration</text>
+<text x="797.5" y="481" class="cap" text-anchor="middle">not worse · refit · bias</text>
+<rect x="930" y="100" width="230" height="60" rx="8" class="ov-box ov-reg"/>
+<text x="1045.0" y="120" class="lbl" text-anchor="middle">MLflow registry</text>
+<text x="1045.0" y="138" class="cap" text-anchor="middle">@champion v3 · @challenger</text>
+<line x1="1045" y1="160" x2="1045" y2="180" class="ov-arrow ov-flow" marker-end="url(#ov-head)"/>
+<rect x="930" y="180" width="230" height="70" rx="8" class="ov-box"/>
+<text x="1045.0" y="200" class="lbl" text-anchor="middle">Score</text>
+<text x="1045.0" y="218" class="cap" text-anchor="middle">every home · exact SHAP reasons</text>
+<text x="1045.0" y="233" class="cap" text-anchor="middle">chain roll-ups</text>
+<line x1="1045" y1="250" x2="1045" y2="265" class="ov-arrow ov-flow" marker-end="url(#ov-head)"/>
+<rect x="930" y="265" width="230" height="55" rx="8" class="ov-box"/>
+<text x="1045.0" y="285" class="lbl" text-anchor="middle">Publish</text>
+<text x="1045.0" y="303" class="cap" text-anchor="middle">verify manifest · BigQuery</text>
+<line x1="1045" y1="320" x2="1045" y2="335" class="ov-arrow ov-flow" marker-end="url(#ov-head)"/>
+<rect x="930" y="335" width="230" height="60" rx="8" class="ov-box"/>
+<text x="1045.0" y="355" class="lbl" text-anchor="middle">Monitor</text>
+<text x="1045.0" y="373" class="cap" text-anchor="middle">feature PSI · score drift</text>
+<text x="1045.0" y="388" class="cap" text-anchor="middle">writes status/latest.json</text>
+<line x1="1045" y1="395" x2="1045" y2="410" class="ov-arrow ov-flow" marker-end="url(#ov-head)"/>
+<rect x="930" y="410" width="230" height="55" rx="8" class="ov-box"/>
+<text x="1045.0" y="430" class="lbl" text-anchor="middle">Notify</text>
+<text x="1045.0" y="448" class="cap" text-anchor="middle">email every run's summary</text>
+<path d="M915,460 H922 V130 H930" class="ov-arrow ov-flow" fill="none" marker-end="url(#ov-head)"/>
+<rect x="680" y="515" width="480" height="55" rx="8" class="ov-box ov-muted"/>
+<text x="920.0" y="535" class="lbl" text-anchor="middle">Side paths</text>
+<text x="920.0" y="553" class="cap" text-anchor="middle">re-tune (Optuna, challenger only) · manual promote / rollback</text>
+<rect x="680" y="585" width="480" height="65" rx="8" class="ov-box ov-stat"/>
+<text x="920.0" y="605" class="lbl" text-anchor="middle">Champion v3 · LightGBM · promoted 2026-12-03</text>
+<text x="920.0" y="623" class="cap" text-anchor="middle">PR-AUC 0.470 (0.454–0.486) vs best baseline 0.390 · lift 1.85×</text>
+<text x="920.0" y="638" class="cap" text-anchor="middle">top 10% cited 56% vs 25% base rate</text>
+</g>
+<g class="ov-stage" data-ov="agents" tabindex="0" role="button" aria-label="Agents DAG: open the inner process">
+<rect x="1210" y="70" width="270" height="600" rx="12" class="ov-frame ov-stage-tile"/>
+<text x="1224" y="92" class="grp">4 · AGENTS DAG · cms_nh_agents</text>
+<circle cx="1464" cy="87" r="8" class="more"/><path d="M1460,87 H1468 M1464,83 V91" class="more-plus"/>
+<rect x="1225" y="105" width="240" height="60" rx="8" class="ov-box"/>
+<text x="1345.0" y="125" class="lbl" text-anchor="middle">Build evidence + corpus</text>
+<text x="1345.0" y="143" class="cap" text-anchor="middle">the month’s records, evidence IDs</text>
+<line x1="1345" y1="165" x2="1345" y2="190" class="ov-arrow ov-flow" marker-end="url(#ov-head)"/>
+<rect x="1225" y="190" width="240" height="75" rx="8" class="ov-box"/>
+<text x="1345.0" y="210" class="lbl" text-anchor="middle">Pre-build briefs (Agent 1)</text>
+<text x="1345.0" y="228" class="cap" text-anchor="middle">50 riskiest homes + the demo book</text>
+<text x="1345.0" y="243" class="cap" text-anchor="middle">cached on GCS</text>
+<rect x="1225" y="300" width="240" height="100" rx="8" class="ov-box ov-muted"/>
+<text x="1345.0" y="320" class="lbl" text-anchor="middle">This DAG only prepares inputs</text>
+<text x="1345.0" y="338" class="cap" text-anchor="middle">the four agents run live</text>
+<text x="1345.0" y="353" class="cap" text-anchor="middle">in the API (Serving →)</text>
+<text x="1345.0" y="368" class="cap" text-anchor="middle">and answer users on request</text>
+</g>
+<g class="ov-stage" data-ov="serving" tabindex="0" role="button" aria-label="Serving: open the inner process">
+<rect x="1510" y="70" width="260" height="600" rx="12" class="ov-frame ov-stage-tile"/>
+<text x="1524" y="92" class="grp">5 · SERVING · LIVE</text>
+<circle cx="1754" cy="87" r="8" class="more"/><path d="M1750,87 H1758 M1754,83 V91" class="more-plus"/>
+<rect x="1525" y="100" width="230" height="85" rx="8" class="ov-box"/>
+<text x="1640.0" y="120" class="lbl" text-anchor="middle">FastAPI · Cloud Run</text>
+<text x="1640.0" y="138" class="cap" text-anchor="middle">Google sign-in · 1–6 instances</text>
+<text x="1640.0" y="153" class="cap" text-anchor="middle">300 runs + $10 spend stop a day</text>
+<line x1="1640" y1="185" x2="1640" y2="203" class="ov-arrow ov-flow" marker-end="url(#ov-head)"/>
+<rect x="1525" y="203" width="230" height="98" rx="8" class="ov-box"/>
+<text x="1640.0" y="223" class="lbl" text-anchor="middle">Four read-only agents · Vertex AI</text>
+<text x="1640.0" y="241" class="cap" text-anchor="middle">1 Facility Investigation</text>
+<text x="1640.0" y="256" class="cap" text-anchor="middle">2 Regulatory Evidence Retriever</text>
+<text x="1640.0" y="271" class="cap" text-anchor="middle">3 Model Ops Analyst</text>
+<text x="1640.0" y="286" class="cap" text-anchor="middle">4 Portfolio Briefing</text>
+<line x1="1640" y1="301" x2="1640" y2="319" class="ov-arrow ov-flow" marker-end="url(#ov-head)"/>
+<rect x="1525" y="319" width="230" height="92" rx="8" class="ov-box ov-gate"/>
+<text x="1640.0" y="339" class="lbl" text-anchor="middle">Validators</text>
+<text x="1640.0" y="357" class="cap" text-anchor="middle">evidence IDs · numbers · direction</text>
+<text x="1640.0" y="372" class="cap" text-anchor="middle">quotes · wording · structure</text>
+<text x="1640.0" y="387" class="cap" text-anchor="middle">fail → retry once → template</text>
+<line x1="1640" y1="411" x2="1640" y2="429" class="ov-arrow ov-flow" marker-end="url(#ov-head)"/>
+<rect x="1525" y="429" width="230" height="75" rx="8" class="ov-box"/>
+<text x="1640.0" y="449" class="lbl" text-anchor="middle">React dashboard</text>
+<text x="1640.0" y="467" class="cap" text-anchor="middle">book · facility score + drivers</text>
+<text x="1640.0" y="482" class="cap" text-anchor="middle">cited briefs · Model health</text>
+<line x1="1640" y1="504" x2="1640" y2="522" class="ov-arrow ov-flow" marker-end="url(#ov-head)"/>
+<rect x="1525" y="522" width="230" height="95" rx="8" class="ov-box ov-src"/>
+<text x="1640.0" y="542" class="lbl" text-anchor="middle">Users</text>
+<text x="1640.0" y="560" class="cap" text-anchor="middle">underwriters: quote / renew</text>
+<text x="1640.0" y="575" class="cap" text-anchor="middle">risk engineers: which homes to visit</text>
+<text x="1640.0" y="590" class="cap" text-anchor="middle">platform team: trust this month?</text>
+</g>
+<path d="M250,258 H285 V135 H320" class="ov-hand ov-flow" fill="none" marker-end="url(#ov-head-b)"/>
+<path d="M285,258 V678" class="ov-hand-line" fill="none"/>
+<circle r="5" class="ov-packet"><animateMotion dur="2.4s" repeatCount="indefinite" path="M250,258 H285 V135 H320"/></circle>
+<rect x="223.2" y="678" width="123.60000000000001" height="22" rx="11" class="ov-asset"/>
+<text x="285" y="694" class="ov-asset-t" text-anchor="middle">cms_nh_release</text>
+<path d="M610,567 H645 V128 H680" class="ov-hand ov-flow" fill="none" marker-end="url(#ov-head-b)"/>
+<path d="M645,567 V678" class="ov-hand-line" fill="none"/>
+<circle r="5" class="ov-packet"><animateMotion dur="2.4s" repeatCount="indefinite" path="M610,567 H645 V128 H680"/></circle>
+<rect x="594.3" y="678" width="101.4" height="22" rx="11" class="ov-asset"/>
+<text x="645" y="694" class="ov-asset-t" text-anchor="middle">cms_nh_gold</text>
+<path d="M1160,365 H1195 V135 H1225" class="ov-hand ov-flow" fill="none" marker-end="url(#ov-head-b)"/>
+<path d="M1195,365 V678" class="ov-hand-line" fill="none"/>
+<circle r="5" class="ov-packet"><animateMotion dur="2.4s" repeatCount="indefinite" path="M1160,365 H1195 V135 H1225"/></circle>
+<rect x="1136.9" y="678" width="116.2" height="22" rx="11" class="ov-asset"/>
+<text x="1195" y="694" class="ov-asset-t" text-anchor="middle">cms_nh_scores</text>
+<path d="M1465,227 H1495 V252 H1525" class="ov-hand ov-flow" fill="none" marker-end="url(#ov-head-b)"/>
+<circle r="5" class="ov-packet"><animateMotion dur="2.4s" repeatCount="indefinite" path="M1465,227 H1495 V252 H1525"/></circle>
+<g class="ov-stage" data-ov="stores" tabindex="0" role="button" aria-label="Stores and artifacts: open the inner process">
+<rect x="30" y="715" width="1740" height="115" rx="12" class="ov-frame ov-stage-tile"/>
+<text x="44" y="737" class="grp">STORES · ARTIFACTS</text>
+<circle cx="1754" cy="732" r="8" class="more"/><path d="M1750,732 H1758 M1754,728 V736" class="more-plus"/>
+<rect x="45" y="745" width="272" height="70" rx="8" class="ov-box ov-store"/>
+<text x="181.0" y="765" class="lbl" text-anchor="middle">GCS object store</text>
+<text x="181.0" y="783" class="cap" text-anchor="middle">bronze · silver · gold · scores</text>
+<text x="181.0" y="798" class="cap" text-anchor="middle">agents’ answer cache · accounts</text>
+<rect x="332" y="745" width="272" height="70" rx="8" class="ov-box ov-store"/>
+<text x="468.0" y="765" class="lbl" text-anchor="middle">BigQuery</text>
+<text x="468.0" y="783" class="cap" text-anchor="middle">published scores · ml_runs mirror</text>
+<text x="468.0" y="798" class="cap" text-anchor="middle">agents’ llm_calls</text>
+<rect x="619" y="745" width="272" height="70" rx="8" class="ov-box ov-store"/>
+<text x="755.0" y="765" class="lbl" text-anchor="middle">MLflow</text>
+<text x="755.0" y="783" class="cap" text-anchor="middle">one run per task · model registry</text>
+<rect x="906" y="745" width="272" height="70" rx="8" class="ov-box ov-store"/>
+<text x="1042.0" y="765" class="lbl" text-anchor="middle">PostgreSQL</text>
+<text x="1042.0" y="783" class="cap" text-anchor="middle">ml_runs · dq_results</text>
+<text x="1042.0" y="798" class="cap" text-anchor="middle">vintage_registry</text>
+<rect x="1193" y="745" width="272" height="70" rx="8" class="ov-box ov-store"/>
+<text x="1329.0" y="765" class="lbl" text-anchor="middle">DVC</text>
+<text x="1329.0" y="783" class="cap" text-anchor="middle">gold snapshots (manual)</text>
+<text x="1329.0" y="798" class="cap" text-anchor="middle">e.g. V2026-11</text>
+<rect x="1480" y="745" width="272" height="70" rx="8" class="ov-box ov-store"/>
+<text x="1616.0" y="765" class="lbl" text-anchor="middle">status/latest.json</text>
+<text x="1616.0" y="783" class="cap" text-anchor="middle">drift signals read by agents + app</text>
+</g>
+<g class="ov-stage" data-ov="platform" tabindex="0" role="button" aria-label="Platform: open the inner process">
+<rect x="30" y="850" width="1740" height="120" rx="12" class="ov-frame ov-stage-tile"/>
+<text x="44" y="872" class="grp">PLATFORM · SAME CODE ON A LAPTOP AND ON GCP</text>
+<circle cx="1754" cy="867" r="8" class="more"/><path d="M1750,867 H1758 M1754,863 V871" class="more-plus"/>
+<rect x="45" y="880" width="330" height="70" rx="8" class="ov-box ov-plat"/>
+<text x="210.0" y="900" class="lbl" text-anchor="middle">Airflow 3</text>
+<text x="210.0" y="918" class="cap" text-anchor="middle">Docker Compose on a GCP VM · one image per task</text>
+<rect x="390" y="880" width="330" height="70" rx="8" class="ov-box ov-plat"/>
+<text x="555.0" y="900" class="lbl" text-anchor="middle">Terraform</text>
+<text x="555.0" y="918" class="cap" text-anchor="middle">infrastructure · workload identity, no stored keys</text>
+<rect x="735" y="880" width="330" height="70" rx="8" class="ov-box ov-plat"/>
+<text x="900.0" y="900" class="lbl" text-anchor="middle">GitHub Actions CI/CD</text>
+<text x="900.0" y="918" class="cap" text-anchor="middle">tests + toy ML smoke run on every PR</text>
+<rect x="1080" y="880" width="330" height="70" rx="8" class="ov-box ov-plat"/>
+<text x="1245.0" y="900" class="lbl" text-anchor="middle">Cloud Monitoring</text>
+<text x="1245.0" y="918" class="cap" text-anchor="middle">alerts → email · spend, drift, failures</text>
+<rect x="1425" y="880" width="330" height="70" rx="8" class="ov-box ov-plat"/>
+<text x="1590.0" y="900" class="lbl" text-anchor="middle">Reproducibility</text>
+<text x="1590.0" y="918" class="cap" text-anchor="middle">pinned gold + recipe hash → same model</text>
+</g>
+</svg>
