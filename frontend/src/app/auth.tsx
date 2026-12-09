@@ -263,7 +263,8 @@ function SignIn({ onToken, onSignedIn, onRefused, startAtForgot }: SignInProps) 
         size: "large",
         text: "continue_with",
         shape: "rectangular",
-        width: 320,
+        // the column's width, not a fixed 320 px iframe that widens the card on phones; Google's minimum is 200
+        width: Math.max(200, Math.min(320, button.current.clientWidth)),
       })
   }, [open, forgot, google])
   useDocumentTitle(open ? (forgot === null ? "Sign in" : "Reset your password") : undefined) // WCAG 2.4.2

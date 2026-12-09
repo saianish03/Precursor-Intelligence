@@ -139,6 +139,8 @@ describe("sign-in", () => {
     // Google's own button, drawn on the sign-in screen when it opens
     await act(async () => signIn.click())
     expect(renderButton).toHaveBeenCalledTimes(1)
+    // sized to its column (none in jsdom): never a fixed 320 px that overflows a phone, never under Google's 200
+    expect(renderButton.mock.calls[0]![1]).toMatchObject({ width: 200 })
     expect(screen.queryByRole("alert")).not.toBeInTheDocument()
     await act(async () => signedIn({ credential: `h.${payload}.s` }))
     expect(await screen.findByRole("heading", { name: "This account doesn't have access" })).toBeInTheDocument()
