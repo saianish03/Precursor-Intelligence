@@ -334,6 +334,18 @@ def test_the_sign_in_screen_can_ask_whether_passwords_are_on(api, tmp_path):
     assert set(r.json()) == contract_fields("SessionOptions")
 
 
+def test_a_busy_answer_is_never_counted_as_a_wrong_try(api, monkeypatch):
+    # Anish's case: five 503s to the right password during a burst must not lock the account
+    api.with_password()
+    monkeypatch.setattr(passwords, "_hashing", threading.BoundedSemaphore(1))
+    monkeypatch.setattr(passwords, "HASH_WAIT_S", 0.01)
+    passwords._hashing.acquire()
+    for _ in range(passwords.MAX_FAILURES):
+        assert error(api.sign_in(GOOD)) == (503, "sign_in_busy")
+    passwords._hashing.release()
+    assert api.sign_in(GOOD).status_code == 201
+
+
 def test_off_by_default_nothing_changes(tmp_path):
     # PI_API_PASSWORD_SIGNIN unset: no password paths, and a non-Gmail approval gets the Google email as before
     app = create_app(
