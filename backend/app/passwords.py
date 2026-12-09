@@ -19,7 +19,8 @@ every request). A password only proves who is signing in.
   "Forgot password?" can't flood a mailbox or the project's inbox, or keep killing someone's link.
 - **Lockout:** ``MAX_FAILURES`` wrong passwords in a row lock the account for ``LOCK_FOR``. Each attempt is counted
   before its password is checked, so a burst of parallel guesses still gets only ``MAX_FAILURES``. Locked and wrong
-  answer alike (``check``), so the lock doesn't tell anyone an account exists. Anyone who knows an email can lock it
+  answer alike (``check``), so the lock doesn't show an account exists in the answer; one bucket write still makes a
+  real account's answer slightly slower. Anyone who knows an email can lock it
   for 15 minutes; "Forgot password?" unlocks it.
 - **A new password ends the account's other sessions:** the sessions its password sign-ins made are revoked (not
   Google sign-in's: a password reset says nothing about the Google account).
@@ -38,6 +39,7 @@ import os
 import re
 import secrets
 import string
+import threading
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Any, Literal
@@ -58,6 +60,10 @@ SESSIONS_MAX = 20
 WRITE_ATTEMPTS = 5
 SCRYPT = {"n": 2**15, "r": 8, "p": 3}
 _MAXMEM = 64 * 1024 * 1024
+# 32 MiB a hash: about 40 worker threads hashing at once would need more than the instance's 1 GiB
+HASHES_AT_ONCE = 4
+HASH_WAIT_S = 5.0
+_hashing = threading.BoundedSemaphore(HASHES_AT_ONCE)
 # hashed against when there's no password to check, so every answer takes as long
 _DUMMY = {"salt": "AAAAAAAAAAAAAAAAAAAAAA==", "hash": "", **SCRYPT}
 _KEY = re.compile(r"[0-9a-f]{64}")
@@ -86,8 +92,17 @@ def rule_problem(password: str, email: str) -> str | None:
     return None
 
 
+class Busy(Exception):
+    """Every hashing slot stayed taken for ``HASH_WAIT_S``: a burst of sign-ins, answered 503 rather than queued."""
+
+
 def _scrypt(password: str, salt: bytes, n: int, r: int, p: int) -> bytes:
-    return hashlib.scrypt(password.encode(), salt=salt, n=n, r=r, p=p, dklen=32, maxmem=_MAXMEM)
+    if not _hashing.acquire(timeout=HASH_WAIT_S):
+        raise Busy
+    try:
+        return hashlib.scrypt(password.encode(), salt=salt, n=n, r=r, p=p, dklen=32, maxmem=_MAXMEM)
+    finally:
+        _hashing.release()
 
 
 def hash_password(password: str) -> dict[str, Any]:

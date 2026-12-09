@@ -19,6 +19,9 @@
 - ``PI_API_ACCOUNTS_BUCKET``: the bucket of password accounts (``passwords.py``; ``module.accounts_bucket`` in
   infra/terraform/envs/prod/main.tf). Required on Cloud Run; unset elsewhere, the accounts live in memory and go with
   the process.
+- ``PI_API_PASSWORD_SIGNIN``: ``true`` serves password sign-in and emails a non-Gmail approval a link to set its
+  password. Off by default, so a deploy before the app has the password screens changes nothing: every approval gets
+  the sign-in-with-Google email, as before.
 
 Both sign-in settings are required: without them the app doesn't start, rather than letting everyone in.
 """
@@ -45,6 +48,7 @@ class ApiSettings(BaseSettings):
     mail_user: str | None = None
     mail_password: SecretStr | None = None
     accounts_bucket: str | None = None
+    password_signin: bool = False
 
     @field_validator("oauth_client_id")
     @classmethod

@@ -630,7 +630,7 @@ export interface paths {
         put?: never;
         /**
          * Sign in with an email and a password
-         * @description The same session cookie as POST /api/v1/session. Only from the app's own origin (403 cross_site). 401 wrong_password for a wrong email or password, or an account locked for 15 minutes after 5 wrong passwords (one answer for all three), 429 too_many_requests for too many tries from one address (with retry_after_s), 403 forbidden when the email no longer has access, 503 when sign-in can't be checked.
+         * @description Served only with PI_API_PASSWORD_SIGNIN on (404 otherwise), as are /password/forgot and /password/set. 503 sign_in_busy when too many sign-ins are hashing at once. The same session cookie as POST /api/v1/session. Only from the app's own origin (403 cross_site). 401 wrong_password for a wrong email or password, or an account locked for 15 minutes after 5 wrong passwords (one answer for all three), 429 too_many_requests for too many tries from one address (with retry_after_s), 403 forbidden when the email no longer has access, 503 when sign-in can't be checked.
          */
         post: {
             parameters: {

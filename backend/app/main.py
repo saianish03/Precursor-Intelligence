@@ -156,6 +156,7 @@ def create_app(
         password_blobs = (lambda: GcsBlobs(bucket)) if bucket else accounts.MemoryBlobs
     app.state.passwords = Accounts(cache(password_blobs), lambda: app.state.account_now())
     app.state.password_limits = {}
+    app.state.password_signin = settings.password_signin
     app.add_middleware(RequestIdMiddleware)
 
     app.include_router(health.router, prefix=API_PREFIX, responses={500: SIGNED_IN_RESPONSES[500]})
@@ -193,22 +194,25 @@ def create_app(
             503: _error("Sign-in can't be checked or completed right now"),
         },
     )
-    app.include_router(
-        passwords.router,
-        prefix=API_PREFIX,
-        responses={
-            400: _error(
-                "The request failed its checks, a link that's expired or used, or a weak password"
-            ),
-            401: _error(
-                "The email and password don't match, or the account is locked for 15 minutes"
-            ),
-            403: _error("The account doesn't have access, or the request came from another site"),
-            429: _error("Too many tries from one address; see retry_after_s"),
-            500: SIGNED_IN_RESPONSES[500],
-            503: _error("Sign-in can't be checked or completed right now"),
-        },
-    )
+    if settings.password_signin:
+        app.include_router(
+            passwords.router,
+            prefix=API_PREFIX,
+            responses={
+                400: _error(
+                    "The request failed its checks, a link that's expired or used, or a weak password"
+                ),
+                401: _error(
+                    "The email and password don't match, or the account is locked for 15 minutes"
+                ),
+                403: _error(
+                    "The account doesn't have access, or the request came from another site"
+                ),
+                429: _error("Too many tries from one address; see retry_after_s"),
+                500: SIGNED_IN_RESPONSES[500],
+                503: _error("Sign-in can't be checked or completed right now"),
+            },
+        )
     signed_in = [Depends(require_user)]
     app.include_router(
         accounts.watchlist_router,

@@ -12,7 +12,8 @@
   given isn't the link's (it is asked for so the browser saves the login with it); 400 ``weak_password`` for a password
   that breaks the rule.
 
-Open paths, like ``/session``: only from the app's own origin. Each is limited per client address and instance
+Only served with ``PI_API_PASSWORD_SIGNIN`` on (``settings.py``). Open paths, like ``/session``: only from the app's
+own origin. Each is limited per client address and instance
 (``SIGN_INS_PER_IP``, ``LINKS_PER_IP``). The address is the last ``X-Forwarded-For`` entry, the one Google's front end
 adds in front of Cloud Run (``client_address``), not the first, which the client writes. Plain ``def`` endpoints: scrypt and the bucket block, so FastAPI
 runs them in a worker thread.
@@ -20,6 +21,7 @@ runs them in a worker thread.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import threading
 import time
@@ -32,7 +34,7 @@ from precursorintelligence.agents.gcs import BlobUnavailable, GenerationMismatch
 
 from ..auth import allowed_user
 from ..errors import ApiError
-from ..passwords import Accounts, rule_problem
+from ..passwords import Accounts, Busy, rule_problem
 from ..schemas.passwords import PasswordForgot, PasswordLinkRequested, PasswordSet, PasswordSignIn
 from ..schemas.session import SessionInfo
 from ..sessions import SessionStore
@@ -53,7 +55,9 @@ _limits_lock = threading.Lock()
 
 def client_address(request: Request) -> str:
     """The caller's address: the last X-Forwarded-For entry (Cloud Run's front end appends the real one), else the
-    connection's."""
+    connection's. Right for Cloud Run served directly, as precursor.site is (a domain mapping). Behind an external
+    Application Load Balancer the last entry is the balancer's own, and every caller would share one limit: take the
+    one before it then. Checked on the first deploy against the request log's ``remoteIp``."""
     forwarded = request.headers.get("x-forwarded-for", "").split(",")[-1].strip()
     return forwarded or (request.client.host if request.client else "unknown")
 
@@ -85,6 +89,12 @@ def _limit(request: Request, kind: str, limit: int, window: timedelta) -> None:
 def _unavailable() -> ApiError:
     return ApiError(
         503, "sign_in_unavailable", "Sign-in can't be completed right now. Try again shortly."
+    )
+
+
+def _busy() -> ApiError:
+    return ApiError(
+        503, "sign_in_busy", "Too many people are signing in right now. Try again in a moment."
     )
 
 
@@ -120,6 +130,8 @@ def password_session(request: Request, response: Response, body: PasswordSignIn)
         result = accounts.check(body.email, body.password)
     except (BlobUnavailable, GenerationMismatch):
         raise _unavailable() from None
+    except Busy:
+        raise _busy() from None
     if result != "ok":
         raise ApiError(
             401,
@@ -135,14 +147,15 @@ def password_session(request: Request, response: Response, body: PasswordSignIn)
     status_code=202,
     summary="Email a password reset link, if the email may sign in",
 )
-def forgot_password(request: Request, body: PasswordForgot) -> PasswordLinkRequested:
+async def forgot_password(request: Request, body: PasswordForgot) -> PasswordLinkRequested:
     _from_the_app(request)
     _limit(request, "links", LINKS_PER_IP, LINK_WINDOW)
     started = time.monotonic()
     try:
-        _send_reset(request, body.email.lower())
+        await asyncio.to_thread(_send_reset, request, body.email.lower())
     finally:
-        time.sleep(max(0.0, FORGOT_TAKES_S - (time.monotonic() - started)))
+        # the wait holds no worker thread, so many of these don't block the other endpoints
+        await asyncio.sleep(max(0.0, FORGOT_TAKES_S - (time.monotonic() - started)))
     return PasswordLinkRequested()
 
 
@@ -188,6 +201,8 @@ def set_password(request: Request, response: Response, body: PasswordSet) -> Ses
         used = accounts.use_link(body.token, body.password)
     except (BlobUnavailable, GenerationMismatch):
         raise _unavailable() from None
+    except Busy:
+        raise _busy() from None
     if used is None:
         raise _link_expired()
     email, ended = used

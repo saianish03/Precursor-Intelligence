@@ -75,6 +75,9 @@ before the app could be built: where it is served, how users sign in, and where 
        and the app asks for sign-in again in a tab that wasn't signed in (a marker in `sessionStorage`). Google's
        automatic sign-in is off, so a closed browser means signing in again with either method. The browser's own
        password manager saves and fills the login.
+     - Switched on by `PI_API_PASSWORD_SIGNIN` (off by default) once the app has the password screens, so a deploy
+       of the backend alone changes nothing. At most 4 hashes run at once per instance (32 MiB each), and a burst
+       beyond that is a 503, not a queue that could exhaust memory.
      - Not taken: Google Identity Platform (a second sign-in SDK and service to run for a few dozen accounts); "keep
        me signed in" (the requirement is a sign-in after closing).
 4. **The contract comes first.** `frontend/src/api/openapi.yaml` proposes the read endpoints the app needs and the

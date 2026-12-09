@@ -83,6 +83,7 @@ def test_the_first_approval_of_a_gmail_address_says_sign_in_with_google(api):
 
 
 def test_any_other_address_gets_a_link_to_set_its_password_on_the_site_it_asked_from(api):
+    api.app.state.password_signin = True
     campus = TestClient(api.app, base_url="https://precursor-api-852874974077.us-central1.run.app")
     r = campus.post("/api/v1/access-requests", json={"email": "Sam@Insurer.com", "company": "Acme"})
     assert r.status_code == 202

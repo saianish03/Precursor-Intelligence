@@ -97,9 +97,10 @@ def _approve(request: Request, request_id: str, by: str) -> ApprovedAccessReques
 
 
 def _welcome(request: Request, email: str, request_id: str, site: str) -> bool | None:
-    """A Gmail address signs in with Google; any other gets a link to set its password (24 hours). With no link
+    """A Gmail address signs in with Google; with password sign-in on (``PI_API_PASSWORD_SIGNIN``), any other gets a
+    link to set its password (24 hours), and with it off, the Google email too. With no link
     (the bucket couldn't be reached), no email: they can still use "Forgot password?"."""
-    if is_gmail(email):
+    if is_gmail(email) or not request.app.state.password_signin:
         return send_welcome(request.app, email, request_id, site)
     accounts: Accounts = request.app.state.passwords
     try:
@@ -110,7 +111,7 @@ def _welcome(request: Request, email: str, request_id: str, site: str) -> bool |
         )
         return False
     if token is None:
-        return None  # a link went out under a minute ago
+        return None  # a link went out in the last 15 minutes, or 5 today
     return send_welcome(request.app, email, request_id, site, password_link(site, token))
 
 

@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
@@ -56,6 +57,7 @@ class Api:
                 oauth_client_id="client",
                 email_allowlist="ana@example.com",
                 frontend_dist=tmp_path / "no-dist",
+                password_signin=True,
             ),
             verifier=lambda token: {"email": token, "email_verified": True},
             account_blobs=lambda: self.blobs,
@@ -297,7 +299,9 @@ def test_forgot_always_takes_as_long(api, monkeypatch):
     for email in ("nobody@insurer.com", SAM):
         started = time.monotonic()
         assert api.forgot(email, api.browser(ip=email)).status_code == 202
-        assert time.monotonic() - started >= 0.3
+        assert (
+            time.monotonic() - started >= 0.25
+        )  # a coarse clock (Windows) can wake a little early
 
 
 def test_the_limit_counts_the_address_google_appends_not_the_callers(api):
@@ -314,6 +318,42 @@ def test_the_limit_counts_the_address_google_appends_not_the_callers(api):
         headers={**FROM_APP, "X-Forwarded-For": "10.9.9.9, 198.51.100.9"},
     )
     assert error(r) == (429, "too_many_requests")
+
+
+def test_a_burst_beyond_the_hashing_slots_is_a_503_not_a_queue(api, monkeypatch):
+    # each hash takes 32 MiB, so only HASHES_AT_ONCE run together; here every slot stays taken
+    monkeypatch.setattr(passwords, "_hashing", threading.BoundedSemaphore(1))
+    monkeypatch.setattr(passwords, "HASH_WAIT_S", 0.01)
+    passwords._hashing.acquire()
+    assert error(api.sign_in(GOOD)) == (503, "sign_in_busy")
+
+
+def test_off_by_default_nothing_changes(tmp_path):
+    # PI_API_PASSWORD_SIGNIN unset: no password paths, and a non-Gmail approval gets the Google email as before
+    app = create_app(
+        ApiSettings(
+            oauth_client_id="c", email_allowlist="ana@example.com", frontend_dist=tmp_path / "x"
+        ),
+        verifier=lambda token: {"email": token, "email_verified": True},
+        account_blobs=FakeBlobs,
+        password_blobs=FakeBlobs,
+    )
+    client = TestClient(app, base_url="https://testserver")
+    for path in ("/api/v1/session/password", "/api/v1/password/forgot", "/api/v1/password/set"):
+        assert client.post(path, json={}, headers=FROM_APP).status_code == 404, path
+    app.state.mail_account, app.state.smtp = INBOX, FakeSMTP
+    FakeSMTP.sent = []
+    r = client.post("/api/v1/access-requests", json={"email": SAM, "company": "Acme"})
+    assert r.status_code == 202
+    blobs = app.state.account_blobs
+    (name,) = [n for n in blobs.objects if n.startswith("access_requests/")]
+    rid = name.removeprefix("access_requests/").removesuffix(".json")
+    approve = f"/api/v1/admin/access-requests/{rid}/approve"
+    assert (
+        client.post(approve, headers={"Authorization": "Bearer ana@example.com"}).status_code == 200
+    )
+    body = FakeSMTP.sent[0].messages[0].get_content()
+    assert f"with this Google account ({SAM})" in body and "#set=" not in body
 
 
 def test_a_password_needs_the_email_to_still_have_access(api):

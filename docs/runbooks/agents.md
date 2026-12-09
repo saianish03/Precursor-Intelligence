@@ -368,6 +368,10 @@ Each instance keeps a session it has read for 30 s, so a change below reaches ev
 
 ## 10. Password sign-in
 
+**Off until the app has its screens:** the API serves password sign-in only with `PI_API_PASSWORD_SIGNIN=true`, set
+on the Cloud Run service with the frontend's PR. While it's off, the password paths are 404s and every approval gets
+the sign-in-with-Google email, so a deploy of `dev` before then changes nothing for users.
+
 Anyone who may sign in (the allowlist or an approval, section 8) can also have a password (ADR 0001 decision 3 as
 amended 2026-12-08). The accounts are `accounts/<sha256 of the email>.json` in `gs://precursor-intel-mlops-accounts`
 (`backend/app/passwords.py`): an scrypt hash, never the password, and the newest link's hash. Only `sa-api` reads that
