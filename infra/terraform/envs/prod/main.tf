@@ -679,16 +679,55 @@ resource "google_secret_manager_secret_iam_member" "api_reads_allowlist" {
   member    = "serviceAccount:${google_service_account.api.email}"
 }
 
-# The "you're approved" email (backend/app/welcome.py) goes out from the Gmail account the VM's alerts send with, so the
-# API reads those two VM secrets too (PI_API_MAIL_USER, PI_API_MAIL_PASSWORD), and nothing new is filled by hand.
-locals {
-  api_mail_secrets = { PI_API_MAIL_USER = "alert-smtp-user", PI_API_MAIL_PASSWORD = "smtp-password" }
+# The app's emails (backend/app/welcome.py: approvals, set and reset links), by var.api_mail_provider:
+# - "gmail": from the Gmail account the VM's alerts send with (the two VM secrets alert-smtp-user and smtp-password);
+# - "resend": through Resend's SMTP from no-reply@precursor.site, the domain the emails link to (a Gmail sender linking
+#   to precursor.site is what Microsoft 365 quarantined), with the Resend API key in api-mail-key and replies to the
+#   alert inbox. Its DNS records (DKIM, and SPF and MX on send.) are at IONOS (gcp-bootstrap.md).
+resource "google_secret_manager_secret" "api_mail_key" {
+  secret_id = "api-mail-key" # the Resend API key: sending access, precursor.site only; its value is added by hand
+  labels    = { app = "precursor", consumer = "precursor-api" }
+
+  replication {
+    user_managed {
+      replicas {
+        location = var.region
+      }
+    }
+  }
+
+  # With api_mail_provider = "resend", no new instance of the service can start without it.
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
-resource "google_secret_manager_secret_iam_member" "api_reads_mail" {
-  for_each = toset(values(local.api_mail_secrets))
+locals {
+  api_mail_resend = var.api_mail_provider == "resend"
+  api_mail_env = local.api_mail_resend ? {
+    PI_API_MAIL_HOST = "smtp.resend.com"
+    PI_API_MAIL_USER = "resend"
+    PI_API_MAIL_FROM = "no-reply@precursor.site"
+  } : {}
+  # env name -> secret id
+  api_mail_secrets = local.api_mail_resend ? {
+    PI_API_MAIL_PASSWORD = google_secret_manager_secret.api_mail_key.secret_id
+    PI_API_MAIL_REPLY_TO = google_secret_manager_secret.vm["alert-smtp-user"].secret_id
+    } : {
+    PI_API_MAIL_USER     = google_secret_manager_secret.vm["alert-smtp-user"].secret_id
+    PI_API_MAIL_PASSWORD = google_secret_manager_secret.vm["smtp-password"].secret_id
+  }
+}
 
-  secret_id = google_secret_manager_secret.vm[each.key].secret_id
+# Granted for both providers, so switching is only the variable (and the key's version, added before the switch).
+resource "google_secret_manager_secret_iam_member" "api_reads_mail" {
+  for_each = {
+    alert-smtp-user = google_secret_manager_secret.vm["alert-smtp-user"].secret_id
+    smtp-password   = google_secret_manager_secret.vm["smtp-password"].secret_id
+    api-mail-key    = google_secret_manager_secret.api_mail_key.secret_id
+  }
+
+  secret_id = each.value
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${google_service_account.api.email}"
 }
@@ -794,10 +833,17 @@ resource "google_cloud_run_v2_service" "api" {
           name = env.key
           value_source {
             secret_key_ref {
-              secret  = google_secret_manager_secret.vm[env.value].secret_id
+              secret  = env.value
               version = "latest"
             }
           }
+        }
+      }
+      dynamic "env" {
+        for_each = local.api_mail_env
+        content {
+          name  = env.key
+          value = env.value
         }
       }
 

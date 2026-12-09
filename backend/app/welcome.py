@@ -24,8 +24,6 @@ from email.message import EmailMessage
 
 from fastapi import FastAPI, Request
 
-SMTP_HOST = "smtp.gmail.com"
-SMTP_PORT = 587
 TIMEOUT = 15  # seconds; the approver waits on it
 SITE = "https://precursor.site"
 # the hosts Cloud Run serves the app on (infra/terraform/envs/prod/main.tf; docs/DEPLOYMENT.md)
@@ -130,12 +128,19 @@ def send(app: FastAPI, build: Callable[[str], EmailMessage], what: str, ref: str
     if account is None:
         log.info("%s email off (no PI_API_MAIL_USER and PI_API_MAIL_PASSWORD): %s", what, ref)
         return None
-    sender, password = account
+    login, password = account
+    # From the app's own domain where it has one (Resend), so the sender and the links agree: a Gmail sender linking to
+    # precursor.site is what Microsoft 365 quarantined. Replies go to the team's inbox, since nobody reads no-reply@.
+    sender = app.state.mail_from or login
+    host, port = app.state.mail_server
+    message = build(sender)
+    if app.state.mail_reply_to:
+        message["Reply-To"] = app.state.mail_reply_to
     try:
-        with app.state.smtp(SMTP_HOST, SMTP_PORT, timeout=TIMEOUT) as smtp:
+        with app.state.smtp(host, port, timeout=TIMEOUT) as smtp:
             smtp.starttls(context=ssl.create_default_context())
-            smtp.login(sender, password)
-            smtp.send_message(build(sender))
+            smtp.login(login, password)
+            smtp.send_message(message)
     except (smtplib.SMTPException, OSError) as e:
         log.warning("the %s email for %s wasn't sent: %s", what, ref, type(e).__name__)
         return False

@@ -131,6 +131,9 @@ def create_app(
     app.state.allowed_emails = settings.allowed_emails
     # the "you're approved" email (welcome.py); tests swap in a fake SMTP class
     app.state.mail_account = settings.mail_account
+    app.state.mail_server = (settings.mail_host, settings.mail_port)
+    app.state.mail_from = settings.mail_from
+    app.state.mail_reply_to = settings.mail_reply_to
     app.state.smtp = smtplib.SMTP
     install_runtime(app, runtime_factory)
     install_evidence(app, evidence if evidence is not None else evidence_factory(settings.env))
