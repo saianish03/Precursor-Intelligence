@@ -173,3 +173,44 @@ def test_the_mail_settings():
         oauth_client_id="c", email_allowlist="a@b.c", mail_user="x@y.z", mail_password="secretpw"
     )
     assert "secretpw" not in repr(settings)
+
+
+def test_from_the_apps_own_domain_through_resend_with_replies_to_the_team(api):
+    # infra/terraform/envs/prod/main.tf with api_mail_provider = "resend": the sender matches the links' domain
+    settings = ApiSettings(
+        oauth_client_id="c",
+        email_allowlist="a@b.c",
+        mail_user="resend",
+        mail_password="re_key",
+        mail_host="smtp.resend.com",
+        mail_from="no-reply@precursor.site",
+        mail_reply_to="team@example.com",
+    )
+    assert settings.mail_account == (
+        "resend",
+        "re_key",
+    )  # a login with no @ is fine when From has one
+    api.app.state.mail_account = settings.mail_account
+    api.app.state.mail_server = (settings.mail_host, settings.mail_port)
+    api.app.state.mail_from = settings.mail_from
+    api.app.state.mail_reply_to = settings.mail_reply_to
+    assert api.approve(api.ask("sam@gmail.com")).json()["welcome_sent"] is True
+    (smtp,) = FakeSMTP.sent
+    assert (smtp.host, smtp.port, smtp.tls, smtp.login_as) == (
+        "smtp.resend.com",
+        587,
+        True,
+        ("resend", "re_key"),
+    )
+    (msg,) = smtp.messages
+    assert msg["From"] == "Precursor Intelligence <no-reply@precursor.site>"
+    assert msg["Reply-To"] == "team@example.com"
+    assert "https://precursor.site" in msg.get_content()
+
+
+def test_no_from_address_means_no_mail():
+    # Resend's login has no @: without PI_API_MAIL_FROM there'd be no valid sender
+    settings = ApiSettings(
+        oauth_client_id="c", email_allowlist="a@b.c", mail_user="resend", mail_password="k"
+    )
+    assert settings.mail_account is None

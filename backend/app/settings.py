@@ -16,6 +16,10 @@
 - ``PI_API_MAIL_USER`` and ``PI_API_MAIL_PASSWORD``: the project Gmail inbox's address and app password, for the
   "you're approved" email (``welcome.py``). In prod they come from Secret Manager, the same two secrets the VM's
   alerts send with (``alert-smtp-user``, ``smtp-password``). Optional: without both the app starts and sends no email.
+- ``PI_API_MAIL_HOST``, ``PI_API_MAIL_PORT``, ``PI_API_MAIL_FROM`` and ``PI_API_MAIL_REPLY_TO``: where the emails go out
+  and who they say they're from. By default Gmail's SMTP, from ``PI_API_MAIL_USER``. In prod, with
+  ``api_mail_provider = "resend"`` (infra/terraform/envs/prod/main.tf), Resend's SMTP (user ``resend``, an API key as the
+  password) from ``no-reply@precursor.site``, the domain the emails link to, with replies to the team's inbox.
 - ``PI_API_ACCOUNTS_BUCKET``: the bucket of password accounts (``passwords.py``; ``module.accounts_bucket`` in
   infra/terraform/envs/prod/main.tf). Required on Cloud Run; unset elsewhere, the accounts live in memory and go with
   the process.
@@ -47,6 +51,10 @@ class ApiSettings(BaseSettings):
     env: str = "dev"
     mail_user: str | None = None
     mail_password: SecretStr | None = None
+    mail_host: str = "smtp.gmail.com"
+    mail_port: int = 587  # STARTTLS
+    mail_from: str | None = None
+    mail_reply_to: str | None = None
     accounts_bucket: str | None = None
     password_signin: bool = False
 
@@ -85,15 +93,16 @@ class ApiSettings(BaseSettings):
 
     @property
     def mail_account(self) -> tuple[str, str] | None:
-        """``(address, app password)``, or None unless both are set. Google shows an app password in groups of four;
-        the spaces aren't part of it."""
+        """``(login, password)``, or None unless both are set and the emails have a From address (``mail_from``, else
+        the login, as Gmail's is). Google shows an app password in groups of four; the spaces aren't part of it."""
         address = (self.mail_user or "").strip()
         password = (
             self.mail_password.get_secret_value().replace(" ", "").strip()
             if self.mail_password
             else ""
         )
-        return (address, password) if "@" in address and password else None
+        sender = (self.mail_from or address).strip()
+        return (address, password) if address and password and "@" in sender else None
 
 
 def _emails(raw: str) -> frozenset[str]:

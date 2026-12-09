@@ -71,6 +71,17 @@ variable "api_oauth_client_id" {
   }
 }
 
+variable "api_mail_provider" {
+  description = "How the API sends its emails: \"gmail\" (the alert Gmail account) or \"resend\" (no-reply@precursor.site through Resend; the api-mail-key secret needs a version first, or new revisions can't start)."
+  type        = string
+  default     = "gmail"
+
+  validation {
+    condition     = contains(["gmail", "resend"], var.api_mail_provider)
+    error_message = "gmail or resend."
+  }
+}
+
 variable "api_domains" {
   description = "The names that reach precursor-api besides its run.app URLs (google_cloud_run_domain_mapping.api). Each is also a JavaScript origin on the OAuth client, added by hand (gcp-bootstrap.md)."
   type        = list(string)

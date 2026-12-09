@@ -285,3 +285,26 @@ an e2-standard-4 on 2026-11-20 (spec §14 #26); the machine type is a Terraform 
 A stopped VM costs only its disks, about $4 a month; running, the VM costs about $0.19 an hour (`infra/README.md`,
 "Cost of the VM"). Delete throwaway resources when done (`gcloud compute instances delete`).
 The budget sends alerts but never stops spending.
+
+## The app's email from precursor.site (Resend)
+
+The API's emails (approvals, set and reset links) go out through Gmail until `api_mail_provider` is `"resend"`
+(`infra/terraform/envs/prod/main.tf`). With Resend they come from `no-reply@precursor.site`, the domain their links go
+to, which Microsoft 365 trusts far more than a Gmail sender linking elsewhere. Replies go to the alert inbox. Once:
+
+1. **Resend** (resend.com): sign up, **Domains → Add domain → `precursor.site`**.
+2. **IONOS** (DNS for `precursor.site`): add every record Resend's Records tab shows, copied exactly (a DKIM TXT, and an
+   MX and an SPF TXT on `send.`). They don't touch the root's IONOS MX and SPF. Then **Verify** in Resend (usually
+   minutes, up to 72 hours).
+3. **Resend → API Keys → Create**: permission **Sending access**, domain **precursor.site**. It's shown once.
+4. **The key into the secret** (on a laptop): `printf '%s' '<key>' | gcloud secrets versions add api-mail-key
+   --data-file=- --project precursor-intel-mlops`.
+5. **Switch:** first check the key has a version (this must print one):
+   `gcloud secrets versions list api-mail-key --filter=state=ENABLED --format="value(name)" --project precursor-intel-mlops`.
+   Then a PR setting `api_mail_provider = "resend"`; its apply makes a new revision that sends from Resend.
+   If it ran before the key had a version, the new revision never starts (the old one keeps serving, on Gmail), the
+   apply fails, and so does every deploy until it's fixed; a later plan shows no diff. Fix: add the version (step 4),
+   then run `deploy-api.yml` again on the running sha.
+6. **Later:** tighten `_dmarc.precursor.site` at IONOS from `p=none` to `p=quarantine` once Resend's mail passes.
+
+Free plan: 100 emails a day, 3,000 a month.
