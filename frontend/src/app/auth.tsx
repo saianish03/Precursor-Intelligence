@@ -6,14 +6,21 @@ import { usePublicSummary, useStatus } from "@/api/queries"
 import { useDocumentTitle } from "@/components/ui"
 import { Landing } from "@/features/landing/Landing"
 import { cn, fmtDate, fmtInt, fmtMonth } from "@/lib/format"
+import { ForgotPassword, PasswordSignIn, SetPassword } from "./passwords"
+import { cardText, cardTitle, field, fieldLabel, lineButton } from "./signInStyles"
 import { LogoMark } from "./Wordmark"
 
 /*
  * Google sign-in (docs/adr/0001-ui-hosting-and-auth.md, decision 3): Google Identity Services gives an ID token, which
  * the app trades once for a server session (POST /api/v1/session). The session is an HttpOnly cookie the page can't
- * read, so it survives a reload and lasts the session's 12 hours, not the token's hour. On load the app asks who is
- * signed in (GET /api/v1/session); a 401 from any call means the session has ended and shows sign-in again; a 403
- * means the account isn't on the allowlist. Sign-out ends the session (DELETE). Fixture mode skips sign-in.
+ * read, so it survives a reload, not the browser closing (it has no Max-Age), and lasts at most 12 hours. On load the
+ * app asks who is signed in (GET /api/v1/session); a 401 from any call means the session has ended and shows sign-in
+ * again; a 403 means the account isn't on the allowlist. Sign-out ends the session (DELETE). Fixture mode skips sign-in.
+ *
+ * Email + password (passwords.tsx) signs in to the same session, when the API serves it (GET /api/v1/session/options).
+ * Closing the browser signs out (ADR 0001 as amended 2026-12-08): the cookie has no Max-Age, so the browser drops it,
+ * and Google's automatic sign-in is off, so it doesn't sign the user straight back in. New tabs share the session.
+ * The browser's password manager makes signing in again one click.
  */
 type GoogleId = {
   initialize(o: { client_id: string; callback: (r: { credential: string }) => void; auto_select?: boolean }): void
@@ -29,6 +36,14 @@ declare global {
 
 const FIXTURES = import.meta.env.VITE_FIXTURES === "true"
 const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined
+
+/** An emailed link's token (#set=<token>), taken out of the address at once so it isn't kept in history. */
+function takeSetToken(): string | null {
+  const hash = globalThis.location?.hash ?? ""
+  if (!hash.startsWith("#set=")) return null
+  history.replaceState(null, "", location.pathname + location.search)
+  return decodeURIComponent(hash.slice("#set=".length)) || null
+}
 
 type Session = { email: string | null; fixtures: boolean; signOut: () => void }
 const SessionContext = createContext<Session>({ email: null, fixtures: FIXTURES, signOut: () => {} })
@@ -60,7 +75,14 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [gate, setGate] = useState<Gate>({ state: "checking" })
   const [retrying, setRetrying] = useState(false)
   const credential = useRef<string | null>(null) // the last Google ID token, for "Try again" while it's valid
+  const [setToken, setSetToken] = useState(takeSetToken)
+  const [forgot, setForgot] = useState(false) // open sign-in at "Forgot password?" (an expired link's way on)
   const queryClient = useQueryClient()
+  const signedIn = useCallback((email: string) => {
+    setSetToken(null)
+    setGate({ state: "in", email })
+  }, [])
+  const refused = useCallback((problem: ApiError) => setGate({ state: "out", problem }), [])
   const signedOut = useCallback(() => {
     setGate({ state: "out" })
     queryClient.clear()
@@ -71,6 +93,15 @@ export function AuthGate({ children }: { children: ReactNode }) {
     signedOut()
   }, [signedOut])
   useEffect(() => setUnauthorized(signedOut), [signedOut])
+  useEffect(() => {
+    // a link pasted into a tab that already has the app open changes only the address, without a new page load
+    const onHash = () => {
+      const token = takeSetToken()
+      if (token) setSetToken(token)
+    }
+    window.addEventListener("hashchange", onHash)
+    return () => window.removeEventListener("hashchange", onHash)
+  }, [])
   useEffect(() => {
     if (!FIXTURES) void checkSession().then(setGate)
   }, [])
@@ -84,9 +115,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
       return
     }
     const { data, error, response } = answer
-    if (data) setGate({ state: "in", email: data.email })
+    if (data) signedIn(data.email)
     else setGate({ state: "out", problem: new ApiError(response.status, error, `Sign-in failed (${response.status}).`) })
-  }, [])
+  }, [signedIn])
 
   if (FIXTURES) {
     return (
@@ -106,7 +137,21 @@ export function AuthGate({ children }: { children: ReactNode }) {
       }
       return <Unavailable problem={problem} onRetry={retry} busy={retrying} />
     }
-    return <SignIn onToken={onToken} />
+    if (setToken)
+      return (
+        <SignInLayout onBack={() => setSetToken(null)}>
+          <SetPassword
+            token={setToken}
+            onSignedIn={signedIn}
+            onRefused={refused}
+            onForgot={() => {
+              setSetToken(null)
+              setForgot(true)
+            }}
+          />
+        </SignInLayout>
+      )
+    return <SignIn key={String(forgot)} onToken={onToken} onSignedIn={signedIn} onRefused={refused} startAtForgot={forgot} />
   }
   return (
     <SessionContext.Provider value={{ email: gate.email, fixtures: false, signOut }}>
@@ -171,13 +216,29 @@ function AllowlistCheck({ children, signOut }: { children: ReactNode; signOut: (
  * state here, not a route: the router isn't loaded before sign-in. Google's script loads with the landing (so One Tap
  * can offer a returning account), and its button is drawn into the screen each time the screen opens.
  */
-function SignIn({ onToken }: { onToken: (token: string) => void }) {
-  const [open, setOpen] = useState(false)
+type SignInProps = {
+  onToken: (token: string) => void
+  onSignedIn: (email: string) => void
+  onRefused: (problem: ApiError) => void
+  startAtForgot: boolean
+}
+
+function SignIn({ onToken, onSignedIn, onRefused, startAtForgot }: SignInProps) {
+  const [open, setOpen] = useState(startAtForgot)
   // the opening animation plays once: not again on coming back from the sign-in screen
-  const [opened, setOpened] = useState(false)
+  const [opened, setOpened] = useState(startAtForgot)
+  const [forgot, setForgot] = useState<string | null>(startAtForgot ? "" : null) // the email to reset, while open
+  const [password, setPassword] = useState(false) // whether the API serves password sign-in
   const [google, setGoogle] = useState<GoogleId | null>(null)
   const [failed, setFailed] = useState(!CLIENT_ID)
   const button = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    // a failure leaves Google sign-in only: no form for a sign-in the API might not serve
+    void api
+      .GET("/api/v1/session/options")
+      .then(({ data }) => setPassword(data?.password === true))
+      .catch(() => {})
+  }, [])
   useEffect(() => {
     if (!CLIENT_ID) return
     const script = document.createElement("script")
@@ -186,7 +247,8 @@ function SignIn({ onToken }: { onToken: (token: string) => void }) {
     script.onload = () => {
       const id = window.google?.accounts.id
       if (!id) return setFailed(true)
-      id.initialize({ client_id: CLIENT_ID, callback: (r) => onToken(r.credential), auto_select: true })
+      // no automatic sign-in: a closed browser means signing in again, with one click on an offered account
+      id.initialize({ client_id: CLIENT_ID, callback: (r) => onToken(r.credential), auto_select: false })
       id.prompt()
       setGoogle(id)
     }
@@ -195,16 +257,17 @@ function SignIn({ onToken }: { onToken: (token: string) => void }) {
     return () => script.remove()
   }, [onToken])
   useEffect(() => {
-    if (open && google && button.current)
+    if (open && forgot === null && google && button.current)
       google.renderButton(button.current, {
         theme: "outline",
         size: "large",
         text: "continue_with",
         shape: "rectangular",
-        width: 320,
+        // the column's width, not a fixed 320 px iframe that widens the card on phones; Google's minimum is 200
+        width: Math.max(200, Math.min(320, button.current.clientWidth)),
       })
-  }, [open, google])
-  useDocumentTitle(open ? "Sign in" : undefined) // the browser tab names the screen (WCAG 2.4.2)
+  }, [open, forgot, google])
+  useDocumentTitle(open ? (forgot === null ? "Sign in" : "Reset your password") : undefined) // WCAG 2.4.2
   if (!open)
     return (
       <Landing
@@ -216,11 +279,23 @@ function SignIn({ onToken }: { onToken: (token: string) => void }) {
         }}
       />
     )
+  if (forgot !== null)
+    return (
+      <SignInLayout onBack={() => setForgot(null)}>
+        <ForgotPassword email={forgot} onBack={() => setForgot(null)} />
+      </SignInLayout>
+    )
   return (
     <SignInLayout onBack={() => setOpen(false)}>
       <h1 className={cardTitle}>Sign in to Precursor</h1>
       <p className={cardText}>Access is limited to approved insurer accounts.</p>
-      <div ref={button} className={failed ? undefined : "mt-6 min-h-11"} />
+      {password && (
+        <>
+          <PasswordSignIn onSignedIn={onSignedIn} onRefused={onRefused} onForgot={setForgot} />
+          <p className={divider}>or</p>
+        </>
+      )}
+      <div ref={button} className={failed ? undefined : password ? "min-h-11" : "mt-6 min-h-11"} />
       {failed && (
         <p role="alert" className="mt-3 text-sm text-accent-coral">
           Google sign-in couldn't load{CLIENT_ID ? "" : " (no client ID is configured for this build)"}. Reload the page
@@ -234,6 +309,9 @@ function SignIn({ onToken }: { onToken: (token: string) => void }) {
     </SignInLayout>
   )
 }
+
+const divider =
+  "my-5 flex items-center gap-3 text-sm text-on-navy/70 before:h-px before:flex-1 before:bg-accent-teal/20 after:h-px after:flex-1 after:bg-accent-teal/20"
 
 type Sent = { state: "idle" } | { state: "sending" } | { state: "sent" } | { state: "failed"; message: string }
 
@@ -293,14 +371,6 @@ function RequestAccess() {
   )
 }
 
-const cardTitle = "text-[1.75rem] leading-tight font-bold tracking-[-0.02em] text-on-navy"
-const cardText = "mt-1.5 text-[0.9375rem] text-on-navy/70"
-const lineButton =
-  "w-full rounded-[7px] border border-on-navy/30 px-4 py-2.5 font-semibold text-on-navy hover:border-on-navy/60"
-const fieldLabel = "mt-3 grid gap-1.5 text-[0.8125rem] font-semibold text-on-navy"
-const field =
-  "rounded-[7px] border border-accent-teal/22 bg-night/70 px-3 py-2.5 text-[0.9375rem] font-normal text-on-navy placeholder:text-on-navy/45 focus:border-accent-teal"
-
 /** One of the sign-in screen's three points. */
 function Point({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children: ReactNode }) {
   return (
@@ -327,7 +397,7 @@ function SignInLayout({ children, onBack }: { children: ReactNode; onBack?: () =
   // the screen replaces the page: focus moves to its card, so a screen reader starts there
   useEffect(() => card.current?.focus(), [])
   return (
-    <main className="grid min-h-dvh bg-night text-on-navy lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
+    <main className="grid min-h-dvh grid-cols-[minmax(0,1fr)] bg-night text-on-navy lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
       <div className="flex flex-col px-6 pt-7 pb-7 sm:px-9">
         <p className="flex items-center gap-2.5 text-lg text-on-navy">
           <LogoMark accent />

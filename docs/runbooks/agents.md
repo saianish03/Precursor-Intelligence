@@ -387,8 +387,9 @@ bucket's objects; nothing there expires.
 - **End someone's password access:** take their email off the allowlist or the approvals, as for Google sign-in; the
   password then gets 403. Deleting their `accounts/` object removes the password (they can set one again while they
   still have access).
-- **Signed out after closing the browser or the tab:** by design. The cookie ends with the browser, and a new tab asks
-  for sign-in; the browser's password manager fills it in.
+- **Signed out after closing the browser:** by design. The cookie ends with the browser (new tabs share it while the
+  browser is open), and Google no longer signs anyone back in by itself; the browser's password manager fills the
+  login in.
 
 | Symptom | Cause | Do |
 |---|---|---|

@@ -328,6 +328,12 @@ def test_a_burst_beyond_the_hashing_slots_is_a_503_not_a_queue(api, monkeypatch)
     assert error(api.sign_in(GOOD)) == (503, "sign_in_busy")
 
 
+def test_the_sign_in_screen_can_ask_whether_passwords_are_on(api, tmp_path):
+    r = api.client.get("/api/v1/session/options")
+    assert (r.status_code, r.json()) == (200, {"password": True})
+    assert set(r.json()) == contract_fields("SessionOptions")
+
+
 def test_a_busy_answer_is_never_counted_as_a_wrong_try(api, monkeypatch):
     # Anish's case: five 503s to the right password during a burst must not lock the account
     api.with_password()
@@ -351,6 +357,7 @@ def test_off_by_default_nothing_changes(tmp_path):
         password_blobs=FakeBlobs,
     )
     client = TestClient(app, base_url="https://testserver")
+    assert client.get("/api/v1/session/options").json() == {"password": False}
     for path in ("/api/v1/session/password", "/api/v1/password/forgot", "/api/v1/password/set"):
         assert client.post(path, json={}, headers=FROM_APP).status_code == 404, path
     app.state.mail_account, app.state.smtp = INBOX, FakeSMTP

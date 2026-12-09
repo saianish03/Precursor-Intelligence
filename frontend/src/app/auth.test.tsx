@@ -45,8 +45,20 @@ const noSession = (input: Request) =>
     : null
 const never = () => new Promise<Response>(() => {})
 
+/** Google's script tag, once SignIn's effect has added it (an effect can run just after the landing appears). */
+async function googleScript() {
+  const { waitFor } = await import("@testing-library/react")
+  return waitFor(() => {
+    const script = document.head.querySelector("script")
+    if (!script) throw new Error("no Google script yet")
+    return script
+  })
+}
+const session = (email = "pat@insurer.com") => json(200, { email, expires_at: "2026-12-06T21:00:00Z" })
+
 afterEach(() => {
   cleanup()
+  history.replaceState(null, "", "/")
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
   delete window.google
@@ -121,12 +133,14 @@ describe("sign-in", () => {
     const { act } = await import("@testing-library/react")
     const payload = btoa(JSON.stringify({ email: "someone@example.com" }))
     await act(async () => {
-      document.head.querySelector("script")!.dispatchEvent(new Event("load"))
+      (await googleScript()).dispatchEvent(new Event("load"))
     })
     expect(renderButton).not.toHaveBeenCalled()
     // Google's own button, drawn on the sign-in screen when it opens
     await act(async () => signIn.click())
     expect(renderButton).toHaveBeenCalledTimes(1)
+    // sized to its column (none in jsdom): never a fixed 320 px that overflows a phone, never under Google's 200
+    expect(renderButton.mock.calls[0]![1]).toMatchObject({ width: 200 })
     expect(screen.queryByRole("alert")).not.toBeInTheDocument()
     await act(async () => signedIn({ credential: `h.${payload}.s` }))
     expect(await screen.findByRole("heading", { name: "This account doesn't have access" })).toBeInTheDocument()
@@ -157,7 +171,7 @@ describe("sign-in", () => {
     const payload = btoa(JSON.stringify({ email: "someone@example.com" }))
     // One Tap signs a returning account in from the landing, without opening the screen
     await act(async () => {
-      document.head.querySelector("script")!.dispatchEvent(new Event("load"))
+      (await googleScript()).dispatchEvent(new Event("load"))
       signedIn({ credential: `h.${payload}.s` })
     })
     expect(await screen.findByRole("heading", { name: "Sign-in can't be checked right now" })).toBeInTheDocument()
@@ -251,5 +265,163 @@ describe("sign-in", () => {
     expect(window.google.accounts.id.disableAutoSelect).toHaveBeenCalled()
     expect(await screen.findByRole("button", { name: "Sign in" })).toBeInTheDocument()
     expect(screen.queryByText("the app")).not.toBeInTheDocument()
+  })
+})
+
+describe("password sign-in", () => {
+  /** An API with password sign-in on: answers by path, never otherwise (so the landing's other calls just wait). */
+  function passwordApi(routes: Record<string, (r: Request) => Response | Promise<Response>>) {
+    return vi.fn(async (input: Request) => {
+      const path = new URL(input.url).pathname
+      if (path === "/api/v1/session/options") return json(200, { password: true })
+      const route = routes[`${input.method} ${path}`]
+      if (route) return route(input)
+      return noSession(input) ?? never()
+    })
+  }
+  async function openSignIn(screen: Awaited<ReturnType<typeof renderGate>>) {
+    const { default: userEvent } = await import("@testing-library/user-event")
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole("button", { name: "Sign in" }))
+    return user
+  }
+
+  it("signs a new tab straight in while the browser's session lasts", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: Request) => (input.url.endsWith("/api/v1/session") ? session() : never())))
+    const screen = await renderGate({})
+    expect(await screen.findByText("signed in as pat@insurer.com")).toBeInTheDocument()
+  })
+
+  it("shows no password form when the API doesn't serve it", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: Request) =>
+        input.url.endsWith("/api/v1/session/options") ? json(200, { password: false }) : (noSession(input) ?? never()),
+      ),
+    )
+    const screen = await renderGate({})
+    await openSignIn(screen)
+    expect(screen.queryByLabelText("Password")).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Forgot password?" })).not.toBeInTheDocument()
+  })
+
+  it("signs in with a password the browser can save, marks the tab, and says why a password was refused", async () => {
+    const answers = [problem(401, "wrong_password", "That email and password don't match."), session()]
+    const fetch = passwordApi({ "POST /api/v1/session/password": () => answers.shift()! })
+    vi.stubGlobal("fetch", fetch)
+    const screen = await renderGate({})
+    const user = await openSignIn(screen)
+    const email = await screen.findByRole("textbox", { name: "Email" })
+    const password = screen.getByLabelText("Password")
+    expect(email).toHaveAttribute("autocomplete", "username")
+    expect(password).toHaveAttribute("autocomplete", "current-password")
+    await user.type(email, "pat@insurer.com")
+    await user.type(password, "Wrong-pass1")
+    await user.click(screen.getByRole("button", { name: "Sign in" }))
+    expect(await screen.findByText("That email and password don't match.")).toHaveAttribute("role", "alert")
+    await user.clear(password)
+    await user.type(password, "Harbour-light7")
+    await user.click(screen.getByRole("button", { name: "Sign in" }))
+    expect(await screen.findByText("signed in as pat@insurer.com")).toBeInTheDocument()
+    const sent = fetch.mock.calls.map(([r]) => r).filter((r) => r.url.endsWith("/session/password"))
+    expect(await sent[1]!.json()).toEqual({ email: "pat@insurer.com", password: "Harbour-light7" })
+  })
+
+  it("sends a reset link from Forgot password, with the email already typed", async () => {
+    const fetch = passwordApi({ "POST /api/v1/password/forgot": () => json(202, { requested: true }) })
+    vi.stubGlobal("fetch", fetch)
+    const screen = await renderGate({})
+    const user = await openSignIn(screen)
+    await user.type(await screen.findByRole("textbox", { name: "Email" }), "pat@insurer.com")
+    await user.click(screen.getByRole("button", { name: "Forgot password?" }))
+    expect(screen.getByRole("heading", { name: "Reset your password" })).toBeInTheDocument()
+    expect(screen.getByRole("textbox", { name: "Email" })).toHaveValue("pat@insurer.com")
+    await user.click(screen.getByRole("button", { name: "Send the link" }))
+    expect(await screen.findByRole("status")).toHaveTextContent("works once, for 1 hour")
+    const sent = fetch.mock.calls.map(([r]) => r).find((r) => r.url.endsWith("/password/forgot"))
+    expect(await sent!.json()).toEqual({ email: "pat@insurer.com" })
+    await user.click(screen.getByRole("button", { name: "Back to sign in" }))
+    expect(screen.getByRole("heading", { name: "Sign in to Precursor" })).toBeInTheDocument()
+  })
+
+  it("opens an emailed link: takes the token out of the address, checks the rule, sets the password and signs in", async () => {
+    history.replaceState(null, "", "/#set=key.secret")
+    const fetch = passwordApi({ "POST /api/v1/password/set": () => session("sam@insurer.com") })
+    vi.stubGlobal("fetch", fetch)
+    const screen = await renderGate({})
+    expect(await screen.findByRole("heading", { name: "Choose your password" })).toBeInTheDocument()
+    expect(location.hash).toBe("") // not left in the address bar or history
+    expect(screen.getByLabelText("New password")).toHaveAttribute("autocomplete", "new-password")
+    const { default: userEvent } = await import("@testing-library/user-event")
+    const user = userEvent.setup()
+    await user.type(screen.getByRole("textbox", { name: "Email" }), "sam@insurer.com")
+    await user.type(screen.getByLabelText("New password"), "password")
+    await user.click(screen.getByRole("button", { name: "Set password and sign in" }))
+    expect(screen.getByRole("alert")).toHaveTextContent("Use at least 3 of")
+    expect(fetch.mock.calls.some(([r]) => r.url.endsWith("/password/set"))).toBe(false) // refused before sending
+    await user.clear(screen.getByLabelText("New password"))
+    await user.type(screen.getByLabelText("New password"), "Harbour-light7")
+    await user.click(screen.getByRole("button", { name: "Set password and sign in" }))
+    expect(await screen.findByText("signed in as sam@insurer.com")).toBeInTheDocument()
+    const sent = fetch.mock.calls.map(([r]) => r).find((r) => r.url.endsWith("/password/set"))
+    expect(await sent!.json()).toEqual({ token: "key.secret", email: "sam@insurer.com", password: "Harbour-light7" })
+  })
+
+  it("opens a link pasted into a tab that already has the app open", async () => {
+    vi.stubGlobal("fetch", passwordApi({}))
+    const screen = await renderGate({})
+    await screen.findByRole("button", { name: "Sign in" })
+    const { act } = await import("@testing-library/react")
+    await act(async () => {
+      history.replaceState(null, "", "/#set=key.secret")
+      window.dispatchEvent(new HashChangeEvent("hashchange"))
+    })
+    expect(await screen.findByRole("heading", { name: "Choose your password" })).toBeInTheDocument()
+    expect(location.hash).toBe("")
+  })
+
+  it("on an expired link, offers a new one", async () => {
+    history.replaceState(null, "", "/#set=key.secret")
+    const expired = 'This link has expired or was already used. Ask for a new one with "Forgot password?".'
+    vi.stubGlobal("fetch", passwordApi({ "POST /api/v1/password/set": () => problem(400, "link_expired", expired) }))
+    const screen = await renderGate({})
+    const { default: userEvent } = await import("@testing-library/user-event")
+    const user = userEvent.setup()
+    await user.type(await screen.findByRole("textbox", { name: "Email" }), "sam@insurer.com")
+    await user.type(screen.getByLabelText("New password"), "Harbour-light7")
+    await user.click(screen.getByRole("button", { name: "Set password and sign in" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent("This link has expired")
+    await user.click(screen.getByRole("button", { name: "Ask for a new link" }))
+    expect(await screen.findByRole("heading", { name: "Reset your password" })).toBeInTheDocument()
+  })
+
+  it("turns off Google's automatic sign-in, so a closed browser means signing in again", async () => {
+    let options: { auto_select?: boolean } = {}
+    let signedIn: (r: { credential: string }) => void = () => {}
+    window.google = {
+      accounts: {
+        id: {
+          initialize: (o) => ((options = o), (signedIn = o.callback)),
+          renderButton: () => {},
+          prompt: () => {},
+          disableAutoSelect: () => {},
+        },
+      },
+    }
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: Request) => {
+        if (input.url.endsWith("/api/v1/session") && input.method === "POST") return session()
+        if (input.url.endsWith("/api/v1/session") && input.method === "DELETE") return new Response(null, { status: 204 })
+        return noSession(input) ?? never()
+      }),
+    )
+    const screen = await renderGate({ VITE_GOOGLE_CLIENT_ID: "test-client" })
+    await screen.findByRole("button", { name: "Sign in" })
+    const { act } = await import("@testing-library/react")
+    await act(async () => (await googleScript()).dispatchEvent(new Event("load")))
+    expect(options.auto_select).toBe(false)
+    await act(async () => signedIn({ credential: "h.e30.s" }))
+    expect(await screen.findByText("the app")).toBeInTheDocument()
   })
 })

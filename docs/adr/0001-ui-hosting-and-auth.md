@@ -72,8 +72,9 @@ before the app could be built: where it is served, how users sign in, and where 
        minutes; a new password ends the account's other password sessions. The password is 8 to 128 characters with
        3 of lower case, capitals, digits and symbols.
      - The cookie has no `Max-Age`, so the browser forgets it when it closes (the session still ends after 12 hours),
-       and the app asks for sign-in again in a tab that wasn't signed in (a marker in `sessionStorage`). Google's
-       automatic sign-in is off, so a closed browser means signing in again with either method. The browser's own
+       and Google's automatic sign-in is off, so a closed browser means signing in again with either method. New tabs
+       and windows share the session while the browser is open: a per-tab sign-in (a `sessionStorage` marker) was
+       tried and dropped, because opening facilities in new tabs asked for a sign-in in each. The browser's own
        password manager saves and fills the login.
      - Switched on by `PI_API_PASSWORD_SIGNIN` (off by default) once the app has the password screens, so a deploy
        of the backend alone changes nothing. At most 4 hashes run at once per instance (32 MiB each), and a burst

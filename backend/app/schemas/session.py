@@ -15,6 +15,12 @@ class SessionCreate(BaseModel):
     )
 
 
+class SessionOptions(BaseModel):
+    password: bool = Field(
+        description="whether email + password sign-in is on (PI_API_PASSWORD_SIGNIN); Google sign-in always is"
+    )
+
+
 class SessionInfo(BaseModel):
     email: str = Field(description="the signed-in user's email, lower-case")
     expires_at: datetime = Field(description="when the session ends and the user signs in again")
