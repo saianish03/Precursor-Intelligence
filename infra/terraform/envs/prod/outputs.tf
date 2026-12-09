@@ -72,6 +72,11 @@ output "agents_cache_bucket" {
   value       = module.agents_cache_bucket.name
 }
 
+output "accounts_bucket" {
+  description = "The users' password accounts: PI_API_ACCOUNTS_BUCKET."
+  value       = module.accounts_bucket.name
+}
+
 output "api_allowlist_secret" {
   description = "The sign-in allowlist; its value is added by hand (gcp-bootstrap.md)."
   value       = google_secret_manager_secret.api_allowlist.secret_id
