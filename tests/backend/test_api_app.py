@@ -510,6 +510,7 @@ def test_the_openapi_document_declares_sign_in_and_the_error_body_on_every_endpo
                 "/api/v1/access-requests",
                 "/api/v1/session",
                 "/api/v1/session/password",
+                "/api/v1/session/options",
                 "/api/v1/password/forgot",
                 "/api/v1/password/set",
             ):

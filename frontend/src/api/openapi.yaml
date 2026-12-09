@@ -190,6 +190,14 @@ paths:
       responses:
         "204": {description: Signed out}
         default: {$ref: "#/components/responses/Error"}
+  /api/v1/session/options:
+    get:
+      summary: Which sign-in methods the app offers
+      description: Open. Whether email + password sign-in is on, so the sign-in screen shows its form only then.
+      security: []
+      responses:
+        "200": {description: OK, content: {application/json: {schema: {$ref: "#/components/schemas/SessionOptions"}}}}
+        default: {$ref: "#/components/responses/Error"}
   /api/v1/session/password:
     post:
       summary: Sign in with an email and a password
@@ -793,6 +801,11 @@ components:
         email: {type: string, description: "the signed-in user's email, lower-case"}
         expires_at: {type: string, format: date-time, description: "when the session ends and the user signs in again"}
         team: {type: boolean, default: false, description: "whether the user is on the team's allowlist, so may approve access requests"}
+    SessionOptions:
+      type: object
+      required: [password]
+      properties:
+        password: {type: boolean, description: "whether email + password sign-in is on; Google sign-in always is"}
     PasswordSignIn:
       type: object
       additionalProperties: false

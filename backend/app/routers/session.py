@@ -6,6 +6,8 @@
   same way (``start_session``). Only from the app's own origin, so another site can't sign a visitor in to an account it chose.
 - ``GET /api/v1/session``: the session the cookie names, so the app knows who is signed in when a page loads.
 - ``DELETE /api/v1/session``: sign out. Ends the session in the store and clears the cookie.
+- ``GET /api/v1/session/options``: which sign-in methods the app offers, so the sign-in screen shows the password form
+  only when the API serves it.
 
 Open paths: they are how a browser gets or ends a session, so they can't depend on one. Plain ``def`` endpoints,
 since the token check and the store block: FastAPI runs them in a worker thread.
@@ -21,7 +23,7 @@ from precursorintelligence.agents.gcs import BlobUnavailable
 
 from ..auth import session_user, verified_user
 from ..errors import ApiError
-from ..schemas.session import SessionCreate, SessionInfo
+from ..schemas.session import SessionCreate, SessionInfo, SessionOptions
 from ..sessions import SESSION_COOKIE, SessionStore, same_origin
 
 router = APIRouter(tags=["session"])
@@ -68,6 +70,11 @@ def start_session(request: Request, response: Response, email: str) -> tuple[Ses
         team=session.email in request.app.state.allowed_emails,
     )
     return info, store.name(session_id)
+
+
+@router.get("/session/options", summary="Which sign-in methods the app offers")
+def session_options(request: Request) -> SessionOptions:
+    return SessionOptions(password=request.app.state.password_signin)
 
 
 @router.get("/session", summary="Who is signed in: the session the cookie names")
