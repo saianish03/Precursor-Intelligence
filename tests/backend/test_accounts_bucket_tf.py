@@ -41,7 +41,8 @@ def test_only_the_api_reads_the_accounts_objects() -> None:
             "projectOwner:${var.project_id}",
             "projectEditor:${var.project_id}",
         },
-        "roles/storage.legacyBucketReader": {"projectViewer:${var.project_id}"},
+        # buckets.get and buckets.list only: no object list, whose names would show who has an account
+        "roles/storage.bucketViewer": {"projectViewer:${var.project_id}"},
     }
     assert re.search(r"policy_data\s*=\s*data\.google_iam_policy\.accounts_bucket\.policy_data", TF)
     # no other grant on the bucket: a member resource beside an authoritative policy would fight it

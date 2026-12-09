@@ -572,7 +572,8 @@ resource "google_storage_bucket_iam_member" "api_cache" {
 }
 
 # The users' password accounts and their one-time set and reset links (backend/app/passwords.py): scrypt hashes, never
-# a password; object names are hashes of the emails. Unlike the agents cache, nothing here may expire on its own, so
+# a password; object names are unkeyed sha256s of the emails, so only who may list objects can test a guessed email
+# (Owners, Editors and sa-api; below). Unlike the agents cache, nothing here may expire on its own, so
 # there is no lifecycle rule. No versioning, so a changed password's old hash isn't kept as a version; the bucket's
 # default soft delete still keeps an overwritten or deleted object 7 days, restorable only by an Owner (an accident's
 # way back). A lost account is also recovered by the user's own "Forgot password?" link.
@@ -585,7 +586,8 @@ module "accounts_bucket" {
 
 # The whole policy, so GCS's default bindings for a new bucket (project Viewers may read every object) don't apply:
 # only sa-api reads and writes objects. Owners and Editors keep the bucket's management (sa-tf-apply's apply);
-# Viewers (sa-tf-plan's PR plan) may read the bucket and list object names, which are hashes, but not read an object.
+# Viewers (sa-tf-plan's PR plan) get bucketViewer: the bucket's settings for a refresh, but not its object list (a
+# name is a hash of an email, so a list would show whether a guessed email has an account) and not an object.
 data "google_iam_policy" "accounts_bucket" {
   binding {
     role    = "roles/storage.objectUser"
@@ -596,7 +598,7 @@ data "google_iam_policy" "accounts_bucket" {
     members = ["projectOwner:${var.project_id}", "projectEditor:${var.project_id}"]
   }
   binding {
-    role    = "roles/storage.legacyBucketReader"
+    role    = "roles/storage.bucketViewer"
     members = ["projectViewer:${var.project_id}"]
   }
 }
