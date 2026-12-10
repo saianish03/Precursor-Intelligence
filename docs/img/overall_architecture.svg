@@ -4,7 +4,8 @@
       .ml-arch-svg .grp { font-size: 11px; font-weight: 700; letter-spacing: 1.2px; fill: #5f6368; }
       .ml-arch-svg .lbl { font-size: 14px; font-weight: 600; fill: #202124; }
       .ml-arch-svg .sub { font-size: 13px; fill: #5f6368; }
-  .overall-arch-svg .ov-h { font-size: 20px; }
+  .overall-arch-svg .ov-h { font-size: 34px; font-weight: 700; }
+  .overall-arch-svg .ov-sub { font-size: 16px; }
   .overall-arch-svg .ov-frame { fill: #fbfbfc; stroke: #c4c9cf; stroke-width: 1; }
   .overall-arch-svg .ov-box { fill: #ffffff; stroke: #9aa0a6; stroke-width: 1; }
   .overall-arch-svg .ov-src { fill: #e8f0fe; stroke: #1a73e8; }
@@ -29,8 +30,8 @@
 </style>
 <desc id="ov-desc">An hourly release check triggers the data pipeline; verified gold triggers the ML pipeline; published scores trigger the agents; a FastAPI app on Cloud Run serves the dashboard. Shared stores and the platform run underneath.</desc>
 <defs><marker id="ov-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ov-head"/></marker><marker id="ov-head-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1a73e8"/></marker></defs>
-<text x="40" y="44" class="lbl ov-h">Precursor Intelligence · overall architecture</text>
-<text x="1760" y="44" class="sub" text-anchor="end">CMS open data → calibrated risk score + cited brief, every month · champion v3 · 14,681 homes scored (2026-11)</text>
+<text x="40" y="48" class="lbl ov-h">Precursor Intelligence · overall architecture</text>
+<text x="1760" y="46" class="sub ov-sub" text-anchor="end">CMS open data → calibrated risk score + cited brief, every month · champion v3 · 14,681 homes scored (2026-11)</text>
 <g class="ov-stage" data-ov="trigger" tabindex="0" role="button" aria-label="Trigger: open the inner process">
 <rect x="30" y="70" width="240" height="600" rx="12" class="ov-frame ov-stage-tile"/>
 <text x="44" y="92" class="grp">1 · TRIGGER</text>
