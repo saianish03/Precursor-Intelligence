@@ -42,7 +42,8 @@ idle shutdown).
   `api-email-allowlist`; and, once `api_image_tag` is set, the Cloud Run service `precursor-api`, open to `allUsers`
   because FastAPI checks sign-in (ADR 0001); `sa-api-deployer`, only the Deploy API workflow's runs on `dev` and `main`
   (`deploy-api.yml`, L9): `run.developer` on that one service, actAs `sa-api`, and read on the image repository;
-- the agents' log-based metrics, four alerts and the "Agents" dashboard (`observability.tf`; section "The agents'
+- the agents' log-based metrics, four alerts and the "Agents" dashboard, plus the API's two (an access request, and
+  an email the app couldn't send) (`observability.tf`; section "The agents'
   metrics and alerts");
 - the agents' calls in BigQuery (`agents_logs.tf`; section "The agents' calls in BigQuery"): the dataset
   `precursorintelligence_agents`, the log sink `agents-llm-calls` that exports every `llm_call` line into it, and,

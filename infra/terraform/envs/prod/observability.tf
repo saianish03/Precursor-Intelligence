@@ -69,6 +69,7 @@ locals {
     runs   = "logging_googleapis_com:user_agents_runs"
     cost   = "logging_googleapis_com:user_agents_cost_usd_sum" # the distribution's running sum
     access = "logging_googleapis_com:user_api_access_requests"
+    mail   = "logging_googleapis_com:user_api_mail_failures"
   }
 
   # Runs that reached the model, the fallback rate's denominator. A cache hit or a capped run made no call.
@@ -477,4 +478,55 @@ resource "google_monitoring_alert_policy" "api_access_request" {
   }
 
   depends_on = [google_logging_metric.api_access_requests]
+}
+
+# An email the app couldn't send (backend/app/welcome.py `send`): an approval, or a set or reset link. For a non-Gmail
+# user, email is the only way in, and "Forgot password?" answers the same whether or not one went out, so a broken key,
+# domain or Resend's daily limit would otherwise show only as complaints. Python's logging has no handler in the API,
+# so its last-resort handler prints the warning's text alone on stderr: no JSON and no severity, hence textPayload
+# (tests/agents/test_observability_tf.py keeps it equal to welcome.py's message).
+resource "google_logging_metric" "api_mail_failures" {
+  name        = "api/mail_failures"
+  description = "Emails the app couldn't send (\"... email for ... wasn't sent\" lines from ${local.agents_service})"
+  filter      = "${local.agents_log_filter} AND textPayload:\"wasn't sent\""
+
+  metric_descriptor {
+    metric_kind = "DELTA"
+    value_type  = "INT64"
+  }
+}
+
+resource "google_monitoring_alert_policy" "api_mail_failed" {
+  display_name          = "API: an email couldn't be sent"
+  combiner              = "OR"
+  severity              = "ERROR"
+  notification_channels = var.alert_notification_channels
+
+  conditions {
+    display_name = "An email the app couldn't send in the last hour"
+    condition_prometheus_query_language {
+      query               = "sum(increase(${local.promql.mail}[1h])) > 0"
+      duration            = "0s"
+      evaluation_interval = "60s"
+    }
+  }
+
+  alert_strategy {
+    auto_close = "3600s"
+  }
+
+  documentation {
+    subject   = "[Precursor API] An email couldn't be sent"
+    mime_type = "text/markdown"
+    content   = <<-EOT
+      The app couldn't send an approval or a set or reset link, so someone may be waiting for an email that never came.
+
+      Find the line on Cloud Run service `${local.agents_service}`: `textPayload:"wasn't sent"`. It names the email
+      (welcome or password reset) and the error type, never the address. Then check Resend (resend.com): the domain
+      `precursor.site` still verified, the API key in secret `api-mail-key` not revoked, and the free plan's 100 a day.
+      docs/runbooks/gcp-bootstrap.md, "The app's email", has the setup.
+    EOT
+  }
+
+  depends_on = [google_logging_metric.api_mail_failures]
 }
