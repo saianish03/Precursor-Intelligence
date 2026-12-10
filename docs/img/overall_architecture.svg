@@ -164,7 +164,7 @@
 <text x="1524" y="92" class="grp">5 · SERVING · LIVE</text>
 <rect x="1525" y="100" width="230" height="85" rx="8" class="ov-box"/>
 <text x="1640.0" y="120" class="lbl" text-anchor="middle">FastAPI · Cloud Run</text>
-<text x="1640.0" y="138" class="cap" text-anchor="middle">Google or password sign-in · 1–6 instances</text>
+<text x="1640.0" y="138" class="cap" text-anchor="middle">Google/password sign-in · 1–6 instances</text>
 <text x="1640.0" y="153" class="cap" text-anchor="middle">300 runs + $10 spend stop a day</text>
 <line x1="1640" y1="185" x2="1640" y2="203" class="ov-arrow ov-flow" marker-end="url(#ov-head)"/>
 <rect x="1525" y="203" width="230" height="98" rx="8" class="ov-box"/>
