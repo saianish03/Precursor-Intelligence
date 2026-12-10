@@ -11,7 +11,7 @@
 
 # ---- Stage 1: the React app's production build (frontend/dist). Node 24 LTS, as frontend/package.json's engines
 # field and CI's frontend job.
-FROM node:24.22.3-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54 AS frontend
+FROM node:26.14.0-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS frontend
 
 WORKDIR /frontend
 
@@ -29,7 +29,7 @@ RUN npm run build
 
 # ---- Stage 2: the API. Only the `agents` and `api` extras: nothing from `pipeline`, `ml` or `dvc` (no duckdb,
 # pandas, pandera or psycopg).
-FROM python:3.12.12-slim-bookworm@sha256:593bd06efe90efa80dc4eee3948be7c0fde4134606dd40d8dd8dbcade98e669c
+FROM python:3.15.0-slim-bookworm@sha256:0e019bbdfb5d9874cb2389f1c2884b64aa2ac97c99960b5bc521cef978c0617d
 
 COPY --from=ghcr.io/astral-sh/uv:0.13.0@sha256:cdc6093146eb3ff6a40107b38f008b789e050e77ad87865e381d9917da55a168 /uv /usr/local/bin/uv
 

@@ -4,7 +4,7 @@
 #
 #   docker build -f docker/airflow.Dockerfile -t precursor-airflow:<tag> .
 # Base images by tag and digest (L10): rebuilds start from the same bytes; Dependabot proposes digest updates.
-FROM apache/airflow:3.1.8-python3.12@sha256:740da888bf8367e75e6db8c8cd62c4d7b4e6744cdf0e9b53bf4467458f8dadab
+FROM apache/airflow:3.4.0-python3.12@sha256:818f94affc5bd7ce0be0cc04f2ace09aa8382e65190a73a08881229ff32700cb
 
 ARG AIRFLOW_VERSION=3.1.8
 ARG DOCKER_PROVIDER_VERSION=4.6.1
