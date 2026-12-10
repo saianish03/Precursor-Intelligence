@@ -14,10 +14,12 @@ MAIN = (PROD / "main.tf").read_text(encoding="utf-8")
 VARS = (PROD / "variables.tf").read_text(encoding="utf-8")
 
 
-def test_gmail_until_the_resend_key_has_a_version() -> None:
-    # resend before api-mail-key has a version would stop every new revision from starting
+def test_resend_and_password_sign_in_go_on_together() -> None:
+    # set-password links go out only to people who can receive them: mail from precursor.site, not Gmail (the
+    # api-mail-key version was checked before this switch: gcp-bootstrap.md, "The app's email", step 5)
     block = re.search(r'variable "api_mail_provider" \{(.*?)\n\}', VARS, re.S)
-    assert block and re.search(r'default\s*=\s*"gmail"', block.group(1))
+    assert block and re.search(r'default\s*=\s*"resend"', block.group(1))
+    assert re.search(r'name\s*=\s*"PI_API_PASSWORD_SIGNIN"\s*\n\s*value\s*=\s*"true"', MAIN)
 
 
 def test_resend_sends_from_the_domain_the_links_go_to() -> None:

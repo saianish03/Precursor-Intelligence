@@ -794,6 +794,12 @@ resource "google_cloud_run_v2_service" "api" {
         name  = "PI_API_ACCOUNTS_BUCKET"
         value = module.accounts_bucket.name
       }
+      # Email + password sign-in (backend/app/routers/passwords.py), on with the screens (#267) and mail from
+      # precursor.site (api_mail_provider): approvals to non-Gmail addresses send a set-password link from then on.
+      env {
+        name  = "PI_API_PASSWORD_SIGNIN"
+        value = "true"
+      }
       # The shared cache and daily counter in that bucket (D1, D3). The file's default, memory, resets on every cold
       # start, so the daily cap and the spend stop would not bound a day's spend (backend/README.md).
       env {
