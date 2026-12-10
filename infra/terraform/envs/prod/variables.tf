@@ -74,7 +74,7 @@ variable "api_oauth_client_id" {
 variable "api_mail_provider" {
   description = "How the API sends its emails: \"gmail\" (the alert Gmail account) or \"resend\" (no-reply@precursor.site through Resend; the api-mail-key secret needs a version first, or new revisions can't start)."
   type        = string
-  default     = "gmail"
+  default     = "resend" # since 2026-12-09: api-mail-key has a version (gcp-bootstrap.md, "The app's email")
 
   validation {
     condition     = contains(["gmail", "resend"], var.api_mail_provider)
