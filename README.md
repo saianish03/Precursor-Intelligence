@@ -2,6 +2,8 @@
 
 An end-to-end MLOps application - Nursing Homes Risk Assessment for the Insurance Industry.
 
+**Live:** [the app](https://precursor-api-852874974077.us-central1.run.app/) · [the project site, with interactive pipeline diagrams](https://aakash-2904.github.io/Precursor-Intelligence-site/)
+
 Every month, Precursor Intelligence gives each U.S. nursing home (CMS-certified skilled nursing facility) a
 calibrated probability of a **serious health citation (scope/severity G to L) in the next 12 months**, for
 long-term-care liability insurers. An Airflow 3 pipeline turns the monthly CMS open-data releases into a
@@ -77,12 +79,22 @@ exploration model (0.481); section 8.
 
 ## 2. Architecture
 
+![Overall architecture](docs/img/overall_architecture.svg)
+
+*The whole system on one page: the data pipeline (CMS releases to a validated gold table), the ML pipeline (train,
+gate, register, score, monitor), the agents DAG that prepares evidence and briefs, and Serving (FastAPI with the four
+agents and their validators, behind the web app), with the stores each part reads and writes.*
+
+**[▶ Open the live interactive version](https://aakash-2904.github.io/Precursor-Intelligence-site/#architecture)**
+
 ![Data pipeline architecture](docs/img/data_pipeline_architecture.svg)
 
 *The data pipeline. Numbered steps: 1 new CMS releases are downloaded and inventoried · 2 raw files are stored as
 lossless Parquet · 3 tables are cleaned and aligned across years · 4 point-in-time features and labels are built ·
 5 gold is published only if the gate passes · 6 every stage records its run in metadata. Dashed parts are planned;
 the moving dashes show the direction of the data flow.*
+
+**[▶ Open the live interactive version](https://aakash-2904.github.io/Precursor-Intelligence-site/#data)**
 
 ![ML pipeline architecture](docs/img/ml_pipeline_architecture.svg)
 
@@ -94,6 +106,10 @@ gates decide `@champion` or `@challenger` · 6 the champion scores every facilit
 7 scores are published and drift monitoring writes the status and emails a summary. The highlight moving across the
 stages follows one monthly run; dashed parts are Phase 2. What is built and the results: [`docs/ML_PIPELINE.md`](docs/ML_PIPELINE.md);
 the design: [`docs/ML_PIPELINE_SPEC.md`](docs/ML_PIPELINE_SPEC.md).*
+
+**[▶ Open the live interactive version](https://aakash-2904.github.io/Precursor-Intelligence-site/#modeling)**
+
+**More live diagrams on the site:** [agents](https://aakash-2904.github.io/Precursor-Intelligence-site/#agents) · [deployment](https://aakash-2904.github.io/Precursor-Intelligence-site/#deployment) · [monitoring](https://aakash-2904.github.io/Precursor-Intelligence-site/#monitoring)
 
 **How the ML pipeline works.** The data pipeline ends at gold, a point-in-time training table. The ML pipeline
 starts there and turns gold into a calibrated, explained risk score for every nursing home, every month. It is
