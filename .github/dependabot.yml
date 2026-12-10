@@ -1,6 +1,7 @@
 # Keeps the pinned GitHub Action SHAs and the Dockerfiles' base-image digests current: one weekly pull request each,
 # reviewed like any other change. (The uv binary copied in with COPY --from is bumped by hand.)
-# Dependabot reads this file only from the default branch (main), so none of it runs until dev reaches main.
+# Dependabot reads this file only from the default branch (main): a change here takes effect once main is moved to it
+# (docs/runbooks/vm.md §3).
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -19,3 +20,9 @@ updates:
     groups:
       base-images:
         patterns: ["*"]
+    # Digests and patch releases only. A new Python minor (pyproject requires >=3.11,<3.13, so every image would fail
+    # to build), an Airflow minor or major (its database migration can't be undone on the VM, docs/runbooks/vm.md §3)
+    # or a new Node major is a planned upgrade, made by hand. Even an Airflow patch release needs vm.md's care.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
