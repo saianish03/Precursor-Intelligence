@@ -122,9 +122,52 @@ def test_every_alert_email_has_its_own_subject_line() -> None:
     policies = re.findall(
         r'resource "google_monitoring_alert_policy" "(\w+)" \{(.*?)\n\}', TF, re.S
     )
-    assert len(policies) == 5
+    assert len(policies) == 6
     for name, body in policies:
         subject = re.search(r'subject\s*=\s*"([^"]+)"', body)
         assert subject, name
         assert subject.group(1).startswith(("[Precursor Agents] ", "[Precursor API] ")), name
         assert len(subject.group(1).encode()) <= 255, name
+
+
+def test_the_mail_alert_matches_the_line_a_failed_send_prints(caplog) -> None:
+    # welcome.send's warning is a plain stderr line (no handler), so the metric matches its text, not a JSON field
+    import smtplib
+
+    from backend.app import welcome
+
+    class Refusing:
+        def __init__(self, *a: object, **k: object) -> None:
+            raise smtplib.SMTPAuthenticationError(535, b"no")
+
+    class App:
+        class state:
+            mail_account = ("resend", "key")
+            mail_server = ("smtp.resend.com", 587)
+            mail_from = "no-reply@precursor.site"
+            mail_reply_to = None
+            smtp = Refusing
+
+    with caplog.at_level("WARNING"):
+        assert (
+            welcome.send(
+                App,
+                lambda s: welcome.reset_message("a@b.c", s, "x", "y"),
+                "password reset",
+                "an account",
+            )
+            is False
+        )
+    (line,) = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    match = re.search(
+        r'resource "google_logging_metric" "api_mail_failures" \{.*?filter\s*=\s*"(.*?)"\n',
+        TF,
+        re.S,
+    )
+    assert match, "api_mail_failures filter"
+    (needle,) = re.findall(r'textPayload:\\"(.*?)\\"', match.group(1))
+    assert needle in line and "a@b.c" not in line  # the address never reaches the logs
+    alert = re.search(
+        r'resource "google_monitoring_alert_policy" "api_mail_failed" \{(.*?)\n\}', TF, re.S
+    )
+    assert alert and "var.alert_notification_channels" in alert.group(1)

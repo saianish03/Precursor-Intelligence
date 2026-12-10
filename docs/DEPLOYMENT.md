@@ -196,7 +196,8 @@ On 2026-12-06 the summary showed score month 2026-11, model version 3, 14,681 ho
   ([infra/README.md](../infra/README.md), "The ML model's metrics and alerts").
 - **Where alerts go:** every Cloud Monitoring alert (ML, agents, API) emails the team's five channels with its own
   subject, `[Precursor ML] …`, `[Precursor Agents] …` or `[Precursor API] …`; "API: access request received" also
-  emails the shared team inbox. The ML DAG also emails every decision and every failure itself (`[cms_nh_ml] …`).
+  emails the shared team inbox, and "API: an email couldn't be sent" fires when an approval or a set or reset link
+  fails to go out (gcp-bootstrap.md, "The app's email"). The ML DAG also emails every decision and every failure itself (`[cms_nh_ml] …`).
   What each email means: [vm.md](runbooks/vm.md) §8.
 - **What it has done so far:**
   - **2026-12-03, automatic:** CMS's November release started the pipeline; its `cms_nh_ml` run decided RETRAIN on

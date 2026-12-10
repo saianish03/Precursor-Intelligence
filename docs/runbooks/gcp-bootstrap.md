@@ -307,4 +307,5 @@ to, which Microsoft 365 trusts far more than a Gmail sender linking elsewhere. R
    then run `deploy-api.yml` again on the running sha.
 6. **Later:** tighten `_dmarc.precursor.site` at IONOS from `p=none` to `p=quarantine` once Resend's mail passes.
 
-Free plan: 100 emails a day, 3,000 a month.
+Free plan: 100 emails a day, 3,000 a month. A send that fails (a revoked key, an unverified domain, the daily limit)
+fires the alert "API: an email couldn't be sent" (`observability.tf`).
