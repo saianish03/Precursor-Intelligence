@@ -2,25 +2,31 @@
 
 An end-to-end MLOps application - Nursing Homes Risk Assessment for the Insurance Industry.
 
-**Live:** [the app](https://precursor-api-852874974077.us-central1.run.app/) · [the project site, with interactive pipeline diagrams](https://aakash-2904.github.io/Precursor-Intelligence-site/)
+**Live:** [the app, precursor.site](https://precursor.site) ([backup address](https://precursor-api-852874974077.us-central1.run.app/), for networks that block the domain) · [the project site, with interactive pipeline diagrams](https://aakash-2904.github.io/Precursor-Intelligence-site/)
 
 Every month, Precursor Intelligence gives each U.S. nursing home (CMS-certified skilled nursing facility) a
 calibrated probability of a **serious health citation (scope/severity G to L) in the next 12 months**, for
 long-term-care liability insurers. An Airflow 3 pipeline turns the monthly CMS open-data releases into a
-point-in-time training table; LightGBM and four LangChain agents turn that table into calibrated, explained
-scores.
+point-in-time training table; LightGBM turns that table into calibrated, explained scores; four LangChain agents
+write short briefs from the scores and the CMS records behind them, and every claim is checked in code before it is
+shown. Underwriters use it through a web app: this month's riskiest homes, a facility's score and its reasons, a
+book of facilities, the model's health and what the CMS requirements say.
 
-> **Status (branch `dev`, November 2026):** the **data pipeline runs end to end**, locally and against the GCS
-> bucket: ingestion → bronze → silver → gold, with schema and drift validation, data bias slicing, alerts, DVC and
-> CI. **The ML pipeline (Phase 1) is built** (work packages W0 to W6): one Airflow DAG, `cms_nh_ml`, trains, evaluates,
-> bias-checks, gates, registers, scores, explains and monitors, with MLflow tracking and a model registry. It runs end
-> to end on the real gold on the laptop compose stack against GCS: the first champion was approved on 2026-11-17 and
-> scores every home monthly (section 8). Phase 2 moves the ML pipeline to the GCP VM and adds BigQuery, the agents,
-> the API and the dashboard.
+> **Status (December 2026): complete and in production.**
+> - **Pipelines:** four Airflow DAGs on a GCP VM: the hourly release check, the data pipeline (landing → bronze →
+>   silver → gold, validated), the ML pipeline (train, evaluate, gate, register, score, explain, monitor) and the
+>   agents' evidence build. Scores go to GCS and BigQuery.
+> - **Model:** the champion is **v3** (LightGBM), promoted on 2026-12-03 after all seven gates passed. It scores
+>   14,681 homes for data month 2026-11, with PR-AUC 0.470 (95 % CI 0.454 to 0.486), 1.85 times the 25.4 % base rate,
+>   and a calibration error of 0.028 ([section 8](#8-ml-model-development-and-results)).
+> - **Product:** a FastAPI API and a React app on Cloud Run at [precursor.site](https://precursor.site), behind
+>   sign-in, with the four agents on gpt-oss-120b (Vertex AI) ([sections 9](#9-the-agents) and [10](#10-the-app-and-the-api)).
+> - **Operations:** Terraform applied only in CI, CI on every pull request, image builds on every merge, deploys from
+>   `main` by hand, and monitoring with email alerts ([section 11](#11-deployment-and-monitoring)).
 >
-> **Model pipeline:** the architecture in [section 2](#2-architecture), the course requirements and results in
-> [section 8](#8-ml-model-development-and-results), how to run it in [section 10.4](#104-run-the-ml-pipeline); the full write-up and
-> screenshots in [`docs/ML_PIPELINE.md`](docs/ML_PIPELINE.md).
+> **Where to start:** the architecture in [section 2](#2-architecture), the results in
+> [section 8](#8-ml-model-development-and-results), deploying it in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md), and
+> running it on a laptop in [section 13](#13-getting-started).
 
 ---
 
@@ -34,14 +40,17 @@ scores.
 6. [Data validation](#6-data-validation)
 7. [Data bias detection and mitigation](#7-data-bias-detection-and-mitigation)
 8. [ML model development and results](#8-ml-model-development-and-results)
-9. [Storage, metadata and environments](#9-storage-metadata-and-environments)
-10. [Getting started](#10-getting-started)
-11. [Tests and CI](#11-tests-and-ci)
-12. [Data versioning with DVC](#12-data-versioning-with-dvc)
-13. [Repository layout](#13-repository-layout)
-14. [Documentation map](#14-documentation-map)
-15. [Known limitations and next steps](#15-known-limitations-and-next-steps)
-16. [Contributing](#16-contributing)
+9. [The agents](#9-the-agents)
+10. [The app and the API](#10-the-app-and-the-api)
+11. [Deployment and monitoring](#11-deployment-and-monitoring)
+12. [Storage, metadata and environments](#12-storage-metadata-and-environments)
+13. [Getting started](#13-getting-started)
+14. [Tests and CI](#14-tests-and-ci)
+15. [Data versioning with DVC](#15-data-versioning-with-dvc)
+16. [Repository layout](#16-repository-layout)
+17. [Documentation map](#17-documentation-map)
+18. [Known limitations](#18-known-limitations)
+19. [Contributing](#19-contributing)
 
 ---
 
@@ -58,22 +67,25 @@ scores.
 | Orchestration | One Airflow 3 DAG, one Docker container per task, run lock with teardown, exit-code retries, email alerts | Built |
 | Cloud | Runs against `gs://precursor-intel-mlops-data`, one folder per layer; Terraform for GCP | Built |
 | Reproducibility | DVC test pipeline, deterministic outputs, manifests with sha256s, CI on Python 3.12 | Built |
-| Release gate | `check_release`: run only when CMS publishes something new | Done: DAG `cms_nh_release_check`, hourly, paused until production |
+| Release gate | `check_release`: run only when CMS publishes something new | Built: DAG `cms_nh_release_check`, hourly, in production |
 | ML training and selection | LightGBM, logistic regression and their ensemble, Platt-calibrated out of fold; chosen on training data after a bias check | Built (W1) |
 | ML evaluation, bias and gates | Held-out metrics with bootstrap CIs, baselines, Fairlearn slices, the reweighting trade-off, 7 deterministic gates, a model card | Built (W2) |
 | Explanations and scoring | Exact SHAP: global importance and the top reasons of every home; scores and chain roll-up published to GCS | Built (W3) |
-| ML platform | MLflow tracking and model registry (compose service, artifacts in GCS), images, the whole ML chain in CI | Built (W4) |
-| ML orchestration | DAG `cms_nh_ml`: decide (retrain, score, skip), promote and rollback, PSI drift monitoring, a run-summary email | Built (W6) |
-| Phase 2 | The ML pipeline on the GCP VM, BigQuery, the four agents, the API and the dashboard | Next |
+| ML platform | MLflow tracking and model registry on the VM (artifacts in GCS), images, the whole ML chain in CI | Built (W4) |
+| ML orchestration | DAG `cms_nh_ml`: decide (retrain, score, skip, re-tune), promote and rollback, PSI drift monitoring, a run-summary email | Built (W6) |
+| Score publishing | Scores, reasons, SHAP values and chain roll-ups in GCS (the source of truth) and BigQuery, partitioned by month | Built |
+| Agents | Four single-purpose agents (facility, regulations, model health, book) whose output is checked in code; evidence and pre-built briefs from DAG `cms_nh_agents` | Built (section 9) |
+| API and app | FastAPI and a React app on Cloud Run at precursor.site; Google or password sign-in, an allowlist and access requests | Built (section 10) |
+| Deployment and monitoring | Terraform applied in CI, CD image builds, deploys by hand with a pinned commit, log metrics, 8 alert policies and 2 dashboards | Built (section 11) |
 
-**Latest real run (gold V = 2026-08):** 578,975 home-months × 107 columns, 15,274 homes, 39 monthly partitions
-(t = 2023-01 → 2026-08). A full backfill through Airflow into the GCS bucket ran 37/37 tasks green in 26.5 min and
-gave gold byte-identical to the local-disk run of the same zips (PR #30).
+**The production data (gold V = 2026-11):** 790,081 home-months × 148 columns (136 features), 53 monthly partitions
+(t = 2022-01 → 2026-11), from 64 CMS vintages (2021-01 → 2026-11). The 2026-11 production run (2026-12-03) took
+19 minutes for the data pipeline, retrained and promoted champion v3 through all seven gates, built the agents'
+evidence and pre-built 60 briefs. A full backfill through Airflow into the GCS bucket ran 37/37 tasks green in
+26.5 min and gave gold byte-identical to the local-disk run of the same zips (PR #30).
 
-**ML gold and model (`ml-dev/`, V = 2026-10, rows from 2022-01):** 775,400 home-months × 148 columns, 52 months. The
-champion (v1, LightGBM) scores PR-AUC 0.470 (95 % CI 0.454 to 0.486) on the held-out month 2025-02, 1.8 times the base
-rate, and scores all 14,686 homes for 2026-10; in PR #49's training window the recipe reproduces the team's best
-exploration model (0.481); section 8.
+**The model:** champion v3 (LightGBM, 119 features) scores PR-AUC 0.470 (95 % CI 0.454 to 0.486) on the held-out months
+2025-02 and 2025-03, 1.85 times the 25.4 % base rate, and scores all 14,681 homes for 2026-11 (section 8).
 
 ---
 
@@ -91,8 +103,8 @@ agents and their validators, behind the web app), with the stores each part read
 
 *The data pipeline. Numbered steps: 1 new CMS releases are downloaded and inventoried · 2 raw files are stored as
 lossless Parquet · 3 tables are cleaned and aligned across years · 4 point-in-time features and labels are built ·
-5 gold is published only if the gate passes · 6 every stage records its run in metadata. Dashed parts are planned;
-the moving dashes show the direction of the data flow.*
+5 gold is published only if the gate passes · 6 every stage records its run in metadata. The moving dashes show the
+direction of the data flow; the red dashed line is the failure path to quarantine.*
 
 **[▶ Open the live interactive version](https://aakash-2904.github.io/Precursor-Intelligence-site/#data)**
 
@@ -104,7 +116,7 @@ frames are cut · 3 LightGBM, logistic regression and their ensemble are trained
 after a bias check · 4 held-out metrics, bias slices, SHAP and a model card are logged to MLflow · 5 deterministic
 gates decide `@champion` or `@challenger` · 6 the champion scores every facility with reasons and chain roll-ups ·
 7 scores are published and drift monitoring writes the status and emails a summary. The highlight moving across the
-stages follows one monthly run; dashed parts are Phase 2. What is built and the results: [`docs/ML_PIPELINE.md`](docs/ML_PIPELINE.md);
+stages follows one monthly run; scores flow on to BigQuery and to the agents and the app (sections 9 and 10). What is built and the results: [`docs/ML_PIPELINE.md`](docs/ML_PIPELINE.md);
 the design: [`docs/ML_PIPELINE_SPEC.md`](docs/ML_PIPELINE_SPEC.md).*
 
 **[▶ Open the live interactive version](https://aakash-2904.github.io/Precursor-Intelligence-site/#modeling)**
@@ -120,10 +132,10 @@ one Airflow DAG, `cms_nh_ml`, triggered when the data pipeline publishes gold (a
 | 1 | Decide and pin | W6, W0 | Checks what changed: new matured labels or new code → **retrain**; only new features → **score**; nothing new → **skip**. Re-tune when monitor asked for one for this gold run (the follow-up run the DAG starts) or by hand (`mode=retune`): tune, then train, evaluate and gate a tuned challenger, never promoted. Promote (`mode=promote`) is run by hand; `auto` never picks it. Pins the gold run it reads, so a later data run cannot change its input mid-run |
 | 2 | Prepare | W0 | Cuts leakage-safe windows (the evaluation gap equals the production lag: 12-month horizon plus 8-month posting buffer = 20 months), facility-grouped folds (a home is never on both sides of a split) and the training frames |
 | 3 | Train and select | W1 | Trains LightGBM, logistic regression and their ensemble, Platt-calibrates each on out-of-fold predictions, and picks one on training data only, after a bias check |
-| 4 | Evaluate | W2 | Scores the chosen model on the newest matured months it never saw: PR-AUC against the base rate (about 26 %), precision@5 % and @10 %, Brier, ECE and the course metrics; bias slices, SHAP and a model card, all logged to MLflow |
+| 4 | Evaluate | W2 | Scores the chosen model on the newest matured months it never saw: PR-AUC against the base rate (about 25 %), precision@5 % and @10 %, Brier, ECE and the course metrics; bias slices, SHAP and a model card, all logged to MLflow |
 | 5 | Gate and promote | W2 | Deterministic gates in code (`evaluation/gates.py`), not judgment. All pass and a champion exists → `@champion` in the MLflow registry; otherwise it stays `@challenger`, the current champion keeps scoring and an email goes out. The first version (`gates.first_run: challenger`) and any rollback are promoted by hand with `mode=promote` (Checkpoint ML-A) |
 | 6 | Score and explain | W3 | The champion scores every facility for the newest month, with its top SHAP reasons, and rolls the scores up to chains |
-| 7 | Publish and monitor | W3, W6 | Scores go to GCS, the source of truth (BigQuery in Phase 2). PSI drift monitoring writes `status/latest.json` and emails a run summary; high drift emails a **re-tune request** (the teal wire to Notify) and starts a follow-up run that tunes with Optuna and gates the tuned model as a challenger, for a person to review |
+| 7 | Publish and monitor | W3, W6 | Scores go to GCS, the source of truth, and are loaded into BigQuery (`precursorintelligence_scores`, partitioned by month). PSI drift monitoring writes `status/latest.json` and emails a run summary; high drift emails a **re-tune request** (the teal wire to Notify) and starts a follow-up run that tunes with Optuna and gates the tuned model as a challenger, for a person to review |
 
 - **Batch, not online.** CMS publishes once a month, so scores are computed once a month and stored. There is no
   model server; "deploying" a model means moving the `@champion` alias.
@@ -160,7 +172,8 @@ and [`docs/AIRFLOW_PIPELINE.md`](docs/AIRFLOW_PIPELINE.md).
 ### 3.1 Source
 
 CMS Provider Data Catalog, nursing homes: the archive of monthly releases plus the current release and the
-metastore API. Vintages **2021-01 → 2026-08** (66 monthly archive zips, plus the current release). The month a release describes is read from the
+metastore API. **64 vintages, 2021-01 → 2026-11** (CMS skipped a few months, e.g. 2025-08); an hourly release check
+picks up each new one. The month a release describes is read from the
 `Processing Date` inside each file, never from the zip name. CCN (the facility id) is always 6-character text.
 
 | CMS table | Grain | Used for |
@@ -169,9 +182,9 @@ metastore API. Vintages **2021-01 → 2026-08** (66 monthly archive zips, plus t
 | Health Deficiencies | one citation | Citation-history features; the G to L labels |
 | Inspection Dates | one survey | When the next inspection is due |
 | Penalties | one penalty | Enforcement features; penalty labels |
-| MDS Quality Measures | home × measure × release | Clinical-risk features (family pending approval) |
-| Medicare Claims Quality Measures | home × measure × release | Hospitalisation and ED-visit features (pending) |
-| Citation Code Look-up | one F-tag | Tag → category and description |
+| MDS Quality Measures | home × measure × release | Clinical-quality features (the quality family) |
+| Medicare Claims Quality Measures | home × measure × release | Hospitalisation and ED-visit features (the quality family) |
+| Citation Code Look-up | one F-tag | Tag → category and description; the regulations agent's search corpus (643 F-tags) |
 
 ### 3.2 Targets
 
@@ -201,13 +214,14 @@ Both rules are enforced in gold and tested in `tests/leakage`.
 | Enforcement | 7 | Fines and payment denials: counts, amounts, recency |
 | Facility and staffing | 47 | Beds, ownership, hours per resident day, turnover, CMS footnotes, 6- and 12-month changes |
 | Context | 6 | The state's G+ rate and median staffing, the home relative to its state, rating era |
+| Quality measures | 41 | MDS and claims measures: falls with injury, UTIs, rehospitalisation, antipsychotic use, pressure ulcers, their changes |
 | Labels, status, splits | 9 | `y_*`, `status_*` (positive / negative / immature / censored), `split_*` |
 
-95 registered features (`configs/feature_registry.yaml`): 90 `model`, 4 `ablation_only` (the overall and
-health-inspection star ratings and their footnotes, never features), 1 `product_only` (`chain_id`). Splits for
-`y_g12` at V = 2026-08: train 90,419 · calib 44,959 ·
-purge 163,584 · test 29,621 · score 250,392 rows; a purge gap of H months separates train from test because the
-label windows overlap.
+136 registered features (`configs/feature_registry.yaml`): 131 `model`, 4 `ablation_only` (the overall and
+health-inspection star ratings and their footnotes, never features), 1 `product_only` (`chain_id`). The model uses
+119 of the 131: `configs/ml.yaml` excludes 12 for definition changes or drift. At V = 2026-11 gold has 790,081 rows
+and 148 columns over 53 months (2022-01 → 2026-11); a purge gap separates train from test because the label windows
+overlap.
 
 Every gold run also writes the same rows, columns and dtypes as **one file**, `gold/facility_month_dataset.parquet`
 (sorted by `t`, then `ccn`), for readers that want a single file. It is rebuilt in full each run, never appended to
@@ -254,7 +268,9 @@ One DAG, `cms_nh_pipeline` (Airflow 3, `max_active_runs=1`): manual on a laptop;
 
 *Every task of the DAG, grouped by TaskGroup. Blue arrows hand an Airflow asset to the next group; the purple
 dotted line is `release_lock`, the teardown of `acquire_lock`. The status dots replay a simulated run in DAG order
-(they are not live Airflow state). Dashed tasks are planned.*
+(they are not live Airflow state). `check_release` stands for the hourly DAG `cms_nh_release_check`, which starts this
+one through the `cms_nh_release` asset; downstream, `cms_nh_gold` starts the ML DAG, whose `cms_nh_scores` starts the
+agents DAG.*
 
 ![Airflow Gantt chart of a successful cms_nh_pipeline run on GCP](docs/img/airflow_gantt_chart.png)
 
@@ -370,20 +386,30 @@ behind the numbers: [`docs/ML_PIPELINE.md`](docs/ML_PIPELINE.md). Stage numbers 
 | CI/CD, alerts, rollback | the whole chain on a synthetic gold on every pull request (a held gate fails CI); an email for every run; rollback = promote an earlier version | 5, 7 |
 | Docker | every step is `precursor-pipeline ml <command>` in the `precursor-pipeline` image | all |
 
-**Results on the real gold** (held-out month 2025-02: 14,643 homes, 25.6 % with a G to L citation within 12 months):
+**Results of the production champion** (v3, LightGBM, 119 features, trained on verified gold for data month 2026-11
+and promoted on 2026-12-03). Test months 2025-02 and 2025-03: 29,283 home-months, 14,650 homes, 25.4 % with a G to L
+citation within 12 months. The evaluation fit ends 20 months before the test months, the same lag as live scoring.
 
-| Model | Training window | PR-AUC (95 % CI) | ROC-AUC | Brier | ECE | Precision@5 % |
-|---|---|---|---|---|---|---|
-| **Champion v1: LightGBM, 119 features** (in production on the stack) | production: 2022-05 to 2023-04, the same 20-month lag as live scoring | **0.470 (0.454-0.486)** | 0.706 | 0.171 | 0.028 | 0.643 |
-| Ensemble, 120 features (reproduction) | PR #49's: 2023-01 to 2023-11 | 0.481 (0.465-0.498) | 0.710 | 0.169 | 0.026 | 0.676 |
-| PR #49's ensemble, 133 features | PR #49's | 0.481 (0.465-0.499) | 0.709 | 0.169 | 0.027 | 0.682 |
-| Best baseline: 24-month citation severity | | 0.395 (0.380-0.410) | 0.657 | | | |
+| Model or rule | PR-AUC (95 % CI) | Lift over base rate | ROC-AUC | Brier | ECE | Precision@5 % | Precision@10 % |
+|---|---|---|---|---|---|---|---|
+| **Champion v3: LightGBM** | **0.470 (0.454-0.486)** | **1.85× (1.79-1.91)** | 0.706 (0.697-0.715) | 0.170 | 0.028 | 0.652 | 0.564 |
+| Ensemble (candidate) | 0.472 | | | | | | |
+| Logistic regression (candidate) | 0.467 | | | | | | |
+| Baseline: citation severity, last 24 months | 0.390 | | | | | | |
+| Baseline: overall star rating | 0.329 | | | | | | |
+| Baseline: any prior G to L citation | 0.308 | | | | | | |
+| Chance (the base rate) | 0.254 | 1.00× | 0.500 | | | | |
 
-- **The champion** beats every baseline (by +0.159 PR-AUC over the prior-G+ rule) and passed every gate. It was
-  approved at Checkpoint ML-A on 2026-11-17 and scores all 14,686 homes for 2026-10, with reasons and chain roll-ups.
-- **The baseline model is reproduced** in its own window, with fewer features. The production window scores a little
-  lower because its data is 7 months older, as live scoring's is.
-- **End to end on the stack** (spec §17.2, all passed):
+- **The champion** beats every simple rule (+0.162 PR-AUC over the prior-G+ rule) and passed all seven gates. It
+  scores all 14,681 homes for 2026-11, with reasons and chain roll-ups (613 chains). LightGBM was picked on training
+  data only (out-of-fold PR-AUC 0.5114 against 0.5109 for the ensemble and 0.5043 for logistic regression; within 0.002
+  the simpler model wins).
+- **Both test months agree:** 2025-02 (a development month, never used for decisions) scores 0.471 and 2025-03, the
+  first month nobody had looked at, scores 0.470. More than half of the riskiest tenth (56.4 %) and 87.4 % of the
+  riskiest 1 % had a serious citation within the year.
+- **Calibration:** predicted and observed rates differ by 2.8 points on average (ECE 0.028). The top three tenths
+  over-predict by 5 to 7 points, so the app says "estimated probability", never "will be cited".
+- **End to end on the laptop stack** (spec §17.2, all passed before production):
   - a run with nothing new skips;
   - a rescore is identical;
   - a re-tune runs alone;
@@ -391,17 +417,17 @@ behind the numbers: [`docs/ML_PIPELINE.md`](docs/ML_PIPELINE.md). Stage numbers 
   - a deliberately weak candidate was held;
   - a rollback moved the champion back.
 
-  Every run emails its summary.
-- **Bias:** no gated group is clearly miscalibrated (no O−E 95 % CI wholly outside ±0.05). Reweighting by ownership
-  would cost 0.006 out-of-fold PR-AUC and widen the largest gap (0.016 to 0.022), so it stays off; the trade-off is
-  in every model card.
-- **Tuning:** two runs of 30 trials, all between 0.509 and 0.511; tree depth and LR's `C` matter most, so the base
-  parameters stay (a proposal is applied only through a reviewed PR).
+  Every run emails its summary. In production, the 2026-11 run retrained and promoted v3 automatically.
+- **Bias:** gate G7 checks the calibration gap, PR-AUC and false-negative rate per slice against the champion, with
+  Benjamini-Hochberg correction; v3 passed it. On the first champion's runs, reweighting by ownership would have cost
+  0.006 out-of-fold PR-AUC and widened the largest gap (0.016 to 0.022), so it stays off; the trade-off is in every
+  model card.
+- **Tuning:** two Optuna runs of 30 trials scored between 0.509 and 0.511; tree depth and logistic regression's `C`
+  matter most, so the base parameters stay (a proposal is applied only through a reviewed PR).
 - **What drives the score:** the home's state and the state's recent G+ rate, its size, and its own complaint and
-  citation history; staffing and quality measures add the rest.
-- **Caveat:** labels mature 20 months after `t`, so 2025-02 is the newest test month, and PR #49 chose its settings on
-  it. Checkpoint ML-A (2026-11-17) read 2025-02, the only test month so far; it is re-read on 2025-03, the first honest
-  month, when the next CMS release (due 2026-12-02) brings it in.
+  citation history; staffing and quality measures add the rest. Within one state the PR-AUC is 0.387.
+- **Model history:** v1 was the first champion on the laptop stack (approved at Checkpoint ML-A on 2026-11-17), v2
+  scored 2026-10, and v3 scores 2026-11.
 
 <table>
 <tr>
@@ -414,15 +440,116 @@ behind the numbers: [`docs/ML_PIPELINE.md`](docs/ML_PIPELINE.md). Stage numbers 
 </tr>
 </table>
 
-*From the champion's runs: candidates and baselines on the test month; the top 20 features by mean |SHAP|; bias by
-slice (calibration gap with its CI against ±0.05, PR-AUC, false-negative rate at the top 10 %); hyperparameter
-importances from the DAG's re-tune.*
+*From the first champion's (v1's) runs on the laptop stack, the same recipe as v3, on test month 2025-02:
+candidates and baselines; the top 20 features by mean |SHAP|; bias by slice (calibration gap with its CI against
+±0.05, PR-AUC, false-negative rate at the top 10 %); hyperparameter importances from the DAG's re-tune.*
 
-Screenshots of MLflow (runs, model card, registry), Airflow (the DAG runs) and the run emails: [`docs/ML_PIPELINE.md` §14.1](docs/ML_PIPELINE.md#141-screenshots-from-the-stack). To run it: section 10.4.
+Screenshots of MLflow (runs, model card, registry), Airflow (the DAG runs) and the run emails: [`docs/ML_PIPELINE.md` §14.1](docs/ML_PIPELINE.md#141-screenshots-from-the-stack). To run it: section 13.4.
 
 ---
 
-## 9. Storage, metadata and environments
+## 9. The agents
+
+Four single-purpose agents turn the month's evidence into short written briefs. They are not chatbots: each takes a
+fixed input, reads only its own tools, and its answer is checked in code before anyone sees it.
+
+| | Facility investigation | Regulatory evidence | Model ops analyst | Portfolio briefing |
+|---|---|---|---|---|
+| Answers | "Why is this home risky?" | "What do the CMS requirements say about this?" | "Is the scoring model healthy?" | "How risky is this book?" |
+| Input | a CCN and one of `overview`, `citations`, `penalties` | a question (1 to 500 characters) | none | 1 to 500 CCNs |
+| Reads | the home's score, SHAP reasons, 36 months of citations and penalties, its chain | BM25 search over the 643 CMS F-tag descriptions, with everyday-word expansion | the month's status, gates and evaluation files | counts computed in code, plus the cached facility briefs of the book's riskiest homes |
+| Endpoint | `POST /api/v1/facilities/{ccn}/brief` | `POST /api/v1/evidence/search` | `GET /api/v1/ops/report` | `POST /api/v1/portfolio/brief` |
+| Golden set | 42 cases | 50 cases, plus retrieval hit@k | 18 cases | 14 cases |
+
+- **Model:** gpt-oss-120b on Vertex AI (`configs/agents_runtime.yaml`), with LangChain for the tool loop.
+- **Checked in code:** every evidence ID must exist, every number must match its record, driver directions must match
+  the model, and regulation quotes must be verbatim. A failed check gets one retry with the reason; if it fails again,
+  a fixed template answers and says so. Every brief carries its caveat, e.g. "Regulatory risk, not a claims prediction."
+- **Read-only, and retrieved text is data:** the agents can't change scores or records, and text inside CMS records is
+  never followed as an instruction (a protected injection case is in the model-ops golden set).
+- **Prepared every month:** DAG `cms_nh_agents` (started by `cms_nh_scores`) builds the evidence files the API serves
+  and the regulations corpus, then pre-builds the facility brief for a demo book and the month's 50 riskiest homes
+  (60 briefs for 2026-11), so the common pages answer at once instead of in 40 to 60 seconds.
+- **Limits:** answers are cached, and the service stops new agent runs at a daily limit shared by every instance
+  (300 runs or $10 of model spend, whichever comes first). The facility agent can call the regulations agent as a sub-agent; that wiring is built and
+  tested but switched off in production.
+- **Evaluated before a prompt changes:** `llm-eval.yml` runs an agent's golden set against the live model with a spend
+  cap; a prompt's `version` goes up only after its golden set passes, and CI checks that rule (`evals/README.md`).
+
+Design and decisions: [`docs/AGENTS_PLAN.md`](docs/AGENTS_PLAN.md); running and checking them:
+[`docs/runbooks/agents.md`](docs/runbooks/agents.md).
+
+---
+
+## 10. The app and the API
+
+**[precursor.site](https://precursor.site)** is one Cloud Run service (`precursor-api`): FastAPI serves the API and
+the built React app from the same origin.
+
+| Page | What an underwriter sees |
+|---|---|
+| This month | The national picture: the riskiest homes, how risk spreads across tenths, the states and chains that concentrate it |
+| Facilities | Search and filters, or paste a book of up to 500 CCNs; CSV export; the book brief (portfolio agent) |
+| Facility profile | The estimated probability, rank and tenth, the factors that raise and lower it, 36 months of citations and penalties, the chain, and the facility brief |
+| Model | The model's health: version, gates, test results with intervals, drift, and the model report (model-ops agent) |
+| Regulations | Ask what a CMS requirement says; quotes and cited claims (regulations agent), linked from every citation's F-tag |
+| Watchlist, Agents, Method | A saved list of homes, the four agents in one place, and how the score is made |
+| Admin: access requests | The team approves people who asked for access |
+
+- **Every number shows its data month and model version,** and every claim in a brief links to the CMS record it
+  rests on. Scores are shown as estimated probabilities, never as verdicts.
+- **Sign-in:** Google, or an email and a password, for emails on an allowlist. Anyone can request access on the
+  landing page; the team is emailed and approves the request in the app. A Gmail address is told to sign in with
+  Google; any other address gets a link to set its password (valid 24 hours, once). The session ends when the browser closes.
+- **The API** (`backend/`, typed contract in `frontend/src/api/openapi.yaml`): `/health`, `/public/summary`,
+  `/status`, `/overview`, `/facilities` (search, filters, a book), `/facilities/{ccn}`, `/ops`, the four agent
+  endpoints above, the session and password endpoints, `/watchlist`, `/access-requests` and the admin routes. The API's
+  service account can read only the agents' evidence files, never the rest of the bucket.
+- **Stack:** React 19, Vite, TypeScript, Tailwind CSS 4 and TanStack Query (`frontend/README.md`); FastAPI on
+  Python 3.12 (`backend/`). Hosting and sign-in decisions: [`docs/adr/0001-ui-hosting-and-auth.md`](docs/adr/0001-ui-hosting-and-auth.md).
+
+---
+
+## 11. Deployment and monitoring
+
+Everything runs in one GCP project, `precursor-intel-mlops` (`us-central1`); the full guide, with every step and
+check: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
+
+| Part | Where it runs |
+|---|---|
+| The four DAGs, MLflow, Postgres | A VM, `pi-airflow` (e2-highmem-4, 32 GB, 20 GB per task), Docker Compose; started on CMS release day, shuts itself down when idle |
+| Data, scores, evidence | GCS `gs://precursor-intel-mlops-data` (object versioning) |
+| Scores and agent logs for SQL | BigQuery: `precursorintelligence_scores` (partitioned by month), the metadata copy, the agents' call logs |
+| API and app | Cloud Run `precursor-api`, 1 to 6 instances, at precursor.site |
+| Agents' model | Vertex AI, gpt-oss-120b |
+| Images | Artifact Registry: `pipeline`, `airflow`, `mlflow`, `api` |
+
+**From a pull request to production:**
+1. **CI** (`ci.yml`) runs on every pull request; the `ci-ok` check is required to merge into `dev` and `main`.
+2. **CD** (`cd.yml`) builds, tests and pushes the four images on every merge that changes them, tagged with the
+   commit; on `main` it also tags them `main-<sha>`, and those releases are kept for rollback.
+3. **Terraform** (`terraform.yml`) plans on pull requests and applies only in CI, after a merge; it refuses destroys.
+   GitHub logs in to GCP with Workload Identity Federation, so there are no service-account keys.
+4. **`main`** is the production branch. It only ever moves by a fast-forward to a tested commit of `dev` (pushed by the
+   lead, the one account the branch rules let do it), never by a merge button.
+5. **Deploys are by hand, with a pinned commit:** `deploy-api.yml` (Cloud Run) and `deploy.yml` (the VM), from `main`.
+   A rollback is the same command with an older release; a model rollback promotes an earlier MLflow version.
+
+**Monitoring:** log-based metrics feed 8 alert policies, emailed to the team, and 2 Cloud Monitoring dashboards (ML
+and agents):
+
+| Area | Alerts |
+|---|---|
+| ML | drift or decay flagged (feature PSI over 0.25, score PSI over 0.1, a lift drop over 15 %, a stale champion); retraining triggered |
+| Agents | fallback rate over the threshold; daily spend near the budget; runs that ended with no answer; requests refused by the daily limit |
+| The app | an access request received; an email the app couldn't send |
+
+Each monthly ML run also writes `status/latest.json` (read by the Model page) and emails a run summary; agent calls
+are traced in Cloud Trace and queryable in BigQuery.
+
+---
+
+## 12. Storage, metadata and environments
 
 **Object store layout** (`./data` locally, `gs://precursor-intel-mlops-data` in GCP; one folder per layer):
 
@@ -431,7 +558,11 @@ landing/cms_nh/{catalog,zips,extracted}/   quarantine/cms_nh/<run_id>/
 bronze/<table>/vintage=YYYY-MM/            silver/<table>/…
 gold/<table>/t=YYYY-MM/  gold/facility_month_dataset.parquet  gold/_current.json  gold/dataset_manifest.json  gold/_staging/
 reports/<node>/run=<run_id>/  reports/<node>/latest/   metadata/<layer>/run_date=…/
+ml/runs/<run_id>/   scores/v=YYYY-MM/   status/latest.json   agents/evidence/v=YYYY-MM/build=<id>/
 ```
+
+`ml/runs/` holds each ML run's pinned input and frames, `scores/` the published scores, reasons, SHAP values and chain
+roll-ups, `status/latest.json` the monitor's verdict, and `agents/` the evidence builds and cached briefs the API reads.
 
 **Metadata:** Postgres database `precursor_meta` (SQLite only for single-process CLI runs and unit tests):
 catalog, source_datasets, download_log, extracted_files, inventory, anomalies, bronze_files, vintage_flags,
@@ -442,14 +573,14 @@ silver_partitions, dq_results, run_log, run_lock, vintage_registry. Airflow keep
 | `PI_PIPELINE_ENV` | `dev` → `configs/dev.yaml` (local disk) | `prod` → `configs/prod.yaml` (GCS, object versioning) |
 | Credentials | none, or `PI_GCP_CREDENTIALS_FILE` to run against the bucket | the VM's service account `sa-pipeline` (no key files) |
 | Schedule | manual | `cms_nh_release_check` (hourly) starts a run when CMS has new data |
-| Task memory | no limit | 6 GB per task container |
+| Task memory | no limit | 20 GB per task container (the VM has 32 GB) |
 
 Task containers sit on their own Docker network: they reach only Postgres and the internet (they open untrusted
 zips), never the Airflow API or the Docker API.
 
 ---
 
-## 10. Getting started
+## 13. Getting started
 
 **Requirements:** Python 3.12 (3.11 may still install but is no longer tested), [`uv`](https://docs.astral.sh/uv/) 0.13 or newer (never pip; `uv.lock` uses the newer lockfile format, so an older uv fails `uv sync --frozen`: `uv self update`), Docker for Airflow, and about 2 GB of
 free disk for the sample runs below (25 GB for a full-archive run). People who need pip can use `requirements.txt`, the same
@@ -462,13 +593,18 @@ uv run python --version
 
 `uv sync --all-extras` installs the exact versions from `uv.lock`, with every extra and the dev tools. `uv run python --version` must print 3.12.x.
 
-> **Start with a sample.** With no filter, ingestion fetches every in-scope zip: 66 monthly archive zips plus the current
+> **Start with a sample.** With no filter, ingestion fetches every in-scope zip: every monthly archive zip plus the current
 > release, about 2.5 GB downloaded and 18 GB extracted, 20+ minutes. Select zips with `--zip-dates` or `--entry-ids`
 > (`uv run precursor-ingest step1 --help`); in Airflow, always pass `entry_ids`.
 
+> **Just want to see it?** Open [precursor.site](https://precursor.site) and request access on the landing page.
+>
 > **Deploying to GCP** (setup, CI/CD, verification, rollback): [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md). This section runs it locally.
+>
+> **The app on a laptop:** `cd frontend && npm ci && npm run dev:fixtures` shows the app on recorded real data, with no
+> API and no sign-in ([`frontend/README.md`](frontend/README.md)).
 
-### 10.1 Run the pipeline from the CLI
+### 13.1 Run the pipeline from the CLI
 
 Local disk under `./data` (git-ignored), process logs under `./logs/`; each step is one DAG task:
 
@@ -492,7 +628,7 @@ uv run precursor-pipeline bias-report
 Gold needs enough history for a training month, so with only two zips it stops at its gate (exit 2, nothing published, by
 design). The Airflow sample below (14, then 19 zips) reaches a published gold.
 
-### 10.2 Run it in Airflow (laptop, real CMS downloads, about 1 GB)
+### 13.2 Run it in Airflow (laptop, real CMS downloads, about 1 GB)
 
 Build the three images from the repo root (the pipeline and MLflow images need the commit they were built from, and `DIRTY` records whether the working tree had uncommitted changes), then create
 `docker/airflow-local/.env` with fresh secrets and start the stack:
@@ -545,13 +681,13 @@ months and every task is green, including `validate_gold`. Stop the stack with `
 More runs, checks and the GCP setup: [`docs/runbooks/airflow-local.md`](docs/runbooks/airflow-local.md); the GCP VM:
 [`docs/runbooks/gcp-bootstrap.md`](docs/runbooks/gcp-bootstrap.md).
 
-### 10.3 Reproducing it on another machine
+### 13.3 Reproducing it on another machine
 
 1. `git clone` the repo, then `uv sync --all-extras` (or `pip install -r requirements.txt` in a fresh virtual environment).
 2. `uv run pytest`: the offline tests pass, with no network or credentials.
 3. `uv run dvc repro`: the test pipeline rebuilds with the hashes recorded in `dvc.lock` (byte-identical on macOS and Linux).
 4. Optional, with a Google account that can read the DVC bucket: `gcloud auth application-default login`, then `uv run dvc pull`.
-5. Airflow: section 10.2.
+5. Airflow: section 13.2.
 
 Real runs download from the public CMS archive and need no credentials; cloud credentials are needed only for the two GCS
 buckets. The tests and the test pipeline need nothing but the install.
@@ -563,7 +699,7 @@ buckets. The tests and the test pipeline need nothing but the install.
 (the default temp path exceeds the 260-character limit), and run the CLI without `--run-id` (`:` is illegal in
 Windows file names).
 
-### 10.4 Run the ML pipeline
+### 13.4 Run the ML pipeline
 
 ```bash
 uv run dvc repro --force --single-item toy_ml
@@ -578,7 +714,7 @@ On the real gold step by step (`precursor-pipeline ml prepare | train | evaluate
 
 ---
 
-## 11. Tests and CI
+## 14. Tests and CI
 
 ```bash
 uv run ruff check src tests && uv run mypy src
@@ -587,22 +723,24 @@ uv run pytest -n auto --dist loadfile
 uv run pytest tests/leakage
 ```
 
-- **The commands:** `uv run pytest` runs the 1,500+ offline tests; live CMS tests are skipped. `-n auto --dist loadfile` runs the same on all cores (CI runs 4 workers). `tests/leakage` is the leakage suite.
-- **CI (GitHub Actions, `.github/workflows/ci.yml`):** ruff, the offline suite on 4 workers and `dvc repro` of the
-  test pipelines, on Python 3.12, running only the tests a PR needs: none for docs or infra changes, the ML
-  tests for ML-only changes, everything otherwise (about 7 to 8 minutes). The `toy_ml` stage (on 3.12) trains,
-  validates, bias-checks, gates, registers (a SQLite MLflow store), scores and publishes on a synthetic gold on every
-  PR; a held gate fails it. The `ci-ok` check is required to merge.
-- **DAG tests** (`tests/dags`) run inside the official Airflow 3 image: the chain, the only leaf, asset outlets
-  and the commands each task runs.
-- **Terraform** (`.github/workflows/terraform.yml`): `plan` on PRs, `apply` only in CI.
-- **Deploy** (`.github/workflows/deploy.yml`, started by hand: `gh workflow run deploy.yml --ref dev`, or
-  `--ref main` once `main` has been moved): points the VM at a release whose images CD pushed (`infra/vm/README.md`,
-  "Deploys"; `docs/runbooks/vm.md` section 3).
-
+- **The commands:** `uv run pytest` runs about 3,200 offline tests (3,219 on 2026-12-16), with no network or
+  credentials; live CMS tests are skipped. `-n auto --dist loadfile` runs the same on all cores (CI runs 4 workers).
+  `tests/leakage` is the leakage suite (124 tests).
+- **CI (GitHub Actions, `ci.yml`)**, on every pull request, running only the jobs a change needs:
+  - **lint + tests:** ruff, the offline suite on 4 workers and `dvc repro` of the test pipelines, on Python 3.12. The
+    `toy_ml` stage trains, validates, bias-checks, gates, registers (a SQLite MLflow store), scores and publishes on a
+    synthetic gold; a held gate fails it.
+  - **images + DAG tests:** builds the images and runs `tests/dags` inside the official Airflow 3 image (the chain,
+    the only leaf, asset outlets and the commands each task runs).
+  - **frontend:** lint, typecheck, tests and the production build.
+  - **VM scripts** and **prompt version** (a changed prompt must raise its version, backed by a passing golden-set run).
+  - **`ci-ok`** sums them up and is required to merge.
+- **Other workflows:** `cd.yml` builds and pushes the images on merges, `terraform.yml` plans on pull requests and
+  applies only in CI, `deploy-api.yml` and `deploy.yml` deploy by hand with a pinned commit (section 11), and
+  `llm-eval.yml` runs an agent's golden set against the live model (section 9).
 ---
 
-## 12. Data versioning with DVC
+## 15. Data versioning with DVC
 
 [DVC](https://dvc.org) versions data the way Git versions code: Git tracks small pointer files (`dvc.yaml`, `dvc.lock`, `metrics/`), and the data itself lives in a DVC cache plus a remote, `gs://precursor-intel-mlops-dvc`, a bucket of its own so nobody needs write access to the production data bucket to share DVC data (created in `infra/terraform/envs/prod`).
 
@@ -639,9 +777,9 @@ uv run dvc metrics diff <rev>
 
 The outputs are byte-stable, so a rebuild on any machine gives the same hashes in `dvc.lock`; CI rebuilds the test pipeline on every PR and warns if `dvc.lock` or `metrics/` changed. If you change anything listed under `deps:` in `dvc.yaml`, run `uv run dvc repro` and commit the new `dvc.lock`, `metrics/toy_gold.json` and `metrics/toy_ml.json` in the same PR, then run `uv run dvc push` (it needs write access to the DVC bucket) so teammates' `dvc pull` finds the new data. CI only runs `dvc repro`, so a missing push is not caught there. `dvc.lock` is deterministic, so if it conflicts on a merge, take either side, run `uv run dvc repro`, and commit the result. On Windows, run `dvc repro` in a checkout with LF line endings (`git -c core.autocrlf=false worktree add …`): DVC hashes raw bytes, and CRLF files give hashes CI does not reproduce.
 
-DVC sits next to, not in place of, the production data versioning: real data is immutable in the bucket (object versioning, never-overwrite landing) and gold is promoted behind `gold/_current.json`, which records each file's sha256 (`docs/GOLD_DATASET_CONTRACT.md` §6). The `dvc.yaml` stages are the test pipeline only and declare nothing outside `data/`; the published real gold is versioned separately, as one DVC snapshot per release (section 12.1).
+DVC sits next to, not in place of, the production data versioning: real data is immutable in the bucket (object versioning, never-overwrite landing) and gold is promoted behind `gold/_current.json`, which records each file's sha256 (`docs/GOLD_DATASET_CONTRACT.md` §6). The `dvc.yaml` stages are the test pipeline only and declare nothing outside `data/`; the published real gold is versioned separately, as one DVC snapshot per release (section 15.1).
 
-### 12.1 Keeping versions of gold
+### 15.1 Keeping versions of gold
 
 Because gold is rebuilt in full each run, every release produces a complete new table, and the history has to be kept on
 purpose. One DVC snapshot per release does it:
@@ -650,8 +788,9 @@ purpose. One DVC snapshot per release does it:
   unless `--allow-unverified`, and one built from a dirty tree unless `--allow-dirty`). `dvc add snapshots/gold_real` makes the
   pointer `snapshots/gold_real.dvc`, which Git tracks; the data goes to the DVC bucket. There is no `dvc.yaml` stage on the real
   data: it would go stale with every code PR.
-- **The first snapshot is test data:** `gold-V2026-09-9be058f9-unverified` was built from the 23-zip sample archive (gold run
-  `dp-gcp-test-4`), not the full CMS archive. Do not train on it; the first full-archive snapshot replaces the pointer.
+- **The snapshots so far:** `gold-V2026-11-7118a24e`, the production gold built from the full CMS archive and verified
+  (790,081 rows; the current pointer, PR #204), and the earlier `gold-V2026-09-9be058f9-unverified`, built from the
+  23-zip sample archive (gold run `dp-gcp-test-4`), which is test data only.
 - **Restore a version:** `git checkout <tag> -- snapshots/gold_real.dvc && uv run dvc pull snapshots/gold_real.dvc`. DVC stores files by
   content, so unchanged parts are not copied again.
 - **Tags:** the PR's squash-merge commit on `dev` (not the tip of `dev`) is tagged with the month and the content hash, `gold-V<V>-<first 8 characters of
@@ -666,7 +805,7 @@ purpose. One DVC snapshot per release does it:
 
 ---
 
-## 13. Repository layout
+## 16. Repository layout
 
 ```
 Precursor-Intelligence/
@@ -678,7 +817,8 @@ Precursor-Intelligence/
 ├── frontend/                   # React app (Vite, TypeScript)
 ├── dags/                       # Airflow DAGs
 ├── docker/                     # Dockerfiles and local Airflow compose
-├── infra/terraform/            # GCP infrastructure as code
+├── infra/                      # Terraform for GCP (infra/terraform) and the VM's files (infra/vm)
+├── evals/                      # the agents' golden sets
 ├── scripts/                    # small helper scripts (e.g. the DVC metrics summary)
 ├── tests/                      # automated tests
 ├── logs/                       # process logs of local runs (git-ignored)
@@ -699,7 +839,8 @@ Precursor-Intelligence/
 | `frontend/` | The React app underwriters use (`frontend/README.md`); FastAPI serves its build on Cloud Run (`docs/adr/0001-ui-hosting-and-auth.md`) |
 | `dags/` | Thin Airflow DAGs that only trigger jobs (no business logic) |
 | `docker/` | One Dockerfile per image, plus the local Airflow compose file |
-| `infra/terraform/` | GCP infrastructure: `envs/{dev,prod}` and reusable modules |
+| `infra/` | `terraform/`: GCP infrastructure, `envs/{dev,prod}` and reusable modules; `vm/`: the VM's compose file and scripts |
+| `evals/` | One golden set per agent, run by `llm-eval.yml` (`evals/README.md`) |
 | `scripts/` | Small helper scripts, e.g. `dvc_gold_summary.py`; the pipeline's commands are the two CLIs in `src/` |
 | `tests/` | Mirrors `src/`, plus `backend/`, `frontend/`, `contracts/` and `dags/`; tiny fixtures only |
 | `logs/` | JSON process logs of local runs (`<run id>.jsonl`); the folder is kept with a `.gitkeep`, its contents are git-ignored |
@@ -724,7 +865,7 @@ The course's example structure maps onto this repository as follows:
 
 ---
 
-## 14. Documentation map
+## 17. Documentation map
 
 | Document | What it covers |
 |---|---|
@@ -738,33 +879,46 @@ The course's example structure maps onto this repository as follows:
 | [`docs/runbooks/airflow-local.md`](docs/runbooks/airflow-local.md) §3.1 | Failure and anomaly alerts |
 | [`docs/ML_PIPELINE.md`](docs/ML_PIPELINE.md) | The ML pipeline as built: course requirements, results, evidence and how to run it |
 | [`docs/ML_PIPELINE_SPEC.md`](docs/ML_PIPELINE_SPEC.md) | The ML pipeline specification: every step, gate and decision |
-| [`docs/runbooks/`](docs/runbooks/) | Local Airflow (both DAGs), GCP bootstrap, the VM, the API and the agents |
+| [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) | Deploying and replicating the whole system on GCP: setup, CI/CD, checks, rollback |
+| [`docs/AGENTS_PLAN.md`](docs/AGENTS_PLAN.md) | The four agents: design, tools, validators, evaluation |
+| [`docs/adr/`](docs/adr/) | Architecture decision records (e.g. UI hosting and sign-in) |
+| [`frontend/README.md`](frontend/README.md) | The React app: stack, commands, layout |
+| [`docs/runbooks/`](docs/runbooks/) | Local Airflow, GCP bootstrap, the VM (`vm.md`: deploys, the monthly release, ML runs), the agents (`agents.md`), Vertex AI (`vertex-l4.md`), gold snapshots |
 
 ---
 
-## 15. Known limitations and next steps
+## 18. Known limitations
 
-- **Release gate:** `cms_nh_release_check` (hourly) runs `check_release` and starts `cms_nh_pipeline` when CMS publishes something new. It stays paused until production starts.
+**The model and its scores**
+- **Batch, one month at a time.** Scores are computed once a month; the app serves the newest month only, with no
+  score history over time and no real-time scoring.
+- **Labels take 20 months to mature** (a 12-month horizon plus an 8-month CMS posting buffer), so only two test
+  months exist so far (2025-02 and 2025-03), and each new CMS release adds one.
+- **Calibration at the top:** the top three tenths over-predict by 5 to 7 points; intervals exist for the model as a
+  whole, not for each home's score.
+- **It predicts regulatory risk, not losses:** serious health citations, not penalties, claims or losses.
+- **Bias decisions (status in #27):** D1, D3, D4 and D5 as option A (SFF and star band are risk tiers, no sample
+  weights by default), D2 as A (state is real regulatory risk) without the within-state percentile. Future work: the
+  D1b slices (`provider_type`, `changed_ownership_12m`), a within-state percentile and per-state calibration shrinkage.
+
+**The pipelines and operations**
 - **Gold is validated after promotion:** `validate_gold` holds back the `cms_nh_gold` asset, but a bad gold is
-  already in `gold/`; validating `gold/_staging/` first is the top follow-up (`docs/VALIDATION.md`).
-- **Training window:** training rows start in 2022-01 (PR #53), so the ML evaluation window has its 11 months with
-  the 20-month production lag. Labels mature 20 months after `t`: the newest test month is 2025-02, a development
-  month (PR #49 chose its settings on it). Checkpoint ML-A (2026-11-17) read 2025-02, the only test month so far; it is
-  re-read on 2025-03 when the next CMS release (due 2026-12-02) brings it in.
-- **Gold memory:** the first full-archive build on the VM (T25) was killed at 10.46 GB, over its 10 GB task limit: gold
-  needs about 12-14 GiB at 775,400 rows and 148 columns. The VM is now an e2-highmem-4 (32 GB, 20 GB task limit); the
-  streaming fix in `docs/AIRFLOW_PIPELINE.md` §9.1 would bring it back to a smaller machine.
-- **Bias decisions, as built on `dev` (status in #27):** D1, D3, D4 and D5 as option A (SFF and star band are
-  risk tiers, no sample weights by default), D2 as A (state is real regulatory risk) without the within-state
-  percentile. Future work: the D1b slices (`provider_type`, `changed_ownership_12m`) and a within-state percentile.
-- **Snapshots of real gold:** `snapshot-gold` and the pointer exist (section 12.1). The first snapshot is of the sample archive (test data), taken before the spec §11 verification gate existed, so it is unverified.
-- **Unverified gold in ML:** refused (`allow_unverified: false`): gold is verified by the spec §11 gate in every gold run (`gold/verify.py`, report in `reports/step10/run=<id>/`). One ML run can override it, tagged on the run.
-- **Next (Phase 2):** the ML DAG and MLflow on the GCP VM, BigQuery publish, the tuned challenger and an automatic
-  re-tune, per-state calibration shrinkage, MLflow authentication, the agents, the API and the dashboard
-  (`docs/ML_PIPELINE.md` section 15).
+  already in `gold/`; validating `gold/_staging/` first is the top follow-up (`docs/VALIDATION.md`). Unverified gold
+  is refused by the ML pipeline (`allow_unverified: false`).
+- **Gold memory:** a full-archive gold build needs about 12 to 14 GiB, so the VM is an e2-highmem-4 (32 GB, 20 GB
+  task limit); the streaming fix in `docs/AIRFLOW_PIPELINE.md` §9.1 would bring it back to a smaller machine.
+- **The VM is started by a person** on CMS release day and stops itself when idle; MLflow and Airflow are reachable
+  only through an IAP tunnel.
+- **Deploys are by hand,** with a pinned commit (section 11); merging doesn't deploy.
 
+**The agents and the app**
+- **Fixed questions:** only the regulations agent takes free text; the facility agent has three question types. The
+  facility agent's call to the regulations agent is built but switched off in production.
+- **A first brief can take 40 to 60 seconds** when it isn't pre-built or cached; briefs can't be exported yet.
+- **Not yet a multi-customer product:** no organisations, roles, per-customer usage limits or billing; one shared
+  daily limit on agent runs.
 ---
 
-## 16. Contributing
+## 19. Contributing
 
 Branching and the rules before making a pull request to `dev`: [`CONTRIBUTING.md`](CONTRIBUTING.md).

@@ -54,7 +54,7 @@
 
   <!-- header -->
   <text x="40" y="40" class="ttl">Precursor Intelligence: Data Pipeline Architecture</text>
-  <text x="1760" y="40" class="sub" text-anchor="end">Version 2 · gold V = 2026-08</text>
+  <text x="1760" y="40" class="sub" text-anchor="end">Version 2 · gold V = 2026-11</text>
   <line x1="40" y1="58" x2="1760" y2="58" stroke="#dadce0"/>
 
   <!-- external source -->
@@ -140,7 +140,7 @@
     <use href="#i-bucket" x="996" y="498" width="48" height="48"/>
     <text x="1020" y="568" class="lbl" text-anchor="middle">silver/</text><text x="1020" y="586" class="cap" text-anchor="middle">15 tables</text>
     <use href="#i-bucket" x="1296" y="498" width="48" height="48"/>
-    <text x="1320" y="568" class="lbl" text-anchor="middle">gold/</text><text x="1320" y="586" class="cap" text-anchor="middle">579k rows × 107 cols</text>
+    <text x="1320" y="568" class="lbl" text-anchor="middle">gold/</text><text x="1320" y="586" class="cap" text-anchor="middle">790k rows × 148 cols</text>
   </g>
   <path d="M420,426 V494" class="wire flowing"/>
   <path d="M720,426 V494" class="wire flowing"/>
@@ -157,14 +157,14 @@
   <path d="M720,612 V706 M1020,612 V706 M1320,612 V706" class="wire-dash"/>
   <path d="M420,612 V676" class="wire-dash"/>
 
-  <!-- downstream (planned) -->
-  <rect x="1570" y="96" width="190" height="220" class="frame-dash"/>
-  <text x="1582" y="114" class="grp">DOWNSTREAM · PLANNED</text>
-  <rect x="1623" y="150" width="84" height="84" rx="4" class="tile" stroke-dasharray="4 3"/>
+  <!-- downstream -->
+  <rect x="1570" y="96" width="190" height="220" class="frame"/>
+  <text x="1582" y="114" class="grp">DOWNSTREAM</text>
+  <rect x="1623" y="150" width="84" height="84" rx="4" class="tile"/>
   <use href="#i-model" x="1641" y="168" width="48" height="48"/>
   <text x="1665" y="258" class="lbl" text-anchor="middle">ML pipeline</text>
   <text x="1665" y="276" class="cap" text-anchor="middle">train · score · monitor</text>
-  <path d="M1395,332 H1460 V192 H1621" class="wire-planned"/>
+  <path d="M1395,332 H1460 V192 H1621" class="wire-acc"/>
 
   <!-- quarantine -->
   <path d="M345,360 H330 V530 H392" class="wire-planned" stroke="#c5221f" style="stroke:#c5221f"/>
@@ -219,7 +219,6 @@
     <path d="M0,0 H34" class="wire-acc"/><text x="44" y="4" class="cap">data hand-off</text>
     <path d="M160,0 H194" class="wire"/><text x="204" y="4" class="cap">read / write</text>
     <path d="M310,0 H344" class="wire-dash"/><text x="354" y="4" class="cap">control · metadata</text>
-    <path d="M490,0 H524" class="wire-planned"/><text x="534" y="4" class="cap">planned</text>
     <path d="M620,0 H654" class="wire-planned" style="stroke:#c5221f"/><text x="664" y="4" class="cap">failure path</text>
     <rect x="790" y="-6" width="34" height="4" fill="#a0643c"/><rect x="830" y="-6" width="34" height="4" fill="#80868b"/><rect x="870" y="-6" width="34" height="4" fill="#b8902c"/>
     <text x="914" y="4" class="cap">bronze · silver · gold layers</text>
