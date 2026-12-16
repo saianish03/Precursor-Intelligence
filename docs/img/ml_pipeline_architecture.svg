@@ -89,10 +89,10 @@
   <use href="#i-table" x="106" y="168" width="48" height="48"/>
   <text x="130" y="262" class="lbl" text-anchor="middle">Data pipeline</text>
   <text x="130" y="280" class="cap" text-anchor="middle">cms_nh_pipeline</text>
-  <text x="130" y="298" class="cap" text-anchor="middle">gold/ · V = 2026-10</text>
+  <text x="130" y="298" class="cap" text-anchor="middle">gold/ · V = 2026-11</text>
   <rect x="55" y="320" width="150" height="20" rx="10" fill="#b8902c"/>
   <text x="130" y="334" class="chip-t" text-anchor="middle">W5 · QUALITY FEATURES</text>
-  <text x="130" y="362" class="cap" text-anchor="middle">131 registry features</text>
+  <text x="130" y="362" class="cap" text-anchor="middle">136 registry features</text>
   <text x="130" y="380" class="cap" text-anchor="middle">feed the model by config</text>
 
   <!-- runtime environment -->
@@ -264,19 +264,19 @@
   <text x="302" y="488" class="grp knock">MLFLOW 3 · TRACKING + MODEL REGISTRY (COMPOSE SERVICE) · W4</text>
   <text x="302" y="658" class="grp knock">STORAGE · GCS BUCKET (ml-dev/ PREFIX) + POSTGRES precursor_meta</text>
 
-  <!-- downstream (phase 2) -->
-  <rect x="1570" y="96" width="190" height="336" class="frame-dash"/>
-  <text x="1582" y="114" class="grp">DOWNSTREAM · PHASE 2</text>
-  <rect x="1623" y="140" width="84" height="84" rx="4" class="tile" stroke-dasharray="4 3"/>
+  <!-- downstream -->
+  <rect x="1570" y="96" width="190" height="336" class="frame"/>
+  <text x="1582" y="114" class="grp">DOWNSTREAM</text>
+  <rect x="1623" y="140" width="84" height="84" rx="4" class="tile"/>
   <use href="#i-warehouse" x="1641" y="158" width="48" height="48"/>
   <text x="1665" y="246" class="lbl" text-anchor="middle">BigQuery</text>
   <text x="1665" y="264" class="cap" text-anchor="middle">scores dataset</text>
-  <path d="M1665,272 V292" class="wire-planned"/>
-  <rect x="1623" y="296" width="84" height="84" rx="4" class="tile" stroke-dasharray="4 3"/>
+  <path d="M1665,272 V292" class="wire"/>
+  <rect x="1623" y="296" width="84" height="84" rx="4" class="tile"/>
   <use href="#i-screen" x="1641" y="314" width="48" height="48"/>
   <text x="1665" y="402" class="lbl" text-anchor="middle">API · agents</text>
-  <text x="1665" y="420" class="cap" text-anchor="middle">dashboard</text>
-  <path d="M1450,332 H1540 V182 H1621" class="wire-planned"/>
+  <text x="1665" y="420" class="cap" text-anchor="middle">web app</text>
+  <path d="M1450,332 H1540 V182 H1621" class="wire-acc"/>
   <text x="1495" y="324" class="cap" text-anchor="middle">cms_nh_scores</text>
 
   <!-- below the frame: platform, work packages, flow -->
@@ -334,7 +334,6 @@
     <path d="M160,0 H194" class="wire"/><text x="204" y="4" class="cap">read / write</text>
     <path d="M310,0 H344" class="wire-dash"/><text x="354" y="4" class="cap">control · metadata</text>
     <path d="M490,0 H524" class="wire-loop"/><text x="534" y="4" class="cap">re-tune (manual)</text>
-    <path d="M640,0 H674" class="wire-planned"/><text x="684" y="4" class="cap">planned (phase 2)</text>
     <circle cx="806" cy="0" r="4" fill="#188038"/><text x="818" y="4" class="cap">live: the champion alias serves every score</text>
     <circle cx="1100" cy="0" r="5" fill="#1a73e8"/><text x="1112" y="4" class="cap">one monthly run moving through the stages</text>
   </g>

@@ -71,8 +71,8 @@
   <line x1="40" y1="52" x2="1760" y2="52" stroke="#dadce0"/>
 
   <!-- task group frames -->
-  <rect x="24" y="112" width="144" height="170" class="frame-dash"/>
-  <text x="36" y="130" class="grp">PLANNED</text>
+  <rect x="24" y="112" width="144" height="170" class="frame-solid"/>
+  <text x="36" y="130" class="grp">RELEASE CHECK</text>
   <rect x="200" y="112" width="700" height="318" class="frame-solid"/>
   <text x="212" y="130" class="grp">TASKGROUP · INGESTION</text>
   <rect x="930" y="112" width="144" height="186" class="frame-solid"/>
@@ -81,11 +81,11 @@
   <text x="1122" y="130" class="grp">SILVER</text>
   <rect x="1290" y="112" width="144" height="318" class="frame-solid"/>
   <text x="1302" y="130" class="grp">GOLD</text>
-  <rect x="1624" y="112" width="144" height="170" class="frame-dash"/>
+  <rect x="1624" y="112" width="144" height="170" class="frame-solid"/>
   <text x="1636" y="130" class="grp">DOWNSTREAM</text>
 
   <!-- dependencies -->
-  <path d="M152,208 H222" class="wire-planned"/>
+  <path d="M152,208 H222" class="wire-acc flowing"/>
   <path d="M336,208 H358" class="wire flowing"/>
   <path d="M472,208 H494" class="wire flowing"/>
   <path d="M608,208 H622" class="wire flowing"/>
@@ -97,7 +97,7 @@
   <path d="M1226,246 V316" class="wire flowing"/>
   <path d="M1238,356 H1272 V208 H1304" class="wire-acc flowing"/>
   <path d="M1406,246 V316" class="wire flowing"/>
-  <path d="M1418,342 H1450 V208 H1638" class="wire-planned" style="stroke:#1a73e8"/>
+  <path d="M1418,342 H1450 V208 H1638" class="wire-acc flowing"/>
   <path d="M1418,378 H1468" class="wire flowing"/>
   <path d="M234,246 V472 H1566 V396" class="dg-teardown"/>
   <text x="700" y="490" class="cap" text-anchor="middle">teardown of acquire_lock · runs after a failure too, never hides one</text>
@@ -110,8 +110,8 @@
   <text x="1544" y="198" class="cap" text-anchor="middle">when published + valid</text>
 
   <!-- tasks -->
-    <g class="task planned" data-task="check_release">
-      <rect x="40" y="170" width="112" height="76" rx="4" class="tile task-tile" stroke-dasharray="4 3"/>
+    <g class="task" data-task="check_release">
+      <rect x="40" y="170" width="112" height="76" rx="4" class="tile task-tile"/>
       <use href="#d-gate" x="81" y="180" width="30" height="30"/>
       <text x="96" y="230" class="dg-name" text-anchor="middle">check_release</text>
       <circle cx="142" cy="180" r="5" class="dg-status"/>
@@ -211,12 +211,12 @@
       <circle cx="1572" cy="328" r="5" class="dg-status"/>
       <text x="1526" y="412" class="cap" text-anchor="middle">teardown</text>
     </g>
-    <g class="task planned" data-task="ml_dags">
-      <rect x="1640" y="170" width="112" height="76" rx="4" class="tile task-tile" stroke-dasharray="4 3"/>
+    <g class="task" data-task="ml_dags">
+      <rect x="1640" y="170" width="112" height="76" rx="4" class="tile task-tile"/>
       <use href="#d-model" x="1681" y="180" width="30" height="30"/>
       <text x="1696" y="230" class="dg-name" text-anchor="middle">ML DAGs</text>
       <circle cx="1742" cy="180" r="5" class="dg-status"/>
-      <text x="1696" y="264" class="cap" text-anchor="middle">train · score</text>
+      <text x="1696" y="264" class="cap" text-anchor="middle">ML · agents</text>
     </g>
 
   <g transform="translate(1624,330)">
@@ -225,6 +225,5 @@
     <circle cx="20" cy="40" r="5" fill="#dadce0"/><text x="32" y="44" class="cap">queued</text>
     <circle cx="20" cy="62" r="5" fill="#34a853"/><text x="32" y="66" class="cap">running</text>
     <circle cx="20" cy="84" r="5" fill="#188038"/><text x="32" y="88" class="cap">success</text>
-    <rect x="12" y="100" width="16" height="14" rx="2" fill="none" stroke="#5f6368" stroke-dasharray="3 2"/><text x="32" y="111" class="cap">planned</text>
   </g>
 </svg>
